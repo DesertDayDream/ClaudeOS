@@ -27,6 +27,7 @@ import { openFile } from './openfile.mjs';
 import { createMemoryEditor, observationId } from './memory-edit.mjs';
 import { createCompactor, sizeOf as memorySizeOf } from './memory-compact.mjs';
 import { createSkillEditor } from './skill-edit.mjs';
+import { packEmployee, sharePack, fetchPack, checkPack, installPack } from './share.mjs';
 import { createOrg } from './org.mjs';
 import { createGrades, finishedRuns } from './grades.mjs';
 import { createCoaching } from './coaching.mjs';
@@ -712,6 +713,7 @@ function copySkill(active, { from, skill }) {
 
 // The active brain's own team is editable from the page; personal and plugin skills are read-only.
 const skillEditor = createSkillEditor({ dataDir: DATA });
+const peeked = new Map(); // gist id -> the employee shown in "+ From link", until hired
 function teamDir(brain) { return brain.home ? path.join(CLAUDE, 'skills') : path.join(brain.path, '.claude', 'skills'); }
 const teamSkill = (brain, id) => skillsIn(teamDir(brain), 'project', path.basename(brain.path)).find(s => s.id === id);
 function skillApi(active, route, body) {
@@ -995,6 +997,29 @@ async function handleApi(req, res, url) {
   if (url.pathname === '/api/org') { const r = org.apply(active.id, body); if (r.ok && /^(assign|editDept|removeDept)$/.test(body.op)) organizeCabinets(active); refresh(); return json(res, 200, r); }
   if (url.pathname.startsWith('/api/employee/')) return json(res, 200, await employeeApi(active, url.pathname.split('/').pop(), body));
   if (url.pathname === '/api/skills/copy') return json(res, 200, copySkill(active, body));
+  // send an employee to a friend as a secret gist link, or hire one from a link (share.mjs)
+  if (url.pathname === '/api/skills/share') {
+    const s = collectSkills(active).find(x => x.id === body.id && x.source !== 'contractor');
+    if (!s) return json(res, 200, { error: 'That employee is gone.' });
+    const pack = packEmployee(path.dirname(s.file));
+    return json(res, 200, pack.error ? pack : await sharePack(pack));
+  }
+  if (url.pathname === '/api/skills/peek') {
+    const r = await fetchPack(body.link);
+    if (r.error) return json(res, 200, r);
+    const c = checkPack(r.pack);
+    if (c.error) return json(res, 200, c);
+    // the hire uses exactly what was shown, even if the gist changes in between
+    peeked.set(r.id, r.pack);
+    return json(res, 200, { ...c, from: r.from, id: r.id, taken: fs.existsSync(path.join(teamDir(active), c.name)) });
+  }
+  if (url.pathname === '/api/skills/hirelink') {
+    const pack = peeked.get(String(body.id || ''));
+    if (!pack) return json(res, 200, { error: 'Open the link again, then hire.' });
+    const r = installPack(teamDir(active), pack, body.name);
+    if (r.ok) { peeked.delete(String(body.id)); refresh(); }
+    return json(res, 200, r.ok ? { ...r, id: `project:${path.basename(active.path)}:${r.name}` } : r);
+  }
   if (url.pathname === '/api/skills/coach') return json(res, 200, await coachSkill(active, body));
   if (url.pathname === '/api/skills/uncoach') { const r = coaching.undo(String(body.id || '')); refresh(); return json(res, 200, r); }
   if (/^\/api\/skills\/(save|fire|restore|app)$/.test(url.pathname)) {

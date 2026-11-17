@@ -104,6 +104,28 @@ try {
   assert.ok(fs.existsSync(path.join(peerFolder, 'brain', 'memory.jsonl')));
   assert.match((await api('/api/handoff', { brain: peer.id, task: 'must be rejected' })).value.error, /isn't linked/);
   console.log('PASS: unlink removes access, keeps both brains and files, and preserves the reverse link.');
+  // sharing an employee with a friend: a gist link (GitHub stubbed here, so nothing is uploaded)
+  const { packEmployee } = await import(pathToFileURL(path.join(source, 'share.mjs')).href);
+  const friendSkill = path.join(peerFolder, '.claude', 'skills', 'lab-sharer');
+  fs.mkdirSync(path.join(friendSkill, 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(friendSkill, 'SKILL.md'), '---\nname: lab-sharer\ndescription: Lab employee shared by a friend.\n---\n\n# Steps\n');
+  fs.writeFileSync(path.join(friendSkill, 'scripts', 'run.py'), 'print("hi")\n');
+  const gistIdLab = 'aa11bb22cc33dd44ee55ff66aa77bb88', realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => String(url) === `https://api.github.com/gists/${gistIdLab}`
+    ? new Response(JSON.stringify({ owner: { login: 'lab-friend' }, files: { 'lab-sharer.claudeos-employee.json': { filename: 'lab-sharer.claudeos-employee.json', content: JSON.stringify(packEmployee(friendSkill)) } } }))
+    : realFetch(url, opts);
+  try {
+    const peek = (await api('/api/skills/peek', { link: `https://gist.github.com/lab-friend/${gistIdLab}` })).value;
+    assert.equal(peek.name, 'lab-sharer'); assert.equal(peek.from, 'lab-friend'); assert.deepEqual(peek.scripts, ['scripts/run.py']); assert.equal(peek.taken, false);
+    const hired = (await api('/api/skills/hirelink', { id: peek.id, name: 'lab-sharer' })).value;
+    assert.equal(hired.ok, true);
+    const hiredDir = path.join(original.home ? path.join(process.env.CLAUDE_CONFIG_DIR, 'skills') : path.join(original.path, '.claude', 'skills'), 'lab-sharer');
+    assert.equal(fs.readFileSync(path.join(hiredDir, 'scripts', 'run.py'), 'utf8'), 'print("hi")\n');
+    assert.ok((await api('/api/skills/hirelink', { id: peek.id })).value.error, 'A link is hired once per Open');
+    assert.ok((await api('/api/skills/peek', { link: 'https://evil.com/x' })).value.error);
+    fs.rmSync(hiredDir, { recursive: true, force: true });
+  } finally { globalThis.fetch = realFetch; }
+  console.log('PASS: hire from a friend’s share link: preview shows the sender and their scripts, hires into this brain once.');
   const settings = (await api('/api/settings')).value;
   assert.equal(settings.desktop, true); assert.equal(settings.tray, true); assert.equal(settings.hotkeyOk, true);
   assert.equal((await api('/api/settings', { hotkey: 'Ctrl+Shift+K' })).value.hotkey, 'Ctrl+Shift+K');

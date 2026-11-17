@@ -1026,7 +1026,7 @@ function renderPanel() {
 
   const team = document.getElementById('teamList'); // the briefs (queue.js) are on the Activity tab
   const groups = ['project', 'personal', 'plugin', 'contractor'];
-  let html = state.brain ? `<div class="team-acts"><button class="btn" data-hire title="Write a new SKILL.md in ${esc(state.brain.name)}/.claude/skills">+ Hire</button><button class="btn" data-newdept title="A room in the building for a group of employees and their projects">+ Department</button></div>` : '';
+  let html = state.brain ? `<div class="team-acts"><button class="btn" data-hire title="Write a new SKILL.md in ${esc(state.brain.name)}/.claude/skills">+ Hire</button><button class="btn" data-hirelink title="Hire an employee a friend shared with you: paste their link">+ From link</button><button class="btn" data-newdept title="A room in the building for a group of employees and their projects">+ Department</button></div>` : '';
   html += learningHtml();
   const byWork = (a, b) => (work.busy.has(b.id) - work.busy.has(a.id)) || ((work.load.get(b.id) || 0) - (work.load.get(a.id) || 0)) || a.name.localeCompare(b.name);
   const row = s => {
@@ -1115,9 +1115,11 @@ function renderDetail() {
   if (chatWith !== chatFocus) { chatFocus = chatWith; api('/api/employee/view', { id: chatWith }).then(r => { if (r.error) toast(r.error); }); }
   // choosing something else closes the skill form
   if (skillForm.id && skillForm.id !== selected) skillForm = { id: null, mode: 'board', data: null, err: '' };
+  if (shareState && shareState.id !== selected) shareState = null;
   if (!selected) { el.classList.remove('on', 'editing', 'deskv'); delete el.dataset.mode; return; }
   if (!employees.has(selected)) el.classList.remove('deskv');
   if (selected === HIRE) { el.classList.remove('board'); renderSkillForm(el, null); el.classList.add('on'); return; }
+  if (selected === HIRE_LINK) { el.classList.remove('board'); renderLinkForm(el); el.classList.add('on'); return; }
   if (selected === APPS_PANEL) { el.classList.remove('board', 'editing'); renderAppsPanel(el); el.classList.add('on'); return; }
   if (selected === NEW_DEPT || String(selected).startsWith('dept:')) {
     el.classList.remove('editing');
@@ -1181,9 +1183,10 @@ function renderBoard(el, s) {
   if (s.source === 'contractor') html += runsHtml(s);
   if (s.source !== 'contractor') {
     const editable = s.source === 'project' && s.owner === brainFolder();
+    html += shareHtml(s);
     html += `<div class="bar"><span class="msg-err"></span>${editable
-      ? `<button class="btn danger" data-skill="ask">Fire</button>${coachButton(s)}<button class="btn" data-skill="edit">Edit SKILL.md</button>`
-      : `<button class="btn" data-skill="view">View SKILL.md</button>`}</div>`;
+      ? `<button class="btn danger" data-skill="ask">Fire</button>${coachButton(s)}<button class="btn" data-skill="share">Share</button><button class="btn" data-skill="edit">Edit SKILL.md</button>`
+      : `<button class="btn" data-skill="share">Share</button><button class="btn" data-skill="view">View SKILL.md</button>`}</div>`;
   }
   el.innerHTML = html;
   el.classList.add('board');
@@ -1470,6 +1473,81 @@ teamEl.addEventListener('drop', e => {
 });
 
 // ---------- skill editor ----------
+// Share an employee with a friend (share.mjs): their skill folder goes into a secret GitHub gist and
+// the link is what you send. Their name, cabinet, chats and memories stay here.
+let shareState = null; // { id, step: 'ask' | 'busy' | 'done', url, err }
+function shareHtml(s) {
+  if (shareState?.id !== s.id) return '';
+  const st = shareState;
+  if (st.step === 'done') return `<div class="share-box"><b>Share link</b><div class="k">Send this to your friend. In ClaudeOS they press <b>+ From link</b> and paste it.</div>
+    <div class="row"><input class="f" readonly value="${esc(st.url)}" onclick="this.select()"><button class="btn" data-skill="sharecopy">Copy</button><button class="btn" data-skill="unshare">Done</button></div></div>`;
+  return `<div class="share-box"><b>Share ${esc(employeeName(s))}?</b><div class="k">Their skill folder (${esc(s.name)}: SKILL.md and any scripts in it) goes into a <b>secret gist</b> on your GitHub account.
+    Secret gists aren't listed or searchable, but anyone who has the link can read them. Their name, file cabinet, chats and memories stay here.
+    You can delete the gist on GitHub at any time.</div>${st.err ? `<span class="msg-err">${esc(st.err)}</span>` : ''}
+    <div class="row"><button class="btn" data-skill="unshare">Cancel</button><button class="btn primary" data-skill="sharego" ${st.step === 'busy' ? 'disabled' : ''}>${st.step === 'busy' ? 'Uploading…' : 'Make link'}</button></div></div>`;
+}
+
+// Hire from link: paste a friend's share link, see what's inside, then hire them into this brain.
+const HIRE_LINK = '__hirelink__';
+let linkForm = { link: '', peek: null, err: '', busy: false };
+function renderLinkForm(el) {
+  const f = linkForm;
+  const key = `${f.peek?.id || ''}|${f.busy}|${f.err}`;
+  // live updates re-render the panel; keep what is being typed
+  if (el.dataset.mode === 'hirelink' && el.dataset.for === key && el.querySelector('#hlLink')) return;
+  el.dataset.mode = 'hirelink';
+  el.dataset.for = key;
+  el.classList.add('editing');
+  const p = f.peek;
+  el.innerHTML = `<h3>Hire from a link</h3><div class="k">Paste the link a friend sent you from their employee's <b>Share</b> button.</div>
+    <label for="hlLink">Link</label>
+    <div class="row"><input class="f" id="hlLink" spellcheck="false" placeholder="https://gist.github.com/…"><button class="btn" data-hl="peek" ${f.busy ? 'disabled' : ''}>${f.busy && !p ? 'Opening…' : 'Open'}</button></div>
+    ${p ? `<div class="share-peek">
+      <b>${esc(p.name)}</b>${p.from ? ` <small>shared by ${esc(p.from)}</small>` : ''}
+      <div class="k">${esc(p.description)}</div>
+      <div class="k">${p.files.length} file${p.files.length === 1 ? '' : 's'}: ${p.files.map(x => `${esc(x.path)} <small>(${kb(x.size)})</small>`).join(', ')}</div>
+      ${p.scripts.length ? `<div class="warn">This employee comes with code (${p.scripts.map(esc).join(', ')}) that Claude may run when it works as them. Only hire them if you trust the friend who sent the link, or read the files first.</div>` : ''}
+      <label for="hlName">Skill name <small>${p.taken ? 'you already have one with this name: pick another' : 'lowercase-with-dashes'}</small></label>
+      <input class="f" id="hlName" spellcheck="false">
+    </div>` : ''}
+    <div class="bar"><span class="msg-err">${esc(f.err)}</span><button class="btn" data-hl="cancel">Cancel</button>${p ? `<button class="btn primary" data-hl="hire" ${f.busy ? 'disabled' : ''}>Hire</button>` : ''}</div>`;
+  el.querySelector('#hlLink').value = f.link;
+  if (p) el.querySelector('#hlName').value = f.name ?? (p.taken ? `${p.name}-2` : p.name);
+  el.querySelector(p ? '#hlName' : '#hlLink').focus();
+}
+async function hireLinkAct(act) {
+  const f = linkForm;
+  const linkEl = document.getElementById('hlLink'), nameEl = document.getElementById('hlName');
+  if (linkEl) f.link = linkEl.value.trim();
+  if (nameEl) f.name = nameEl.value.trim();
+  if (act === 'cancel') { selected = null; return renderPanel(); }
+  if (act === 'peek') {
+    if (!f.link) { f.err = 'Paste the link first.'; return renderDetail(); }
+    Object.assign(f, { busy: true, err: '', peek: null, name: undefined }); renderDetail();
+    const r = await api('/api/skills/peek', { link: f.link });
+    f.busy = false;
+    if (r.error) f.err = r.error; else f.peek = r;
+    return renderDetail();
+  }
+  if (act === 'hire' && f.peek) {
+    f.busy = true; f.err = ''; renderDetail();
+    const r = await api('/api/skills/hirelink', { id: f.peek.id, name: f.name });
+    f.busy = false;
+    if (r.error) { f.err = r.error; return renderDetail(); }
+    linkForm = { link: '', peek: null, err: '', busy: false };
+    toast(`Hired: ${r.name}`, null, null, `.claude/skills/${r.folder}/SKILL.md`);
+    showWhenHired(r.id);
+  }
+}
+document.getElementById('detail').addEventListener('click', e => {
+  const b = e.target.closest('[data-hl]');
+  if (b && selected === HIRE_LINK) hireLinkAct(b.dataset.hl);
+});
+document.getElementById('detail').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && selected === HIRE_LINK && e.target.id === 'hlLink') hireLinkAct('peek');
+  if (e.key === 'Enter' && selected === HIRE_LINK && e.target.id === 'hlName') hireLinkAct('hire');
+});
+
 // Hire (a new SKILL.md in this brain's .claude/skills), edit or fire an employee without asking Claude.
 // Personal and plugin skills open read-only: they belong to every project, not this brain.
 const HIRE = '__hire__';
@@ -1536,6 +1614,19 @@ document.getElementById('detail').addEventListener('click', async e => {
   const act = btn.dataset.skill;
   const id = selected === HIRE ? null : selected;
   if (act === 'edit' || act === 'view') return openSkill(id, act);
+  if (act === 'share') { shareState = { id, step: 'ask' }; return renderDetail(); }
+  if (act === 'unshare') { shareState = null; return renderDetail(); }
+  if (act === 'sharego') {
+    shareState = { id, step: 'busy' }; renderDetail();
+    const r = await api('/api/skills/share', { id });
+    if (shareState?.id !== id) return;
+    if (r.error) { shareState = { id, step: 'ask', err: r.error }; return renderDetail(); }
+    shareState = { id, step: 'done', url: r.url };
+    renderDetail();
+    navigator.clipboard?.writeText(r.url).then(() => toast('Link copied', null, null, 'Send it to your friend. They paste it into + From link.')).catch(() => {});
+    return;
+  }
+  if (act === 'sharecopy') { navigator.clipboard?.writeText(shareState?.url || '').then(() => { btn.textContent = 'Copied'; }); return; }
   if (act === 'coach') {
     coachingId = id; renderDetail();
     const r = await api('/api/skills/coach', { id });
@@ -2024,6 +2115,11 @@ document.getElementById('team').addEventListener('click', async e => {
   if (e.target.closest('[data-newdept]')) return openDept(NEW_DEPT);
   const dh = e.target.closest('[data-dept]');
   if (dh) return openDept(dh.dataset.dept);
+  if (e.target.closest('[data-hirelink]')) {
+    linkForm = { link: '', peek: null, err: '', busy: false };
+    selected = HIRE_LINK;
+    return renderPanel();
+  }
   if (e.target.closest('[data-hire]')) {
     skillForm = { id: null, mode: 'hire', data: null, err: '' };
     selected = HIRE;
