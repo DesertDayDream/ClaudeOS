@@ -96,6 +96,7 @@ function render(msg) {
       `<div class="body">${markdown(msg.text)}</div>` +
       (msg.streaming && !msg.text ? '<span class="typing"></span>' : '') +
       (msg.error ? `<div class="err">${esc(msg.error)}</div>` : '') +
+      (msg.streaming ? '' : signInFix(msg)) +
       (msg.note ? `<div class="note">${esc(msg.note)}</div>` : '') +
       (msg.usage && !msg.streaming ? usageLine(msg.usage) : '') +
       (!msg.streaming && !msg.carry && askedBefore(msg.id) ? `<div class="macts"><button type="button" data-mact="again" title="Ask again: the chat goes back to your message before this reply and sends it again">Retry</button></div>` : '');
@@ -178,6 +179,30 @@ function diffHtml(rows, lang = '') {
   return html;
 }
 const AGENT_STATE = { running: '◐', done: '✓', failed: '✕', stopped: '■' };
+// A reply that failed because a sign-in expired (Claude, Codex, GitHub's gh, or an app connected to
+// Claude) gets a button that starts that sign-in again, so nobody has to find the CLI's login command.
+// The error field always counts; reply text only when it's short (the whole reply is the error), except
+// GitHub's own messages, which Claude quotes inside longer answers.
+const SIGN_IN = [
+  { key: 'claude', title: 'Claude', engine: 'claude', re: /Failed to authenticate|OAuth (?:session|token)\b.*(?:expired|revoked|refreshed)|authentication_error|Invalid API key|invalid x-api-key|Please run \/login|Not logged in\b.*\/login|claude auth login/i },
+  { key: 'codex', title: 'Codex', engine: 'codex', re: /401 Unauthorized|unauthori[sz]ed|(?:access|refresh) token\b.*(?:expired|refreshed|invalid|used)|not (?:logged|signed) in|(?:log|sign) ?(?:in|out) (?:again|and sign in)|codex login/i },
+  { key: 'github', title: 'GitHub', re: /Authentication failed for '?https:\/\/github\.com|gh auth login|gh auth status|GH_TOKEN|github\.com.*(?:Bad credentials|401)|token.*github.*(?:expired|invalid)|could not read Username for 'https:\/\/github\.com/i, anyLength: true },
+  { key: 'apps', title: 'the app', re: /(?:MCP server|connector|integration)\b.*(?:needs?|requires?) (?:authentication|sign-?in|re-?auth)|needs-auth|(?:authentication|sign-?in) (?:required|expired)\b.*(?:MCP|connector)/i },
+];
+function signInFix(msg) {
+  if (msg.role === 'user' || msg.carry) return '';
+  const engine = msg.engine === 'codex' ? 'codex' : 'claude';
+  const short = (msg.text || '').length < 600 ? msg.text || '' : '';
+  for (const s of SIGN_IN) {
+    if (s.engine && s.engine !== engine) continue;
+    const hay = (msg.error || '') + '\n' + (s.anyLength ? msg.text || '' : short);
+    if (!s.re.test(hay)) continue;
+    const label = s.key === 'apps' ? 'Open Apps to sign in again' : `Sign in to ${s.title} again`;
+    return `<div class="signin-fix"><button type="button" class="btn mini primary" data-signin="${s.key}" title="${s.key === 'apps' ? 'Apps → Connected to Claude: press Sign in on the app that stopped working' : `Starts the ${s.title} sign-in: your browser opens, and Apps → Accounts shows how it goes`}">${label}</button>${s.key === 'apps' ? '' : '<span>then send your message again</span>'}</div>`;
+  }
+  return '';
+}
+
 function toolRow(t, key) {
   if (typeof t === 'string') return `<div title="${esc(t)}">${esc(t)}</div>`;
   // an employee (or another skill) taking over this part of the work, in this same chat
@@ -204,6 +229,18 @@ function toolRow(t, key) {
 }
 // Copy and Preview on code blocks; file links open the preview panel, diff headers the editor
 log.addEventListener('click', async e => {
+  const signin = e.target.closest('[data-signin]');
+  if (signin) {
+    const key = signin.dataset.signin;
+    document.dispatchEvent(new CustomEvent('claudeos:open-apps'));
+    if (key === 'apps') return;
+    signin.disabled = true;
+    signin.textContent = 'Opening the sign-in…';
+    const r = await api('/api/integrations/account', { key, act: 'login' });
+    if (r.error) { alert(r.error); signin.disabled = false; signin.textContent = 'Try signing in again'; }
+    else signin.textContent = 'Finish in your browser (Apps → Accounts)';
+    return;
+  }
   const mact = e.target.closest('[data-mact]');
   if (mact) {
     const id = mact.closest('.msg') && [...messages.values()].find(x => x.el === mact.closest('.msg'))?.msg.id;
