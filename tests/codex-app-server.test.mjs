@@ -28,6 +28,13 @@ function harness(overrides = {}) {
 }
 const approval = (method, id = 90, extra = {}) => ({ id, method, params: { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1', command: 'echo safe-lab', cwd: 'C:\\lab', ...extra } });
 
+test('reports MCP startup failures instead of silently losing tools', async () => {
+  const h = harness(); await tick();
+  h.notify('mcpServer/startupStatus/updated', { threadId: 'thread-1', name: 'memory', status: 'failed', error: 'process exited' });
+  assert.match(h.events.at(-1).item.message, /memory: process exited/);
+  h.stop(); await h.done;
+});
+
 test('plan notifications preserve completed, active and pending steps', async () => {
   const h = harness(); await tick();
   h.notify('turn/plan/updated', { threadId: 'thread-1', plan: [

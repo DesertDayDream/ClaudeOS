@@ -53,16 +53,24 @@ export function codexMcpConfig(server) {
   const transport = server.url ? { url: server.url, ...(server.headers ? { http_headers: server.headers } : {}),
     ...(server.bearer_token_env_var ? { bearer_token_env_var: server.bearer_token_env_var } : {}) }
     : { command: server.command, args: server.args || [], ...(server.env ? { env: server.env } : {}) };
-  return { ...transport, ...(server.enabled_tools ? { enabled_tools: server.enabled_tools } : {}), ...(server.disabled_tools ? { disabled_tools: server.disabled_tools } : {}) };
+  return { ...transport, ...(server.timeout ? { tool_timeout_sec: server.timeout / 1000 } : {}), ...(server.enabled_tools ? { enabled_tools: server.enabled_tools } : {}), ...(server.disabled_tools ? { disabled_tools: server.disabled_tools } : {}) };
+}
+
+export function codexMcpArgs(servers = {}) {
+  const args = [];
+  for (const [name, server] of Object.entries(servers)) {
+    if (!/^[a-zA-Z0-9_:@/-]+$/.test(name)) throw new Error(`Invalid MCP server name: ${name}`);
+    args.push('-c', `mcp_servers.${name}=${toml(codexMcpConfig(server))}`);
+  }
+  return args;
 }
 
 export function runCodexTurn(options) {
   const cmd = codexCommand();
   if (!cmd) return { proc: null, done: Promise.resolve({ error: 'Codex is not installed on this PC. Install it from Apps → Accounts (Install), then sign in there.' }), stop() {} };
-  const cfg = [];
-  for (const [name, server] of Object.entries(options.mcpServers || {})) {
-    cfg.push('-c', `mcp_servers.${JSON.stringify(name)}=${toml(codexMcpConfig(server))}`);
-  }
+  let cfg;
+  try { cfg = codexMcpArgs(options.mcpServers); }
+  catch (error) { return { proc: null, done: Promise.resolve({ error: error.message }), stop() {} }; }
   return runAppServerTurn({ ...options, command: cmd.command, args: [...cmd.args, ...cfg], env: cmd.env });
 }
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { selectModel, cleanSelection, usageLimited, MODEL_GUIDANCE } from '../model-routing.mjs';
 import { runModelTask } from '../model-runner.mjs';
 import { createManager } from '../manager.mjs';
-import { codexMcpConfig } from '../codex.mjs';
+import { codexMcpArgs, codexMcpConfig } from '../codex.mjs';
 
 const catalog = { providers: { claude: { installed: true, models: ['haiku', 'sonnet', 'opus'] }, codex: { installed: true,
   models: [{ id: 'test-balanced', efforts: ['low', 'medium', 'high'] }, { id: 'test-specialist', efforts: ['high'] }] } } };
@@ -44,6 +44,9 @@ test('Codex keeps HTTP specialist integrations and stdio tool filters', () => {
     { url: 'http://localhost:9999/mcp', http_headers: { 'x-lab': 'yes' } });
   assert.deepEqual(codexMcpConfig({ command: 'node', args: ['helper'], disabled_tools: ['approve'] }),
     { command: 'node', args: ['helper'], disabled_tools: ['approve'] });
+  assert.equal(codexMcpConfig({ command: 'node', timeout: 86400000 }).tool_timeout_sec, 86400);
+  assert.match(codexMcpArgs({ memory: { command: 'node' } })[1], /^mcp_servers\.memory=/);
+  assert.throws(() => codexMcpArgs({ 'bad.name': { command: 'node' } }), /Invalid MCP server name/);
 });
 
 test('quota fallback happens once and carries action context with unchanged permissions', async () => {

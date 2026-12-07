@@ -78,7 +78,10 @@ export function runAppServerTurn({ command, args = [], env = {}, cwd, thread, pr
   }
   function notification(method, p) {
     if (p.threadId && threadId && p.threadId !== threadId) return;
-    if (method === 'serverRequest/resolved') { approvals.get(p.requestId)?.abort(); approvals.delete(p.requestId); }
+    if (method === 'mcpServer/startupStatus/updated' && p.status === 'failed') {
+      emit({ type: 'item.completed', item: { id: `mcp-startup-${p.name}`, type: 'error', message: `Could not connect to ${p.name}: ${p.error || 'MCP server startup failed.'}` } });
+    }
+    else if (method === 'serverRequest/resolved') { approvals.get(p.requestId)?.abort(); approvals.delete(p.requestId); }
     else if (method === 'item/started' || method === 'item/completed') { if (p.item?.id) items.set(p.item.id, p.item); emit({ type: method.replace('/', '.'), item: normalizeCodexItem(p.item) }); }
     else if (method === 'item/agentMessage/delta') emit({ type: 'agent.delta', itemId: p.itemId, text: p.delta });
     else if (method === 'turn/plan/updated') emit({ type: 'item.updated', item: { id: 'codex-plan', type: 'todo_list', items: (p.plan || []).map(step => ({ text: step.step, completed: step.status === 'completed', active: /progress/i.test(step.status || '') })) } });

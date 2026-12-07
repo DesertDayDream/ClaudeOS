@@ -131,6 +131,10 @@ rl.on('line', async line => {
     }] : []), ...(ASKS ? [ASK_TOOL] : []), ...(DESK ? DESK_TOOLS : []),...(DESK || MODEL_TASK ? MODEL_TOOLS : [])] });
   }
   if (method === 'tools/call' && ((DESK && DESK_TOOLS.some(t => t.name === params?.name)) || ((DESK || MODEL_TASK) && MODEL_TOOLS.some(t => t.name === params?.name)))) {
+    if (process.env.CLAUDEOS_DESK_APPROVAL === '1' && ['terminal_run', 'schedule_task', 'delete_scheduled', 'update_app'].includes(params.name)) {
+      const decision = await ask({ tool_name: `mcp__claudeos__${params.name}`, input: params.arguments || {}, ...(WHO ? { who: WHO } : { chat: CHAT }) });
+      if (decision.behavior !== 'allow') return reply(id, { content: [{ type: 'text', text: decision.message || 'The user did not approve this action.' }], isError: true });
+    }
     let modelCaller, parentSelection;
     if (MODEL_TASK) {
       try { modelCaller = JSON.parse(process.env.CLAUDEOS_MODEL_CALLER || '{}'); parentSelection = JSON.parse(process.env.CLAUDEOS_MODEL_SELECTION || '{}'); } catch { /* defaults */ }

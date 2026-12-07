@@ -75,7 +75,7 @@ export function runCodexTask({ prompt, model, effort, cwd, mcpServers, scope, ad
   prompt += `\n\nBrain scope: do not use personal skills named ${excluded.join(', ') || '(none excluded)'}. Only this brain's team skills apply. Claude plugin enablement is provider-specific and is not permission to use a Codex integration; verify required tools are present before acting.`;
   let result = '', usage;
   const servers = Object.fromEntries(Object.entries(mcpServers).map(([name, server]) => [name, name === 'claudeos'
-    ? { ...server, disabled_tools: ['approve', 'terminal_run', 'schedule_task', 'delete_scheduled', 'update_app'] } : server]));
+    ? { ...server, disabled_tools: ['approve'], env: { ...server.env, CLAUDEOS_DESK_APPROVAL: '1' } } : server]));
   if (mode === 'plan') delete servers.claudeos;
   const run = runCodexTurn({ cwd, prompt, model, effort, mcpServers: servers, addDirs, mode,
     onApproval: onApproval || (async () => 'decline'),

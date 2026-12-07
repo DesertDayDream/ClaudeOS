@@ -642,9 +642,9 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       const mcpServers = { ...setup.mcpServers };
       // Plan mode gets only the shared brain, without desk actions outside the sandbox.
       if (state.mode === 'plan') delete mcpServers.claudeos;
-      // the desk tools Claude must ask for (terminal_run runs outside any sandbox, update_app restarts
-      // ClaudeOS) stay off for Codex, unless the chat is on Don't ask
-      else if (mcpServers.claudeos) mcpServers.claudeos = { ...mcpServers.claudeos, disabled_tools: ['approve', ...(state.mode === 'bypassPermissions' ? [] : ['terminal_run', 'schedule_task', 'delete_scheduled', 'update_app'])] };
+      // Codex has no Claude permission hook for MCP calls, so the helper requests approval itself.
+      else if (mcpServers.claudeos) mcpServers.claudeos = { ...mcpServers.claudeos, disabled_tools: ['approve'],
+        env: { ...mcpServers.claudeos.env, CLAUDEOS_DESK_APPROVAL: state.mode === 'bypassPermissions' ? '0' : '1' } };
       // linked brains stay read-only
       setup.linked.forEach((b, i) => { if (mcpServers[`brain_${i + 1}`]) mcpServers[`brain_${i + 1}`] = { ...mcpServers[`brain_${i + 1}`], enabled_tools: READ_TOOLS }; });
       const where = state.folder || cwd;
