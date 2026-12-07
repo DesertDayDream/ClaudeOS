@@ -72,8 +72,9 @@ const MAX_IMAGE = 3.7 * 1024 * 1024; // the API takes images up to 5 MB once bas
 const MAX_UPLOAD = 500 * 1024 * 1024;
 const newId = () => crypto.randomBytes(6).toString('hex');
 // what every chat can do besides Claude Code's own tools (approval-mcp.mjs serves these)
-const DESK_ALLOWED = ['ask_user', 'terminal_read', 'terminal_list', 'terminal_stop', 'publish_artifact', 'start_session', 'message_session', 'show_preview', 'list_scheduled', 'model_catalog', 'run_model_task'];
+const DESK_ALLOWED = ['ask_user', 'compact_brain', 'terminal_read', 'terminal_list', 'terminal_stop', 'publish_artifact', 'start_session', 'message_session', 'show_preview', 'list_scheduled', 'model_catalog', 'run_model_task'];
 const DESK_PROMPT = `ClaudeOS desk tools (mcp__claudeos__*):
+- compact_brain: compact this brain's shared memory when the user requests it; a backup is kept for Undo.
 - ask_user: when you are blocked on a decision that is genuinely the user's, ask it here (multiple choice, they can also type their own answer); it waits for the answer. AskUserQuestion doesn't work in ClaudeOS.
 - terminal_run / terminal_read / terminal_stop: long-running commands (dev servers, watchers, builds) in the user's Terminal tab, where they can watch and stop them. Short commands stay in Bash.
 - publish_artifact: when a page would be clearer than chat text (a report, dashboard, comparison, mock-up, small tool), write one self-contained .html file and publish it; give the user the link it returns.

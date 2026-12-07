@@ -4,13 +4,41 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { trimSearch } from '../memory-mcp.mjs';
-import { createCompactor, sizeOf, parseNotes, LIMITS } from '../memory-compact.mjs';
+import { createCompactor, sizeOf, parseNotes, LIMITS, askCompactionModel } from '../memory-compact.mjs';
 import { removeFoundationsBlock } from '../chat.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-compact-'));
 const entity = (name, observations, entityType = 'project') => ({ type: 'entity', name, entityType, observations });
 const write = (file, rows) => fs.writeFileSync(file, rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 const read = file => fs.readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+
+test('compaction uses the selected Codex model and reports provider failures', async () => {
+  let request;
+  const codexRun = options => {
+    request = options;
+    queueMicrotask(() => options.onEvent({ type: 'item.completed', item: { type: 'agent_message', text: '["2026-12-07: short"]' } }));
+    return { done: new Promise(resolve => setImmediate(() => resolve({ error: null }))), stop() {} };
+  };
+  assert.equal(await askCompactionModel('summarize', { engine: 'codex', codexModel: 'chosen', codexEffort: 'high' }, { codexRun }), '["2026-12-07: short"]');
+  assert.equal(request.model, 'chosen'); assert.equal(request.effort, 'high'); assert.equal(request.mode, 'plan');
+  assert.match(request.prompt, /Do not use tools/);
+  await assert.rejects(askCompactionModel('summarize', { engine: 'codex' }, { codexRun: () => ({ done: Promise.resolve({ error: 'sign-in failed' }), stop() {} }) }), /sign-in failed/);
+  assert.equal(await askCompactionModel('summarize', { engine: 'claude' }, { claudeAsk: async (_, opts) => opts.model }), 'sonnet');
+});
+
+test('a provider failure leaves the original brain intact', async () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, 'memory.jsonl');
+    write(file, [entity('Big', Array.from({ length: 20 }, (_, i) => `2026-12-07: note ${i}`))]);
+    const original = fs.readFileSync(file, 'utf8');
+    const compactor = createCompactor({ dataDir: dir, ask: async () => { throw new Error('provider unavailable'); } });
+    const result = await compactor.compact({ id: 'test' }, file, { engine: 'codex' });
+    assert.match(result.error, /provider unavailable/);
+    assert.equal(fs.readFileSync(file, 'utf8'), original);
+    assert.equal(compactor.busy('test'), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 
 test('a memory search returns only the matching notes of each entry, and says how many more there are', () => {
   const big = entity('ClaudeOS', [...Array.from({ length: 60 }, (_, i) => `2026-11-0${i % 9 + 1}: release ${i} notes`), '2026-11-05: built a studio website page']);
@@ -68,7 +96,7 @@ test('compacting rewrites only oversized entries, keeps a backup, leaves an entr
     const rows = read(file);
     assert.deepEqual(rows.find(x => x.name === 'Big').observations, ['2026-11-09: Big shipped releases 0-19; current state summarized.']);
     assert.equal(rows.find(x => x.name === 'Busy').observations.length, 21, 'an entry changed meanwhile keeps its notes');
-    assert.equal(r.entries.find(e => e.name === 'Busy').kept, 'it changed while Claude worked');
+    assert.equal(r.entries.find(e => e.name === 'Busy').kept, 'it changed while the model worked');
     assert.deepEqual(rows.find(x => x.name === 'Small').observations, ['2026-11-01: keep me']);
     assert.ok(rows.some(x => x.type === 'relation'), 'relations stay');
     assert.ok(r.after.chars < r.before.chars);

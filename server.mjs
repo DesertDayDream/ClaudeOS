@@ -464,6 +464,16 @@ const chatOwning = id => [...chats.values()].find(c => c.owns(id));
 async function desk(tool, a) {
   const owner = chatOwning(String(a.chat || ''));
   if (!owner) return { error: 'This chat is not running in ClaudeOS anymore.' };
+  if (tool === 'compact_brain') {
+    const brainId = [...chats.entries()].find(([, c]) => c === owner)?.[0], brain = brains.find(brainId);
+    if (!brain) return { error: 'This brain is no longer registered.' };
+    const r = await compactor.compact(brain, memoryFileOf(brain), owner.optionsFor(a.chat));
+    refresh(); broadcast('memory-compacted', { brain: brain.id, ...r });
+    if (r.error) return r;
+    if (r.nothing) return { text: 'The brain is already compact.' };
+    const kept = r.entries.filter(entry => entry.kept);
+    return { text: `Brain compacted: ${r.before.chars} to ${r.after.chars} bytes. A backup is available for Undo.${kept.length ? ` Left unchanged: ${kept.map(entry => `${entry.name} (${entry.kept})`).join('; ')}.` : ''}` };
+  }
   if (tool === 'model_catalog') return { text: JSON.stringify(modelCatalog(), null, 2) };
   if (tool === 'run_model_task') {
     const brainId = [...chats.entries()].find(([, c]) => c === owner)?.[0];
@@ -958,7 +968,8 @@ async function handleApi(req, res, url) {
       const r = compactor.undo(active, file); refresh(); return json(res, 200, r);
     }
     // compacting takes a minute or two; an entry a chat changes meanwhile keeps its new notes
-    const started = compactor.compact(active, file).then(r => { refresh(); broadcast('memory-compacted', { brain: active.id, ...r }); return r; });
+    const owner = chatFor(active), selected = owner.optionsFor(owner.currentId());
+    const started = compactor.compact(active, file, selected).then(r => { refresh(); broadcast('memory-compacted', { brain: active.id, ...r }); return r; });
     refresh();
     return json(res, 200, body.wait ? await started : { ok: true, started: true });
   }

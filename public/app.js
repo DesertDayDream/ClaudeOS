@@ -2013,7 +2013,7 @@ async function compactBrain() {
   const names = m.large.map(e => e.name).join(', ');
   if (!confirm(`Compact this brain's memory?
 
-Claude (Sonnet) rewrites ${m.large.length} large entr${m.large.length === 1 ? 'y' : 'ies'} (${names}) into a few short, dated notes: current preferences, decisions and facts, plus a short history. Other entries stay as they are.
+The selected chat's AI rewrites ${m.large.length} large entr${m.large.length === 1 ? 'y' : 'ies'} (${names}) into a few short, dated notes: current preferences, decisions and facts, plus a short history. Other entries stay as they are.
 
 A backup is kept first, and Undo puts it back. It takes a minute or two.`)) return;
   const r = await api('/api/memory/compact', {});

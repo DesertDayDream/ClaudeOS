@@ -5,7 +5,9 @@
 // A backup is taken first; Undo puts it back. An entry that changed while Claude worked on it is left alone.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { askClaude } from './grades.mjs';
+import { runCodexTurn } from './codex.mjs';
 
 export const LIMITS = { notes: 12, chars: 6000 }; // an entry above either is worth compacting
 const KEEP_BACKUPS = 5;
@@ -52,12 +54,32 @@ export function parseNotes(text, original, max) {
   return notes.join('').length < original.join('').length ? notes : null;
 }
 
-export function createCompactor({ dataDir, ask = prompt => askClaude(prompt, { model: 'sonnet', timeout: TIMEOUT_MS }) }) {
+export async function askCompactionModel(prompt, options = {}, { codexRun = runCodexTurn, claudeAsk = askClaude, timeout = TIMEOUT_MS } = {}) {
+  if (options.engine !== 'codex') {
+    const result = await claudeAsk(prompt, { model: 'sonnet', timeout });
+    if (!result) throw new Error('Claude could not produce a memory summary. Check its sign-in and try again.');
+    return result;
+  }
+  let result = '', timedOut = false;
+  const run = codexRun({ cwd: os.tmpdir(), mode: 'plan', model: options.codexModel, effort: options.codexEffort, mcpServers: {},
+    prompt: `Do not use tools or access files. Respond only with the requested JSON.\n\n${prompt}`,
+    onEvent: event => { if (event.type === 'item.completed' && event.item?.type === 'agent_message') result = event.item.text || result; } });
+  const timer = setTimeout(() => { timedOut = true; run.stop(); }, timeout);
+  try {
+    const outcome = await run.done;
+    if (timedOut) throw new Error('Codex timed out while compacting memory.');
+    if (outcome.error) throw new Error(`Codex could not compact memory: ${outcome.error}`);
+    if (!result) throw new Error('Codex did not return a memory summary.');
+    return result;
+  } finally { clearTimeout(timer); }
+}
+
+export function createCompactor({ dataDir, ask = askCompactionModel }) {
   const busy = new Set();
   const backups = brainId => path.join(dataDir, 'memory-backups', brainId.replace(/[^\w-]/g, '_'));
   const last = new Map(); // brainId -> the newest compaction's result (for Undo)
 
-  async function compact(brain, file) {
+  async function compact(brain, file, options = {}) {
     if (busy.has(brain.id)) return { error: 'Already compacting this brain.' };
     const before = sizeOf(file);
     if (!before.large.length) return { ok: true, nothing: true, before, after: before, entries: [] };
@@ -73,7 +95,7 @@ export function createCompactor({ dataDir, ask = prompt => askClaude(prompt, { m
       for (const big of before.large) {
         const e = snapshot.find(r => r.type === 'entity' && r.name === big.name);
         const max = Math.max(3, Math.min(LIMITS.notes, Math.ceil(e.observations.length / 4)));
-        const notes = parseNotes(await ask(compactPrompt(e, max)), e.observations, max);
+        const notes = parseNotes(await ask(compactPrompt(e, max), options), e.observations, max);
         results.push({ name: e.name, from: e.observations, notes, before: big });
       }
       // write once, into the memory as it is now: an entry someone changed meanwhile keeps its new notes
@@ -83,7 +105,7 @@ export function createCompactor({ dataDir, ask = prompt => askClaude(prompt, { m
         const unchanged = cur && JSON.stringify(cur.observations) === JSON.stringify(r.from);
         if (r.notes && unchanged) cur.observations = r.notes;
         entries.push({ name: r.name, before: r.before, after: cur ? { notes: cur.observations.length, chars: entrySize(cur) } : null,
-          kept: !r.notes ? 'Claude did not return a shorter version' : !unchanged ? 'it changed while Claude worked' : null });
+          kept: !r.notes ? 'the model did not return a shorter version' : !unchanged ? 'it changed while the model worked' : null });
       }
       const pending = file + '.compact.tmp';
       fs.writeFileSync(pending, now.map(x => JSON.stringify(x)).join('\n') + '\n');

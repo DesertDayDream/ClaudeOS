@@ -159,6 +159,8 @@ try {
   assert.equal(stopped.approvals.length, 0);
   console.log('PASS: Codex approval card, available choices, invalid/stale answer rejection, allowed command, and cancellation cleanup through HTTP.');
   const chatId = stopped.id;
+  const compact = (await api('/api/desk/compact_brain', { chat: chatId })).value;
+  assert.match(compact.text, /already compact/);
   const catalog = (await api('/api/desk/model_catalog', { chat: chatId })).value;
   assert.ok(Array.isArray(JSON.parse(catalog.text).providers.codex.models));
   assert.match((await api('/api/desk/run_model_task', { chat: chatId, task: 'Invalid choice', selection: { complexity: 'unknown' } })).value.error, /complexity/);
