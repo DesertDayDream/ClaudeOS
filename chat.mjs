@@ -12,7 +12,7 @@ import { spawn, execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { runCodexTurn, codexModels, shortCommand, CODEX_EFFORTS } from './codex.mjs';
+import { runCodexTurn, codexModels, shortCommand, codexDeskConfig, CODEX_EFFORTS } from './codex.mjs';
 import { defaultEngine } from './agents.mjs';
 import os from 'node:os';
 import { MODEL_GUIDANCE } from './model-routing.mjs';
@@ -640,11 +640,8 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       cool();
       const setup = servers(), opts = options();
       const mcpServers = { ...setup.mcpServers };
-      // Plan mode gets only the shared brain, without desk actions outside the sandbox.
-      if (state.mode === 'plan') delete mcpServers.claudeos;
       // Codex has no Claude permission hook for MCP calls, so the helper requests approval itself.
-      else if (mcpServers.claudeos) mcpServers.claudeos = { ...mcpServers.claudeos, disabled_tools: ['approve'],
-        env: { ...mcpServers.claudeos.env, CLAUDEOS_DESK_APPROVAL: state.mode === 'bypassPermissions' ? '0' : '1' } };
+      if (mcpServers.claudeos) mcpServers.claudeos = codexDeskConfig(mcpServers.claudeos, state.mode);
       // linked brains stay read-only
       setup.linked.forEach((b, i) => { if (mcpServers[`brain_${i + 1}`]) mcpServers[`brain_${i + 1}`] = { ...mcpServers[`brain_${i + 1}`], enabled_tools: READ_TOOLS }; });
       const where = state.folder || cwd;

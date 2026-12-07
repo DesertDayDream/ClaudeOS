@@ -6,7 +6,7 @@ import path from 'node:path';
 import { selectModel, cleanSelection, usageLimited, MODEL_GUIDANCE } from '../model-routing.mjs';
 import { runModelTask } from '../model-runner.mjs';
 import { createManager } from '../manager.mjs';
-import { codexMcpArgs, codexMcpConfig } from '../codex.mjs';
+import { codexDeskConfig, codexMcpArgs, codexMcpConfig } from '../codex.mjs';
 
 const catalog = { providers: { claude: { installed: true, models: ['haiku', 'sonnet', 'opus'] }, codex: { installed: true,
   models: [{ id: 'test-balanced', efforts: ['low', 'medium', 'high'] }, { id: 'test-specialist', efforts: ['high'] }] } } };
@@ -20,6 +20,14 @@ test('complexity selects a Claude tier and effort, while auto inherits Codex', (
   const p = selectModel({ complexity: 'complex' }, base.caller, catalog);
   assert.equal(p.engine, 'codex'); assert.equal(p.model, 'test-balanced'); assert.equal(p.effort, 'high');
   assert.equal(selectModel({ model: 'test-specialist', complexity: 'simple' }, base.caller, catalog).effort, 'high');
+});
+
+test('Codex plan mode retains read-only desk tools and questions', () => {
+  const desk = codexDeskConfig({ command: 'node', env: { CLAUDEOS_DESK: '1' } }, 'plan');
+  assert.ok(desk.enabled_tools.includes('ask_user'));
+  assert.ok(desk.enabled_tools.includes('terminal_list'));
+  assert.equal(desk.enabled_tools.includes('update_app'), false);
+  assert.equal(desk.env.CLAUDEOS_DESK_APPROVAL, '1');
 });
 
 test('invalid choices and conflicting requirements are rejected before running', () => {

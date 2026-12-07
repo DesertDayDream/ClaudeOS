@@ -65,6 +65,16 @@ export function codexMcpArgs(servers = {}) {
   return args;
 }
 
+// Plan mode still needs questions and read-only desk information. Keep actions that
+// can write outside the Codex sandbox unavailable in this mode.
+export function codexDeskConfig(server, mode) {
+  if (!server) return server;
+  return { ...server, ...(mode === 'plan'
+    ? { enabled_tools: ['ask_user', 'terminal_list', 'terminal_read', 'list_scheduled', 'model_catalog'] }
+    : { disabled_tools: ['approve'] }),
+    env: { ...server.env, CLAUDEOS_DESK_APPROVAL: mode === 'bypassPermissions' ? '0' : '1' } };
+}
+
 export function runCodexTurn(options) {
   const cmd = codexCommand();
   if (!cmd) return { proc: null, done: Promise.resolve({ error: 'Codex is not installed on this PC. Install it from Apps → Accounts (Install), then sign in there.' }), stop() {} };
