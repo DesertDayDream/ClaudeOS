@@ -1,6 +1,6 @@
 {
   "name": "claude-os",
-  "version": "0.3.43",
+  "version": "0.3.44",
   "private": true,
   "type": "module",
   "description": "ClaudeOS: give Claude a brain you can see. A live 3D view of its memory and skills, with a chat, for any number of brain folders.",
@@ -13,13 +13,15 @@
     "desktop:finish": "node scripts/finish-desktop.mjs",
     "test:desktop": "node --test --test-isolation=none desktop/*.test.cjs",
     "test:desktop-backend": "node scripts/test-desktop-backend.mjs",
-    "test:codex": "node --test --test-isolation=none tests/codex-app-server.test.mjs tests/codex-desk.test.mjs",
+    "test:codex": "node --test --test-isolation=none tests/codex-app-server.test.mjs tests/codex-desk.test.mjs tests/codex-integrations.test.mjs",
     "test:benchmark": "node scripts/build-benchmark.mjs && node --test --test-isolation=none tests/benchmark.test.mjs",
     "test:models": "node --test --test-isolation=none tests/model-routing.test.mjs tests/warm-queue.test.mjs",
     "icon": "node scripts/make-icon.mjs",
     "apps": "node scripts/make-apps.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.4.0",
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/headless": "^6.0.0",
     "node-pty": "^1.1.0",

@@ -2,6 +2,8 @@ import { spawn, execFile } from 'node:child_process';
 import { runCodexTurn } from './codex.mjs';
 import { TOOL_TIMEOUT_MS } from './tool-timeouts.mjs';
 import { selectModel, fallbackModel, usageLimited, modelCatalog } from './model-routing.mjs';
+import { discoverClaudeMcp, bridgeClaudeMcp, integrationName } from './codex-integrations.mjs';
+import { helper } from './runtime.mjs';
 
 // Both attempts keep the same permissions and tools. Injectable adapters make failure/stop tests deterministic.
 export function runModelTask({ prompt, selection, caller, cwd, mcpServers, allowed = ['mcp__memory'], scope = {}, addDirs = [], session,
@@ -74,8 +76,15 @@ export function runCodexTask({ prompt, model, effort, cwd, mcpServers, scope, ad
   const excluded = (scope.disallowed || []).map(t => t.slice(6, -1));
   prompt += `\n\nBrain scope: do not use personal skills named ${excluded.join(', ') || '(none excluded)'}. Only this brain's team skills apply. Claude plugin enablement is provider-specific and is not permission to use a Codex integration; verify required tools are present before acting.`;
   let result = '', usage;
-  const servers = Object.fromEntries(Object.entries(mcpServers).map(([name, server]) => [name, name === 'claudeos'
+  const desk = mcpServers.claudeos;
+  const servers = Object.fromEntries(Object.entries(mcpServers).filter(([name]) => name === 'memory' || name === 'claudeos' || /^brain_\d+$/.test(name)).map(([name, server]) => [name, name === 'claudeos'
     ? { ...server, disabled_tools: ['approve'], env: { ...server.env, CLAUDEOS_DESK_APPROVAL: '1' } } : server]));
+  try {
+    const discovered = discoverClaudeMcp({ brain: cwd, cwd, scope });
+    const extras = Object.entries(mcpServers).filter(([name]) => !(name in servers)).map(([source, config]) => ({ name: integrationName(source), source, config }));
+    Object.assign(servers, bridgeClaudeMcp({ servers: [...discovered.servers, ...extras], helper, mode, port: desk?.env?.CLAUDEOS_PORT || '', token: desk?.env?.CLAUDEOS_TOKEN || '', chat: desk?.env?.CLAUDEOS_CHAT, who: desk?.env?.CLAUDEOS_WHO }));
+    if (discovered.warnings.length) prompt += `\n\nSome MCP integrations could not be connected: ${discovered.warnings.join('; ')}.`;
+  } catch (error) { return { done: Promise.resolve({ error: `Could not load Claude MCP integrations: ${error.message}` }), stop() {} }; }
   if (mode === 'plan') delete servers.claudeos;
   const run = runCodexTurn({ cwd, prompt, model, effort, mcpServers: servers, addDirs, mode,
     onApproval: onApproval || (async () => 'decline'),

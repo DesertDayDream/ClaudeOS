@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runCodexTurn, codexModels, shortCommand, codexDeskConfig, CODEX_EFFORTS } from './codex.mjs';
+import { discoverClaudeMcp, bridgeClaudeMcp } from './codex-integrations.mjs';
 import { defaultEngine } from './agents.mjs';
 import os from 'node:os';
 import { MODEL_GUIDANCE } from './model-routing.mjs';
@@ -640,17 +641,24 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       cool();
       const setup = servers(), opts = options();
       const mcpServers = { ...setup.mcpServers };
+      const where = state.folder || cwd;
+      let integrations, integrationError;
+      try {
+        integrations = discoverClaudeMcp({ brain: cwd, cwd: where, claudeDir: globalClaudeDir, scope: scope() });
+        Object.assign(mcpServers, bridgeClaudeMcp({ servers: integrations.servers, helper, mode: state.mode, port, token, chat: id }));
+      } catch (error) { integrationError = `Could not load Claude MCP integrations: ${error.message}`; }
       // Codex has no Claude permission hook for MCP calls, so the helper requests approval itself.
       if (mcpServers.claudeos) mcpServers.claudeos = codexDeskConfig(mcpServers.claudeos, state.mode);
       // linked brains stay read-only
       setup.linked.forEach((b, i) => { if (mcpServers[`brain_${i + 1}`]) mcpServers[`brain_${i + 1}`] = { ...mcpServers[`brain_${i + 1}`], enabled_tools: READ_TOOLS }; });
-      const where = state.folder || cwd;
       // the first message of a Codex thread carries what Claude gets as its system prompt
       const intro = state.codexThread
         ? state.modelGuidanceVersion === MODEL_GUIDANCE_VERSION ? '' : `<claudeos_model_selection>\n${MODEL_GUIDANCE}\n</claudeos_model_selection>\n\n`
         : `<claudeos_instructions>\n${instructions(setup, 'codex').join('\n\n')}\n</claudeos_instructions>\n\n`;
       const mentioned = mentionedFiles(text, where);
       let prompt = intro + missed + (text || 'Have a look at the attached files.');
+      if (integrations?.warnings.length) prompt += `\n\nSome Claude MCP integrations could not be connected: ${integrations.warnings.join('; ')}. Tell the user if needed.`;
+      if (state.mode === 'plan' && integrations?.servers.length) prompt += '\n\nExternal integrations are unavailable in plan mode because their actions cannot be classified as read-only.';
       if (mentioned.length) prompt += `\n\n(Files the user mentioned with @: ${mentioned.join(', ')})`;
       if (attached.length) prompt += `\n\nAttached (saved in the brain folder; images are already included, read the other files with your tools):\n${attached.map(f => `- ${path.join(cwd, f.path)}`).join('\n')}`;
       const images = attached.filter(f => IMAGES[path.extname(f.path).toLowerCase()]).map(f => path.join(cwd, f.path));
@@ -659,6 +667,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       save();
       listChanged();
       const mine = run;
+      if (integrationError) { finish(integrationError); return { ok: true }; }
       const turn = runCodexTurn({
         cwd: where, thread: state.codexThread, prompt, images,
         model: opts.codexModel, effort: opts.codexEffort, mode: inlineActive?.headless ? 'bypassPermissions' : state.mode,

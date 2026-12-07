@@ -12,6 +12,8 @@ async function run() {
     await import('./hooks/claude-os-hook.mjs');
   } else if (sub === 'approval-mcp') {
     await import('./approval-mcp.mjs');
+  } else if (sub === 'mcp-relay') {
+    await import('./mcp-relay.mjs');
   } else if (sub === 'computer-mcp') {
     await import('./computer-mcp.mjs');
   } else if (sub === 'bench-window') {
