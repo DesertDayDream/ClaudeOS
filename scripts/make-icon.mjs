@@ -97,6 +97,26 @@ function ico(images) {
   return Buffer.concat([head, ...images.map(i => i.data)]);
 }
 
+// --mac: the macOS app icon (assets/icon.icns, through Apple's iconutil) and the menu bar icon
+// (assets/trayIcon.png and @2x), drawn the same way at the sizes macOS wants.
+if (process.argv.includes('--mac')) {
+  const { execFileSync } = await import('node:child_process');
+  const set = path.join(ROOT, '.devdata', 'icon.iconset');
+  fs.rmSync(set, { recursive: true, force: true });
+  fs.mkdirSync(set, { recursive: true });
+  const drawn = new Map();
+  const at = size => drawn.get(size) || drawn.set(size, png(size, render(size))).get(size);
+  for (const base of [16, 32, 128, 256, 512]) {
+    fs.writeFileSync(path.join(set, `icon_${base}x${base}.png`), at(base));
+    fs.writeFileSync(path.join(set, `icon_${base}x${base}@2x.png`), at(base * 2));
+  }
+  execFileSync('iconutil', ['-c', 'icns', set, '-o', path.join(ROOT, 'assets', 'icon.icns')]);
+  fs.writeFileSync(path.join(ROOT, 'assets', 'trayIcon.png'), at(18));
+  fs.writeFileSync(path.join(ROOT, 'assets', 'trayIcon@2x.png'), at(36));
+  console.log('Wrote assets/icon.icns, assets/trayIcon.png and assets/trayIcon@2x.png');
+  process.exit(0);
+}
+
 const images = [16, 24, 32, 48, 64, 128, 256].map(size => ({ size, data: png(size, render(size)) }));
 fs.mkdirSync(path.join(ROOT, 'assets'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'assets', 'icon.ico'), ico(images));

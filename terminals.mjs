@@ -1,6 +1,6 @@
 // The Terminal tab: real console tabs both the user and Claude use, like the terminal in Claude
 // Desktop or VS Code. Each tab is a pseudo-console (ConPTY through node-pty) running PowerShell
-// (bash elsewhere), so full-screen programs (vim, htop, less, Claude Code itself), colours, Tab
+// (zsh on macOS, bash elsewhere), so full-screen programs (vim, htop, less, Claude Code itself), colours, Tab
 // completion and Ctrl+C all work. The page draws it with xterm.js; here a headless xterm keeps the
 // same screen, so a page that opens later (or Claude, through terminal_read) sees what is on it.
 // A small prompt hook (VS Code's OSC 633 shell-integration codes) tells us when a command has
@@ -35,6 +35,19 @@ function global:prompt {
   $e = [char]27; $b = [char]7
   "$e]633;D;$c$b$e]633;P;Cwd=$((Get-Location).ProviderPath)$b" + (& $global:__claudeosPrompt)
 }`;
+// macOS: zsh with the user's own startup files (ZDOTDIR points at ours, each of which loads theirs),
+// plus a precmd hook that sends the same two codes. It runs first, so $? is still the command's.
+const ZSH_FILES = {
+  '.zshenv': 'ZDOTDIR="$HOME"; [ -f ~/.zshenv ] && . ~/.zshenv; ZDOTDIR="${CLAUDEOS_ZDOTDIR}"\n',
+  '.zprofile': 'ZDOTDIR="$HOME"; [ -f ~/.zprofile ] && . ~/.zprofile; ZDOTDIR="${CLAUDEOS_ZDOTDIR}"\n',
+  '.zshrc': `ZDOTDIR="$HOME"; [ -f ~/.zshrc ] && . ~/.zshrc
+__claudeos_precmd() { local c=$?; printf '\\033]633;D;%s\\007\\033]633;P;Cwd=%s\\007' "$c" "$PWD"; }
+precmd_functions=(__claudeos_precmd $precmd_functions)
+ZDOTDIR="\${CLAUDEOS_ZDOTDIR}"
+`,
+  '.zlogin': 'ZDOTDIR="$HOME"; [ -f ~/.zlogin ] && . ~/.zlogin; unset CLAUDEOS_ZDOTDIR\n',
+};
+const MAC = process.platform === 'darwin';
 const BASH_INIT = `[ -f ~/.bashrc ] && . ~/.bashrc
 __claudeos_prompt() { printf '\\033]633;D;%s\\007\\033]633;P;Cwd=%s\\007' "$?" "$PWD"; }
 PROMPT_COMMAND="__claudeos_prompt\${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
@@ -95,6 +108,12 @@ export function createTerminals({ broadcast, data }) {
       if (WIN) {
         proc = nodePty().spawn(powershell(), ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PWSH_INIT, 'utf16le').toString('base64')],
           { ...opts, useConpty: true, useConptyDll: true });
+      } else if (MAC) {
+        const dir = path.join(os.tmpdir(), 'claudeos-zsh');
+        fs.mkdirSync(dir, { recursive: true });
+        for (const [f, body] of Object.entries(ZSH_FILES)) fs.writeFileSync(path.join(dir, f), body);
+        proc = nodePty().spawn(process.env.SHELL?.endsWith('/zsh') ? process.env.SHELL : '/bin/zsh', ['-l', '-i'],
+          { ...opts, env: { ...opts.env, ZDOTDIR: dir, CLAUDEOS_ZDOTDIR: dir, SHELL_SESSIONS_DISABLE: '1' } });
       } else {
         const rc = path.join(os.tmpdir(), 'claudeos-bashrc');
         fs.writeFileSync(rc, BASH_INIT);
@@ -169,7 +188,7 @@ export function createTerminals({ broadcast, data }) {
   function currentLine(t) {
     const b = t.screen.buffer.active;
     const text = b.getLine(b.baseY + b.cursorY)?.translateToString(true) || '';
-    return text.replace(/^.*?(?:PS [^>]*>|[$#>]) ?/, '').trim().slice(0, 200);
+    return text.replace(/^.*?(?:PS [^>]*>|[$#>%]) ?/, '').trim().slice(0, 200);
   }
 
   function resize({ tab, cols, rows }) {

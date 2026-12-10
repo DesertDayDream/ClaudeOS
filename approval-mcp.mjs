@@ -30,9 +30,11 @@ const MODEL_TOOLS = [
     inputSchema: { type: 'object', required: ['task'], properties: { task: { type: 'string' }, selection: MODEL_SELECTION_SCHEMA } } },
 ];
 const SESSIONS = DESK && process.env.CLAUDEOS_SESSIONS === '1';
+// macOS has no in-app updates (update.mjs): the app is rebuilt from a git pull instead
+const MAC = process.platform === 'darwin';
 const DESK_TOOLS = [
   { name: 'compact_brain', description: 'Compact oversized shared-memory entries for this chat’s brain using its selected model. A backup is kept for Undo. Use when the user requests brain compaction.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'terminal_run', description: 'Run a shell command (PowerShell on Windows) in a tab of the ClaudeOS Terminal tab, which the user can watch, type into and stop. Use it for long-running things the user should see: dev servers, watchers, test runners, builds. Returns at once with the tab id; read the output with terminal_read. Use your Bash tool for short commands whose output you need right away. Pass tab to reuse a tab whose command has ended: each tab keeps one shell, so its folder (after cd), variables and functions carry over. Tabs are real terminals (the user can run vim or other full-screen programs in them); the tab shows a command as finished when its prompt comes back, with its exit code.',
+  { name: 'terminal_run', description: 'Run a shell command (PowerShell on Windows, zsh on macOS) in a tab of the ClaudeOS Terminal tab, which the user can watch, type into and stop. Use it for long-running things the user should see: dev servers, watchers, test runners, builds. Returns at once with the tab id; read the output with terminal_read. Use your Bash tool for short commands whose output you need right away. Pass tab to reuse a tab whose command has ended: each tab keeps one shell, so its folder (after cd), variables and functions carry over. Tabs are real terminals (the user can run vim or other full-screen programs in them); the tab shows a command as finished when its prompt comes back, with its exit code.',
     inputSchema: { type: 'object', required: ['command'], properties: { command: { type: 'string' }, title: { type: 'string', description: 'Short name for a new tab, e.g. "dev server".' }, tab: { type: 'string', description: 'An existing tab to run it in.' }, cwd: { type: 'string', description: 'Folder for a new tab (default: this chat\'s folder).' } } } },
   { name: 'terminal_read', description: 'Read the last lines of a terminal tab. wait_ms waits up to that long for new output first (max 60000).',
     inputSchema: { type: 'object', required: ['tab'], properties: { tab: { type: 'string' }, lines: { type: 'number' }, wait_ms: { type: 'number' } } } },
@@ -129,7 +131,7 @@ rl.on('line', async line => {
         skipped: { type: 'array', items: { type: 'object', properties: { request: { type: 'string' }, reason: { type: 'string' } } }, description: 'Requests nobody on the team can do, or too unclear to act on.' },
         notes: { type: 'string', description: 'Anything the user should know.' },
       } },
-    }] : []), ...(ASKS ? [ASK_TOOL] : []), ...(DESK ? DESK_TOOLS : []),...(DESK || MODEL_TASK ? MODEL_TOOLS : [])] });
+    }] : []), ...(ASKS ? [ASK_TOOL] : []), ...(DESK ? DESK_TOOLS.filter(t => !(MAC && t.name === 'update_app')) : []),...(DESK || MODEL_TASK ? MODEL_TOOLS : [])] });
   }
   if (method === 'tools/call' && ((DESK && DESK_TOOLS.some(t => t.name === params?.name)) || ((DESK || MODEL_TASK) && MODEL_TOOLS.some(t => t.name === params?.name)))) {
     if (process.env.CLAUDEOS_DESK_APPROVAL === '1' && ['terminal_run', 'schedule_task', 'delete_scheduled', 'update_app'].includes(params.name)) {

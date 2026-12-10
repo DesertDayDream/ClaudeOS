@@ -40,10 +40,10 @@ const toml = v => Array.isArray(v) ? `[${v.map(toml).join(',')}]`
   : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}=${toml(x)}`).join(',')}}`
   : typeof v === 'string' ? JSON.stringify(v) : String(v);
 
-// The pwsh/bash wrapper Codex puts around each shell command, taken off for the chat's tool line.
+// The pwsh/bash/zsh wrapper Codex puts around each shell command, taken off for the chat's tool line.
 export function shortCommand(cmd) {
   let s = String(cmd || '');
-  const m = s.match(/^"?[^"]*?(?:pwsh|powershell|bash|cmd)(?:\.exe)?"?\s+(?:-NoProfile\s+)?(?:-Command|-lc|-c|\/c)\s+([\s\S]*)$/i);
+  const m = s.match(/^"?[^"]*?(?:pwsh|powershell|bash|zsh|sh|cmd)(?:\.exe)?"?\s+(?:-NoProfile\s+)?(?:-Command|-lc|-c|\/c)\s+([\s\S]*)$/i);
   if (m) s = m[1].replace(/^(['"])([\s\S]*)\1$/, '$2');
   return s.replace(/\s+/g, ' ').trim();
 }

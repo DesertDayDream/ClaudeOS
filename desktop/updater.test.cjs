@@ -4,8 +4,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+// macOS has no in-app updates (update.mjs turns them off): rebuilt from a git pull instead
+const skip = process.platform === 'darwin' && 'in-app updates are off on macOS';
 
-test('backend defers installation while agents work, and cancellation prevents restart', async () => {
+test('backend defers installation while agents work, and cancellation prevents restart', { skip }, async () => {
   const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
   const before = new Set(process.listeners('message'));
   const sent = [];
@@ -37,7 +39,7 @@ test('backend defers installation while agents work, and cancellation prevents r
   }
 });
 
-test('a local installer installs once chats are done, and the next start reopens the chat that asked', async () => {
+test('a local installer installs once chats are done, and the next start reopens the chat that asked', { skip }, async () => {
   const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
   const before = new Set(process.listeners('message'));
   const sent = [];
@@ -76,7 +78,7 @@ test('a local installer installs once chats are done, and the next start reopens
   }
 });
 
-test('only the version before is kept, rollback installs it and swaps the two', async () => {
+test('only the version before is kept, rollback installs it and swaps the two', { skip }, async () => {
   const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
   const before = new Set(process.listeners('message'));
   const sent = [];
@@ -128,4 +130,12 @@ test('only the version before is kept, rollback installs it and swaps the two', 
     if (saved.connected === undefined) delete process.connected; else process.connected = saved.connected;
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('macOS: updates are off and say how to update instead', { skip: process.platform !== 'darwin' }, async () => {
+  const { createUpdater } = await import(pathToFileURL(path.join(__dirname, '..', 'update.mjs')).href);
+  const u = createUpdater({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-upd-')), port: 0, busy: () => false, quit() {} });
+  assert.equal(u.status().canUpdate, false);
+  assert.equal(u.status().phase, 'disabled');
+  assert.match(u.request({}).error, /git pull/);
 });

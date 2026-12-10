@@ -201,6 +201,25 @@ export function keysFor(brainPath, server) {
 const KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const PROTECTED = /^(PATH|PATHEXT|COMSPEC|SYSTEMROOT|WINDIR|TEMP|TMP|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PSMODULEPATH|NODE_OPTIONS|CLAUDEOS_.*|CLAUDE_CONFIG_DIR)$/i;
 
+// macOS has no user-wide environment like Windows' HKCU\Environment, so keys live in a file only
+// you can read (<data>/keys.json, mode 600) and are put in ClaudeOS's environment when it starts;
+// Claude Code and the integrations it starts inherit them, as on Windows.
+const MAC = process.platform === 'darwin';
+const keysFile = () => path.join(path.resolve(process.env.CLAUDEOS_HOME || path.join(os.homedir(), '.claudeos')), 'keys.json');
+const readKeys = () => { try { return JSON.parse(fs.readFileSync(keysFile(), 'utf8')) || {}; } catch { return {}; } };
+if (MAC) for (const [k, v] of Object.entries(readKeys())) if (KEY_NAME.test(k) && !PROTECTED.test(k) && typeof v === 'string' && !(k in process.env)) process.env[k] = v;
+function saveKeyMac(name, value) {
+  try {
+    const keys = readKeys();
+    if (value == null) delete keys[name]; else keys[name] = value;
+    fs.mkdirSync(path.dirname(keysFile()), { recursive: true });
+    fs.writeFileSync(keysFile(), JSON.stringify(keys, null, 2), { mode: 0o600 });
+    fs.chmodSync(keysFile(), 0o600);
+  } catch (e) { return Promise.resolve({ error: `Couldn't save it: ${e.message}` }); }
+  if (value == null) delete process.env[name]; else process.env[name] = value;
+  return Promise.resolve({ ok: true });
+}
+
 // Saves (or with value null, removes) a key. `allowed` is the names the integrations need: nothing else can be set.
 export function saveKey(name, value, allowed) {
   name = String(name || '');
@@ -210,6 +229,7 @@ export function saveKey(name, value, allowed) {
     if (!value) return Promise.resolve({ error: 'Paste the key first.' });
     if (/[\r\n]/.test(value) || value.length > 8192) return Promise.resolve({ error: 'That doesn’t look like a key (it has line breaks or is very long).' });
   }
+  if (MAC) return saveKeyMac(name, value);
   // the value goes through stdin, never on a command line other programs can read
   const script = value == null
     ? `[Environment]::SetEnvironmentVariable($env:K_NAME, $null, 'User')`

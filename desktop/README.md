@@ -85,3 +85,23 @@ Configure a Windows signing certificate in the release environment before public
 distribution. Without one, Windows treats the installer as unsigned. Keep signing
 credentials out of the repository. The first live installer/update and signing
 have not been verified in this implementation environment.
+
+## macOS
+
+On a Mac (Apple Silicon or Intel), `npm run build:desktop` builds `dist/desktop/mac-<arch>/ClaudeOS.app`
+and `dist/desktop/ClaudeOS-<version>-<arch>.dmg` for that Mac's architecture:
+
+```sh
+npm install && npm run desktop:setup && npm run build:desktop
+ditto dist/desktop/mac-arm64/ClaudeOS.app /Applications/ClaudeOS.app
+```
+
+- The backend is a single executable made from the official Node build of the running version
+  (downloaded once from nodejs.org into `.devdata/sea-node` and checked against `SHASUMS256.txt`;
+  Homebrew's Node can't be used) and signed ad hoc. Set `CLAUDEOS_SEA_NODE` to use another official build.
+- The app is signed ad hoc, not with a Developer ID. A copy opened on another Mac is blocked once:
+  System Settings → Privacy & Security → Open Anyway.
+- Menu bar icon (click: window; right-click: menu), Cmd+Option+O, macOS notifications, and Open at login
+  (a LaunchAgent that starts it in the menu bar only). Terminals run zsh.
+- In-app updates are off: `git pull`, rebuild and copy the app again.
+- Computer use needs Screen Recording and Accessibility for ClaudeOS (System Settings → Privacy & Security).

@@ -152,7 +152,16 @@ try {
 }
 `;
 
+// macOS: no in-app updates. Both kinds above install Windows builds (ClaudeOS-Setup-*.exe, or a new
+// ClaudeOS.exe swapped in by PowerShell); on a Mac you update by `git pull` and rebuilding the app.
+const MAC_NOTE = 'In-app updates are off on macOS. To update: git pull in the ClaudeOS folder, then npm run build:desktop and copy dist/desktop/mac-arm64/ClaudeOS.app to Applications.';
+function createDisabledUpdater() {
+  const state = { desktop: IS_DESKTOP, canUpdate: false, disabled: true, phase: 'disabled', note: MAC_NOTE, build: buildId(), version: appVersion(), ready: null, previous: null, pending: false, last: null };
+  return { status: () => ({ ...state }), request: () => ({ error: MAC_NOTE }), cancel: () => ({ ok: true }) };
+}
+
 export function createUpdater({ dataDir, port, busy, quit }) {
+  if (process.platform === 'darwin') return createDisabledUpdater();
   if (IS_DESKTOP) return createDesktopUpdater({ busy, dataDir, version: appVersion() });
   const exe = process.execPath;
   const base = exe.replace(/\.exe$/i, '');
