@@ -1,4 +1,4 @@
-// The ⚙ menu (own window, hotkey, notifications, start with Windows, installing a new build) and the notifications
+// The ⚙ menu (own window, hotkey, notifications, start with Windows / open at login on a Mac, installing a new build) and the notifications
 // themselves: the server sends 'notify' when an answer lands or Claude needs a yes, and the page
 // shows it only while you are looking elsewhere. With no page open, the tray shows it instead.
 import { events } from '/events.js';
@@ -23,23 +23,25 @@ const canNotify = !desktopShell && 'Notification' in window;
 function draw() {
   const s = settings;
   if (!s) return;
+  const mac = s.platform === 'darwin';
+  const os = mac ? 'macOS' : 'Windows', tray = mac ? 'menu bar' : 'tray';
   const perm = canNotify ? Notification.permission : 'denied';
   const notifyNote = !s.notify ? 'Off'
     : s.desktop ? 'Native desktop notifications while ClaudeOS is in the background'
     : perm === 'granted' ? 'When an answer lands or Claude needs your OK while you are elsewhere'
-    : perm === 'default' ? '<button type="button" class="btn mini" data-act="allow">Allow in this window</button> (otherwise only the tray shows them)'
-    : 'Blocked by the browser: only the tray shows them';
+    : perm === 'default' ? `<button type="button" class="btn mini" data-act="allow">Allow in this window</button> (otherwise only the ${tray} shows them)`
+    : `Blocked by the browser: only the ${tray} shows them`;
   const hk = !s.hotkey ? 'Off'
-    : !s.tray ? 'Works in ClaudeOS.exe (the tray listens for it)'
+    : !s.tray ? (mac ? 'Works in the ClaudeOS app (the menu bar icon listens for it)' : 'Works in ClaudeOS.exe (the tray listens for it)')
     : s.hotkeyOk === false ? `<b class="bad">Another app already uses ${esc(s.hotkey)}.</b> Pick another.`
     : s.hotkeyOk ? `Press ${esc(s.hotkey)} anywhere to bring ClaudeOS back` : 'Setting up…';
   menu.innerHTML = `
-    ${s.desktop ? '<div class="row"><b>ClaudeOS Desktop</b><span>Dedicated app window · close to tray · Quit from the tray menu</span></div>' : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>Open in its own window</b><span>An app window (Edge or Chrome) instead of a browser tab</span></label>`}
+    ${s.desktop ? `<div class="row"><b>ClaudeOS Desktop</b><span>Dedicated app window · close to ${tray} · Quit from the ${tray} menu${mac ? ' or ⌘Q' : ''}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>Open in its own window</b><span>An app window (${mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome'}) instead of a browser tab</span></label>`}
     <label><input type="checkbox" data-set="notify" ${s.notify ? 'checked' : ''}> <b>Notifications</b><span>${notifyNote}</span></label>
-    <div class="row"><b>Theme</b><select id="themePick" title="Light or dark panels (the 3D view stays dark)">${['dark', 'light', 'system'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: 'Same as Windows' }[t]}</option>`).join('')}</select><span>Light or dark panels; the 3D view stays a night sky</span></div>
-    <div class="row"><b>Hotkey</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="Off" spellcheck="false" title="Like Ctrl+Alt+O or Ctrl+Shift+K. Empty turns it off. Click it and press the keys."><span>${hk}</span></div>
+    <div class="row"><b>Theme</b><select id="themePick" title="Light or dark panels (the 3D view stays dark)">${['dark', 'light', 'system'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>Light or dark panels; the 3D view stays a night sky</span></div>
+    <div class="row"><b>Hotkey</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="Off" spellcheck="false" title="Like ${mac ? 'Cmd+Option+O or Cmd+Shift+K' : 'Ctrl+Alt+O or Ctrl+Shift+K'}. Empty turns it off. Click it and press the keys."><span>${hk}</span></div>
     ${updateRow()}
-    <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>Start with Windows</b><span>${s.canStartAtLogin ? 'In the tray when you sign in, no window until you ask' : 'Works in ClaudeOS.exe'}</span></label>`;
+    <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>${mac ? 'Open at login' : 'Start with Windows'}</b><span>${s.canStartAtLogin ? (mac ? 'Starts in the menu bar when you log in (System Settings → General → Login Items)' : 'In the tray when you sign in, no window until you ask') : mac ? 'Works in the ClaudeOS app' : 'Works in ClaudeOS.exe'}</span></label>`;
 }
 
 // a new build beside ClaudeOS.exe (Claude makes it with npm run build:exe -- dist/ClaudeOS.new.exe),
@@ -47,6 +49,7 @@ function draw() {
 function updateRow() {
   const u = update;
   if (!u) return '';
+  if (u.phase === 'disabled' || u.disabled) return `<div class="row"><b>Updates</b><span>${u.version ? `Running ${esc(u.version)}. ` : ''}${esc(u.note || 'In-app updates are off on macOS. To update: git pull in the ClaudeOS folder, then npm run build:desktop and copy the new app to Applications.')}</span></div>`;
   if (u.desktop) {
     const note = u.pending ? 'Waiting for working chats to finish before restarting…'
       : u.phase === 'checking' ? 'Checking for a new release…'
@@ -107,7 +110,9 @@ menu.addEventListener('keydown', e => {
   if (e.key === 'Backspace' || e.key === 'Delete') { e.target.value = ''; return change({ hotkey: '' }); }
   if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
   const key = e.code === 'Space' ? 'Space' : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : /^Digit\d$/.test(e.code) ? e.code.slice(5) : /^F\d+$/.test(e.code) ? e.code : '';
-  const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean);
+  const mac = settings?.platform === 'darwin';
+  const mods = mac ? [e.ctrlKey && 'Ctrl', e.metaKey && 'Cmd', e.altKey && 'Option', e.shiftKey && 'Shift'].filter(Boolean)
+    : [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean);
   if (!key || !mods.length) return;
   e.target.value = [...mods, key].join('+');
   change({ hotkey: e.target.value });

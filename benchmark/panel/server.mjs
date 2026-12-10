@@ -25,6 +25,7 @@ const here = path.join(kit, 'panel');
 const PORT = port;
 const LIVE = path.resolve(process.env.BENCH_HOME || path.join(dataDir, 'benchmarks'));
 const DRY = process.env.BENCH_DRY === '1'; // tests: don't touch windows or the real ClaudeOS
+const MAC = process.platform === 'darwin';
 const NOWIN = DRY || process.env.BENCH_NO_WINDOWS === '1'; // tests: don't move or type into windows
 
 const { contestants } = JSON.parse(fs.readFileSync(path.join(kit, 'contestants.json'), 'utf8'));
@@ -65,7 +66,8 @@ function closeWindows(r) {
   for (const s of r?.sides || []) {
     if (s.via !== 'window') continue;
     let pid = 0; try { pid = Number(fs.readFileSync(winFile(s, 'pid'), 'utf8')); } catch { /* never opened */ }
-    if (pid && !NOWIN) spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
+    if (pid && !NOWIN && MAC) { spawn('pkill', ['-TERM', '-P', String(pid)], { stdio: 'ignore' }).on('error', () => {}); try { process.kill(pid, 'SIGTERM'); } catch { /* already closed */ } }
+    else if (pid && !NOWIN) spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
     fs.rmSync(winFile(s, 'pid'), { force: true });
   }
 }
@@ -83,6 +85,14 @@ function startWindow(side, text) {
   fs.writeFileSync(winFile(side, 'json'), JSON.stringify(job));
   if (NOWIN) return 'DRY';
   if (!launcher) throw new Error('This ClaudeOS build cannot open benchmark windows.');
+  if (MAC) {
+    // macOS: a .command file opens in a Terminal window of its own and runs the helper there
+    const sh = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+    const file = winFile(side, 'command');
+    fs.writeFileSync(file, `#!/bin/zsh -l\nprintf '\\033]0;%s\\007' ${sh(job.title)}\ncd ${sh(side.dir)} || exit 1\nexec ${[launcher.command, ...launcher.args, winFile(side, 'json')].map(sh).join(' ')}\n`, { mode: 0o755 });
+    spawn('open', ['-a', 'Terminal', file], { stdio: 'ignore', detached: true }).unref();
+    return 'opened its window';
+  }
   const q = s => `"${String(s).replace(/"/g, '')}"`;
   // `start` gives it a console window of its own; the helper then runs the program with the exact arguments
   const line = ['start', q(job.title), '/D', q(side.dir), q(launcher.command), ...launcher.args.map(q), q(winFile(side, 'json'))].join(' ');
@@ -413,9 +423,13 @@ function seriesSummary(series) {
     elapsedMs: med(b.elapsed), fresh: med(b.fresh), cached: med(b.cached), output: med(b.output), total: med(b.total), cost: med(b.cost), quality: med(b.quality) }]));
   return { id: series.id, n: series.n, total: series.total, stopped: !!series.stopped, recorded: rows.length, sides: out };
 }
-// Windows' own folder picker, for "a copy of my project"
+// Windows' own folder picker (Finder's on a Mac), for "a copy of my project"
 function pickFolder() {
   if (NOWIN) return { ok: true, folder: '' };
+  if (MAC) {
+    const r = spawnSync('osascript', ['-e', 'try', '-e', 'POSIX path of (choose folder with prompt "Pick the project both contestants get a copy of")', '-e', 'end try'], { encoding: 'utf8', timeout: 10 * 60e3 });
+    return { ok: true, folder: String(r.stdout || '').trim().replace(/\/$/, '') };
+  }
   const script = 'Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description = "Pick the project both contestants get a copy of"; $d.ShowNewFolderButton = $false; $f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; if ($d.ShowDialog($f) -eq "OK") { [Console]::Out.Write($d.SelectedPath) }';
   const r = spawnSync('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { encoding: 'utf8', timeout: 10 * 60e3, windowsHide: false });
   return { ok: true, folder: String(r.stdout || '').trim() };
@@ -494,7 +508,7 @@ return { async handle(req, res, url) {
       if (route === '/api/stop') return send(res, 200, await stopRound());
       if (route === '/api/pick-folder') return send(res, 200, pickFolder());
       if (route === '/api/vote') return send(res, 200, castVote(body));
-      if (route === '/api/open') { const s = round?.sides.find(x => x.id === body.id); if (s && !DRY) spawn('explorer.exe', [s.dir], {detached:true, windowsHide:true}).unref(); return send(res, 200, {ok:!!s}); }
+      if (route === '/api/open') { const s = round?.sides.find(x => x.id === body.id); if (s && !DRY) spawn(MAC ? 'open' : 'explorer.exe', [s.dir], {detached:true, windowsHide:true}).unref(); return send(res, 200, {ok:!!s}); }
       return send(res, 404, {error:'not found'});
     } finally { mutating = false; }
   } catch (e) { log('benchmark error', e.message); return send(res, 500, {error: e.message}); }

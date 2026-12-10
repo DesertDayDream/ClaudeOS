@@ -3,7 +3,7 @@
 //
 // Sign-in is the user's Claude subscription only, never an API key. "Connect" runs `claude setup-token`
 // in a hidden terminal; the token it prints is encrypted with Windows' own data protection (DPAPI, this
-// Windows user only), never shown, logged or sent anywhere but the environment of the harbor process.
+// Windows user only; on a Mac with a key in the user's Keychain), never shown, logged or sent anywhere but the environment of the harbor process.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -20,6 +20,7 @@ const AGENTS = {
   claudeos: { name: 'ClaudeOS', args: (bundle, advisor) => ['-a', 'claudeos_agent:ClaudeOS', '--ak', `bundle=${bundle}`, ...(advisor ? ['--ak', `advisor=${advisor}`] : [])] },
 };
 const win = process.platform === 'win32';
+const mac = process.platform === 'darwin';
 // Terminal-Bench 2.0 (the Harbor registry's industry-standard agent benchmark): every task is checked by its
 // own tests in its own container. "Quick 10" is a fixed, varied set that fits a laptop and a 30-minute limit
 // per task, so runs compare like with like; "Full" is all 89 tasks (hours, and much of a plan's usage).
@@ -47,9 +48,35 @@ function killTree(p) {
 
 // ---------- the token, kept with Windows data protection ----------
 const PS = ['-NoProfile', '-NonInteractive', '-Command'];
-export const protect = text => run('powershell.exe', [...PS,
+// macOS: AES-256-GCM with a random key kept in the login Keychain (an item only this user's `security`
+// can read), so the file alone is useless. Same shape as DPAPI: base64 in, base64 out, via run()'s result.
+const KC = ['-s', 'ClaudeOS Harbor', '-a', 'token-key'];
+async function macKey() {
+  const got = await run('/usr/bin/security', ['find-generic-password', ...KC, '-w']);
+  if (got.ok && /^[0-9a-f]{64}$/.test(got.out.trim())) return Buffer.from(got.out.trim(), 'hex');
+  const key = crypto.randomBytes(32);
+  const put = await run('/usr/bin/security', ['add-generic-password', '-U', ...KC, '-w', key.toString('hex')]);
+  if (!put.ok) throw new Error('The Keychain did not accept the key: ' + put.out.trim());
+  return key;
+}
+const macProtect = async text => {
+  try {
+    const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', await macKey(), iv);
+    const body = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
+    return { ok: true, out: 'mac1:' + Buffer.concat([iv, c.getAuthTag(), body]).toString('base64') };
+  } catch (e) { return { ok: false, out: e.message }; }
+};
+const macUnprotect = async b64 => {
+  try {
+    const raw = Buffer.from(String(b64).trim().replace(/^mac1:/, ''), 'base64');
+    const d = crypto.createDecipheriv('aes-256-gcm', await macKey(), raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(12, 28));
+    return { ok: true, out: Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8') };
+  } catch (e) { return { ok: false, out: '' }; }
+};
+export const protect = text => mac ? macProtect(text) : run('powershell.exe', [...PS,
   'Add-Type -AssemblyName System.Security; $s=[Console]::In.ReadToEnd(); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($s),$null,"CurrentUser"))'], { input: text });
-export const unprotect = b64 => run('powershell.exe', [...PS,
+export const unprotect = b64 => mac ? macUnprotect(b64) : run('powershell.exe', [...PS,
   'Add-Type -AssemblyName System.Security; $s=[Console]::In.ReadToEnd().Trim(); [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($s),$null,"CurrentUser"))'], { input: b64 });
 
 export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, onChange = () => {}, log = () => {} }) {
@@ -68,7 +95,7 @@ export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, 
   const changed = () => { try { onChange(); } catch { /* the page polls too */ } };
 
   // ---------- setup checklist ----------
-  const dockerDesktop = () => [process.env.ProgramFiles, process.env['ProgramW6432']].filter(Boolean)
+  const dockerDesktop = () => mac ? ['/Applications/Docker.app', path.join(process.env.HOME || '', 'Applications', 'Docker.app')].find(p => fs.existsSync(p)) : [process.env.ProgramFiles, process.env['ProgramW6432']].filter(Boolean)
     .map(p => path.join(p, 'Docker', 'Docker', 'Docker Desktop.exe')).find(p => fs.existsSync(p));
   async function dockerState() {
     const v = await run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeout: 15e3 });
@@ -103,7 +130,15 @@ export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, 
     return { ok: true };
   }
 
-  const dockerInstall = () => act('docker', 'Installing Docker Desktop (Windows will ask for permission)…', async () => {
+  const dockerInstall = () => mac ? act('docker', 'Installing Docker Desktop with Homebrew (macOS may ask for your password)…', async () => {
+    // Homebrew's cask is Docker's own app; the cask was renamed docker-desktop, older Homebrews call it docker
+    const brew = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'].find(p => fs.existsSync(p));
+    if (!brew) return { error: 'Homebrew is not installed. Install Docker Desktop from docker.com (Mac with Apple silicon or Intel chip), then press Start.' };
+    let r = await run(brew, ['install', '--cask', 'docker-desktop'], { timeout: 45 * 60e3, env: { ...process.env, HOMEBREW_NO_AUTO_UPDATE: '1' } });
+    if (!r.ok && !dockerDesktop()) r = await run(brew, ['install', '--cask', 'docker'], { timeout: 45 * 60e3, env: { ...process.env, HOMEBREW_NO_AUTO_UPDATE: '1' } });
+    if (!dockerDesktop()) return { error: 'Docker Desktop did not install: ' + ansi(r.out).trim().split('\n').pop().slice(0, 200) + ' Install it from docker.com, then press Start.' };
+    return { text: 'Installed. Press Start, and accept Docker\'s terms in its window the first time.' };
+  }) : act('docker', 'Installing Docker Desktop (Windows will ask for permission)…', async () => {
     const r = await run('winget', ['install', '-e', '--id', 'Docker.DockerDesktop', '--silent', '--accept-package-agreements', '--accept-source-agreements'], { timeout: 45 * 60e3 });
     if (r.missing) return { error: 'Windows Package Manager (winget) is not available. Install Docker Desktop from docker.com, then press Start.' };
     if (!r.ok && !dockerDesktop()) return { error: 'Docker Desktop did not install: ' + ansi(r.out).trim().split('\n').pop().slice(0, 200) };
@@ -112,7 +147,8 @@ export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, 
   const dockerStart = () => act('docker', 'Starting Docker Desktop…', async () => {
     const exe = dockerDesktop();
     if (!exe) return { error: 'Docker Desktop is not installed.' };
-    spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+    if (mac) spawn('open', ['-a', exe], { detached: true, stdio: 'ignore' }).unref();
+    else spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
     for (let i = 0; i < 60; i++) {
       await new Promise(ok => setTimeout(ok, 5000));
       if ((await dockerState()).state === 'ready') return { text: '' };
@@ -125,6 +161,13 @@ export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, 
     if ((await run('uv', ['--version'])).ok) return 'uv';
     // ClaudeOS's own copy of uv, from its official release (it brings its own Python too)
     fs.mkdirSync(tools, { recursive: true });
+    if (mac) {
+      // uv's official installer, into ClaudeOS's own tools folder, leaving the user's shell files alone
+      const r = await run('/bin/sh', ['-c', 'curl -LsSf https://astral.sh/uv/install.sh | sh'], { timeout: 10 * 60e3,
+        env: { ...process.env, UV_INSTALL_DIR: tools, UV_UNMANAGED_INSTALL: tools, UV_NO_MODIFY_PATH: '1' } });
+      if (!fs.existsSync(own)) throw new Error('Could not install uv: ' + r.out.trim().split('\n').pop());
+      return own;
+    }
     const zip = path.join(tools, 'uv.zip');
     const url = 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip';
     const r = await run('powershell.exe', [...PS, `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri '${url}' -OutFile '${zip}'; Expand-Archive -Force -Path '${zip}' -DestinationPath '${tools}'; Remove-Item '${zip}'`], { timeout: 10 * 60e3 });

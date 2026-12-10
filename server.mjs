@@ -1168,7 +1168,7 @@ const server = http.createServer((req, res) => {
     // hand the page its token
     const html = pageFile('/index.html');
     if (!html) { res.writeHead(500); return res.end(); }
-    let content = html.toString('utf8').replace('__CLAUDEOS_TOKEN__', TOKEN);
+    let content = macWording(html.toString('utf8').replace('__CLAUDEOS_TOKEN__', TOKEN));
     const headers = { 'content-type': 'text/html', 'cache-control': 'no-store' };
     if (IS_DESKTOP) {
       content = content.replace('<html lang="en">', '<html lang="en" data-desktop="true">');
@@ -1183,8 +1183,14 @@ const server = http.createServer((req, res) => {
   const buf = pageFile(url.pathname);
   if (!buf) { res.writeHead(404); return res.end('not found'); }
   res.writeHead(200, { 'content-type': MIME[path.extname(url.pathname)] || 'application/octet-stream' });
-  res.end(buf);
+  res.end(/\.js$/.test(url.pathname) && !url.pathname.startsWith('/vendor/') ? macWording(buf.toString('utf8')) : buf);
 });
+// The page is written for Windows ("this PC", "Windows user variable"); on a Mac it says Mac instead.
+function macWording(text) {
+  if (process.platform !== 'darwin') return text;
+  return text.replace(/\bthis PC\b/g, 'this Mac').replace(/\bThis PC\b/g, 'This Mac').replace(/a Windows user variable/g, 'a file only you can read')
+    .replace(/use the mouse and keyboard on this Mac\b/g, 'use the mouse and keyboard on this Mac (asks for Screen Recording and Accessibility once)');
+}
 
 const PAGE_URL = `http://localhost:${PORT}`;
 const updater = createUpdater({ dataDir: DATA, port: PORT, quit: () => quit(),

@@ -1,12 +1,29 @@
 // Open a file Claude linked in the chat ("src/app.ts:42") in the user's editor: VS Code (or Cursor)
 // at that line when it's installed, otherwise the file's own app. Programs and scripts are never run
-// from a click; Explorer shows them selected instead.
+// from a click; Explorer (Finder on a Mac) shows them selected instead.
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const RUNNABLE = new Set(['.exe', '.com', '.bat', '.cmd', '.ps1', '.psm1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.wsh', '.msi', '.msp', '.lnk', '.scr', '.hta', '.jar', '.cpl', '.reg', '.url', '.appref-ms', '.application', '.pif']);
+// macOS: what `open` would run rather than show (apps, installers, scripts Terminal runs, links)
+const MAC_RUNNABLE = new Set(['.app', '.command', '.tool', '.sh', '.zsh', '.bash', '.csh', '.pkg', '.mpkg', '.terminal', '.workflow', '.action',
+  '.scpt', '.scptd', '.applescript', '.jar', '.webloc', '.inetloc', '.fileloc', '.prefpane', '.saver', '.kext', '.mobileconfig', '.osax', '.plugin']);
 let editor; // Code.exe / Cursor.exe beside the `code` / `cursor` command on PATH, once looked up
+
+// VS Code / Cursor on a Mac: their `code` / `cursor` command on PATH, else inside the app bundle
+function findMacEditor() {
+  if (editor !== undefined) return editor;
+  editor = null;
+  for (const dir of String(process.env.PATH || '').split(':')) for (const n of ['code', 'cursor']) {
+    if (!editor && dir && fs.existsSync(path.join(dir, n))) editor = path.join(dir, n);
+  }
+  for (const [app, n] of [['Visual Studio Code', 'code'], ['Cursor', 'cursor']]) for (const root of ['/Applications', path.join(process.env.HOME || '', 'Applications')]) {
+    const p = path.join(root, `${app}.app`, 'Contents', 'Resources', 'app', 'bin', n);
+    if (!editor && fs.existsSync(p)) editor = p;
+  }
+  return editor;
+}
 
 function findEditor() {
   if (editor !== undefined) return Promise.resolve(editor);
@@ -30,8 +47,23 @@ export async function openFile(target, base) {
   const abs = path.resolve(base, file);
   let st;
   try { st = fs.statSync(abs); } catch { return { error: `There's no ${abs}.` }; }
+  if (process.platform === 'darwin') {
+    const ext = path.extname(abs).toLowerCase();
+    // never run anything from a click: apps, installers, scripts and executables are shown in Finder
+    if (MAC_RUNNABLE.has(ext) || (st.isFile() && (st.mode & 0o111))) {
+      spawn('open', ['-R', abs], { detached: true, stdio: 'ignore' }).unref();
+      return { ok: true, file: abs, shown: true };
+    }
+    const ed = st.isFile() && findMacEditor();
+    if (ed) {
+      spawn(ed, ['-g', `${abs}${line ? `:${line}${col ? `:${col}` : ''}` : ''}`], { detached: true, stdio: 'ignore' }).unref();
+      return { ok: true, file: abs, editor: path.basename(ed) };
+    }
+    spawn('open', [abs], { detached: true, stdio: 'ignore' }).unref(); // folders: Finder; files: their own app
+    return { ok: true, file: abs };
+  }
   if (process.platform !== 'win32') {
-    spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [abs], { detached: true, stdio: 'ignore' }).unref();
+    spawn('xdg-open', [abs], { detached: true, stdio: 'ignore' }).unref();
     return { ok: true, file: abs };
   }
   const ed = await findEditor();

@@ -13,7 +13,9 @@ const HTML_RULES = ['parser-error', 'close-order', 'close-attr', 'no-dup-id', 'v
   'element-permitted-parent', 'element-required-content', 'element-required-attributes', 'attribute-allowed-values', 'no-missing-references', 'wcag/h37'];
 const LOCAL = /^(file|data|blob|about):/;
 
-export function launch() { return chromium.launch({ channel: process.env.BENCH_BROWSER || 'msedge', headless: true }); }
+// the installed Edge (Windows), or on a Mac whichever of Chrome or Edge is installed
+const macBrowser = () => ['chrome', 'msedge'].find(c => fs.existsSync(c === 'chrome' ? '/Applications/Google Chrome.app' : '/Applications/Microsoft Edge.app')) || 'chrome';
+export function launch() { return chromium.launch({ channel: process.env.BENCH_BROWSER || (process.platform === 'darwin' ? macBrowser() : 'msedge'), headless: true }); }
 
 async function openPage(browser, url, viewport = { width: 1280, height: 800 }) {
   const ctx = await browser.newContext({ viewport, reducedMotion: 'reduce' });

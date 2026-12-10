@@ -1,12 +1,14 @@
 // Living on the desktop like Claude Desktop does: the page in its own window, a hotkey that brings
-// it back, notifications, and starting when Windows does. Settings live in <data>/settings.json.
+// it back, notifications, and starting when Windows (or your Mac) does. Settings live in <data>/settings.json.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { IS_EXE } from './runtime.mjs';
 import { IS_DESKTOP, desktopRequest } from './desktop-bridge.mjs';
 
-const DEFAULTS = { appWindow: true, notify: true, hotkey: 'Ctrl+Alt+O' };
+const MAC = process.platform === 'darwin';
+export const DEFAULT_HOTKEY = MAC ? 'Cmd+Option+O' : 'Ctrl+Alt+O';
+const DEFAULTS = { appWindow: true, notify: true, hotkey: DEFAULT_HOTKEY };
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const RUN_NAME = process.env.CLAUDEOS_RUN_NAME || 'ClaudeOS'; // tests use another name
 
@@ -14,6 +16,8 @@ export function createDesktop({ dataDir }) {
   const file = path.join(dataDir, 'settings.json');
   let settings = { ...DEFAULTS };
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { /* first run */ }
+  // settings copied from a Windows PC: its default hotkey becomes the Mac one
+  if (MAC && settings.hotkey === 'Ctrl+Alt+O') settings.hotkey = DEFAULT_HOTKEY;
   const save = () => fs.writeFileSync(file, JSON.stringify(settings, null, 2));
 
   // Windows starts ClaudeOS.exe at sign-in, in the tray only (no page until you ask for it)
@@ -35,16 +39,17 @@ export function createDesktop({ dataDir }) {
   }
 
   async function get() {
-    if (IS_DESKTOP) return { ...settings, ...(await desktopRequest('desktop-settings')), desktop: true, appWindow: true, isExe: IS_EXE };
+    const platform = process.platform;
+    if (IS_DESKTOP) return { ...settings, ...(await desktopRequest('desktop-settings')), desktop: true, appWindow: true, isExe: IS_EXE, platform };
     const entry = await loginEntry();
-    return { ...settings, startAtLogin: !!entry, canStartAtLogin: IS_EXE && process.platform === 'win32', isExe: IS_EXE };
+    return { ...settings, startAtLogin: !!entry, canStartAtLogin: IS_EXE && process.platform === 'win32', isExe: IS_EXE, platform };
   }
   async function set(patch = {}) {
     if (typeof patch.appWindow === 'boolean') settings.appWindow = patch.appWindow;
     if (typeof patch.notify === 'boolean') settings.notify = patch.notify;
     if (typeof patch.hotkey === 'string') {
       const h = patch.hotkey.trim();
-      if (h && !parseHotkey(h)) return { error: `"${h}" is not a hotkey ClaudeOS understands. Try Ctrl+Alt+O.` };
+      if (h && !parseHotkey(h)) return { error: `"${h}" is not a hotkey ClaudeOS understands. Try ${DEFAULT_HOTKEY}.` };
       settings.hotkey = h;
     }
     if (typeof patch.startAtLogin === 'boolean') {
@@ -52,6 +57,7 @@ export function createDesktop({ dataDir }) {
         const result = await desktopRequest('desktop-login', { enabled: patch.startAtLogin });
         if (result.error) return result;
       } else {
+        if (patch.startAtLogin && MAC) return { error: 'Open at login works in the ClaudeOS app (npm run build:desktop).' };
         if (patch.startAtLogin && !IS_EXE) return { error: 'Start at login works in ClaudeOS.exe.' };
         if (!await setLogin(patch.startAtLogin)) return { error: 'Windows did not accept the startup entry.' };
       }
@@ -72,7 +78,8 @@ export function createDesktop({ dataDir }) {
 
 // "Ctrl+Alt+Space" -> RegisterHotKey's modifiers and virtual key, or null
 export function parseHotkey(text) {
-  const MODS = { ctrl: 2, control: 2, alt: 1, shift: 4, win: 8 };
+  // Cmd / Option are the Mac names (Electron's accelerators take both spellings)
+  const MODS = { ctrl: 2, control: 2, alt: 1, option: 1, shift: 4, win: 8, super: 8, meta: 8, cmd: 8, command: 8, commandorcontrol: 2, cmdorctrl: 2 };
   let mods = 0, vk = 0;
   for (const raw of String(text).split('+')) {
     const k = raw.trim().toLowerCase();
@@ -133,7 +140,16 @@ function appBrowser() {
   }
   return null;
 }
+// macOS: Chrome, Edge or Brave as an app window (--app), through `open` so an open browser takes it
+function macAppBrowser() {
+  for (const name of ['Google Chrome', 'Microsoft Edge', 'Brave Browser']) {
+    for (const root of ['/Applications', path.join(process.env.HOME || '', 'Applications')]) if (fs.existsSync(path.join(root, `${name}.app`))) return name;
+  }
+  return null;
+}
 export function openPage(url, { appWindow = true } = {}) {
+  const mac = MAC && appWindow && macAppBrowser();
+  if (mac) { spawn('open', ['-na', mac, '--args', `--app=${url}`, '--window-size=1400,900'], { detached: true, stdio: 'ignore' }).unref(); return; }
   const app = appWindow && process.platform === 'win32' && appBrowser();
   const [cmd, args] = app ? [app, [`--app=${url}`, '--window-size=1400,900']]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];

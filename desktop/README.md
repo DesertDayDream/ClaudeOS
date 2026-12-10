@@ -85,3 +85,28 @@ Configure a Windows signing certificate in the release environment before public
 distribution. Without one, Windows treats the installer as unsigned. Keep signing
 credentials out of the repository. The first live installer/update and signing
 have not been verified in this implementation environment.
+
+## macOS
+
+On a Mac (Apple Silicon or Intel), `npm run build:desktop` builds `dist/desktop/mac-<arch>/ClaudeOS.app`
+and `dist/desktop/ClaudeOS-<version>-<arch>.dmg` for that Mac's architecture:
+
+```sh
+npm install && npm run desktop:setup && npm run build:desktop
+ditto dist/desktop/mac-arm64/ClaudeOS.app /Applications/ClaudeOS.app
+```
+
+- The backend is a single executable made from the official Node build of the running version
+  (downloaded once from nodejs.org into `.devdata/sea-node` and checked against `SHASUMS256.txt`;
+  Homebrew's Node can't be used) and signed ad hoc. Set `CLAUDEOS_SEA_NODE` to use another official build.
+- The app is signed ad hoc, not with a Developer ID. A copy opened on another Mac is blocked once:
+  System Settings → Privacy & Security → Open Anyway.
+- Menu bar icon (click: window; right-click: menu), Cmd+Option+O, macOS notifications, and Open at login
+  (a LaunchAgent that starts it in the menu bar only). Terminals run zsh.
+- Updates work as on Windows: ⚙ or the menu bar's *Check for updates…* looks at the latest GitHub release
+  for `ClaudeOS-<version>-<arch>.dmg` and its `.sha256`, downloads and checks it, and installs it once every
+  chat is done (ClaudeOS quits, the app in Applications is swapped, it reopens; if the new one doesn't start
+  the old one is put back). The version before is kept for *Roll back*. `update_app` installs a local build
+  (`dist/desktop/ClaudeOS-<version>-<arch>.dmg`). A release only needs the `.dmg` and `.sha256` beside the
+  Windows files; each platform takes only its own.
+- Computer use needs Screen Recording and Accessibility for ClaudeOS (System Settings → Privacy & Security).

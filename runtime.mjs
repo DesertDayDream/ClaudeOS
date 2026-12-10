@@ -31,7 +31,7 @@ export function memoryServer(file) {
   const env = { MEMORY_FILE_PATH: file.replace(/\\/g, '/') };
   return IS_EXE ? { command: EXE, args: ['memory-server'], env } : { command: process.execPath, args: [path.join(ROOT, 'memory-mcp.mjs')], env };
 }
-export const isOurMemoryServer = cfg => cfg?.args?.[0] === 'memory-server' && /claudeos[^\\/]*\.exe$/i.test(cfg.command || '');
+export const isOurMemoryServer = cfg => cfg?.args?.[0] === 'memory-server' && /claudeos[^\\/]*(?:\.exe)?$/i.test(cfg.command || '');
 
 // The command each brain's hooks run. It names the data folder so the log lands in the right place,
 // and always contains "claude-os-hook" so ClaudeOS can find and re-point its own hooks.
@@ -83,6 +83,8 @@ export function loadNodePty(dataDir) {
       const to = path.join(dir, rel);
       fs.mkdirSync(path.dirname(to), { recursive: true });
       fs.writeFileSync(to, asset(`node-pty/${rel}`));
+      // macOS / Linux: node-pty starts each shell through its spawn-helper, which must be executable
+      if (path.basename(rel) === 'spawn-helper') fs.chmodSync(to, 0o755);
     }
     fs.writeFileSync(path.join(dir, '.complete'), '');
   }

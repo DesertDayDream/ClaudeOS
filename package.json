@@ -39,5 +39,9 @@
     "postject": "^1.0.0-alpha.6",
     "resedit": "^2.0.3",
     "simple-icons": "^16.36.0"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true,
+    "esbuild@0.24.2": true
   }
 }

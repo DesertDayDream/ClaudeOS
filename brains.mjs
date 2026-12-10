@@ -210,6 +210,7 @@ export function listFolder(dir) {
     if (fs.existsSync(oneDrive)) places.splice(1, 0, ['OneDrive Desktop', oneDrive]);
     const roots = [];
     if (process.platform === 'win32') { for (const l of 'CDEFGH') if (fs.existsSync(`${l}:\\`)) roots.push([`${l}:`, `${l}:\\`]); }
+    else if (process.platform === 'darwin') { roots.push(['Macintosh HD', '/']); try { for (const v of fs.readdirSync('/Volumes')) if (fs.realpathSync(path.join('/Volumes', v)) !== '/') roots.push([v, path.join('/Volumes', v)]); } catch { /* no other disks */ } }
     else roots.push(['/', '/']);
     return { dir: '', parent: null, folders: [...places, ...roots].filter(([, p]) => fs.existsSync(p)).map(([name, p]) => ({ name, path: p })) };
   }

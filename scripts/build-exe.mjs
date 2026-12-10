@@ -1,4 +1,4 @@
-// Builds dist/ClaudeOS.exe: one Windows file with Node, the server, the page, the templates,
+// Builds dist/ClaudeOS.exe (dist/ClaudeOS-backend on a Mac): one Windows file with Node, the server, the page, the templates,
 // the activity hook and the memory server inside (Node's single executable applications).
 // Run with `npm run build:exe` (or `npm run build:exe -- <out.exe>` while ClaudeOS.exe is running,
 // since Windows won't overwrite it). Recipients only need Claude Code.
@@ -9,11 +9,14 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import * as ResEdit from 'resedit';
+import { seaNode } from './sea-node.mjs';
+
+const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const WORK = path.join(DIST, 'build');
-const EXE = process.argv[2] ? path.resolve(process.argv[2]) : path.join(DIST, 'ClaudeOS.exe');
+const EXE = process.argv[2] ? path.resolve(process.argv[2]) : path.join(DIST, WIN ? 'ClaudeOS.exe' : 'ClaudeOS-backend');
 await import('./build-benchmark.mjs');
 fs.rmSync(WORK, { recursive: true, force: true });
 fs.mkdirSync(path.join(WORK, 'www'), { recursive: true });
@@ -102,21 +105,33 @@ assets['manifest.json'] = path.join(WORK, 'manifest.json');
 
 // 4. the blob, injected into a copy of this Node
 const config = path.join(WORK, 'sea-config.json');
-fs.writeFileSync(config, JSON.stringify({ main: path.join(WORK, 'claudeos.cjs'), output: path.join(WORK, 'sea.blob'),
+// main and output relative to WORK (the blob keeps main's path as written, and a published build
+// shouldn't carry the builder's home folder)
+fs.writeFileSync(config, JSON.stringify({ main: 'claudeos.cjs', output: 'sea.blob',
   disableExperimentalSEAWarning: true, useCodeCache: false, useSnapshot: false, assets }, null, 2));
-execFileSync(process.execPath, ['--experimental-sea-config', config], { stdio: 'inherit' });
-fs.copyFileSync(process.execPath, EXE);
+// the blob must come from the same Node it goes into (see sea-node.mjs for why that may not be this one)
+const NODE = await seaNode(ROOT);
+execFileSync(NODE, ['--experimental-sea-config', config], { stdio: 'inherit', cwd: WORK });
+fs.rmSync(EXE, { force: true });
+fs.copyFileSync(NODE, EXE);
+fs.chmodSync(EXE, 0o755);
+// macOS: the copy's signature would no longer match once the blob is in; take it off, sign it again
+// (ad hoc, which Apple Silicon needs to run it at all) once the blob is injected
+if (MAC) execFileSync('codesign', ['--remove-signature', EXE], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(ROOT, 'node_modules', 'postject', 'dist', 'cli.js'), EXE, 'NODE_SEA_BLOB', path.join(WORK, 'sea.blob'),
-  '--sentinel-fuse', 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2', '--overwrite'], { stdio: 'inherit' });
-brand(EXE);
-
-// 5. a windowed app, not a console one: flip the PE subsystem from console (3) to GUI (2)
+  '--sentinel-fuse', 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2', '--overwrite', ...(MAC ? ['--macho-segment-name', 'NODE_SEA'] : [])], { stdio: 'inherit' });
+if (MAC) execFileSync('codesign', ['--sign', '-', '--force', EXE], { stdio: 'inherit' });
 const exe = fs.readFileSync(EXE);
-const pe = exe.readUInt32LE(0x3c);
-if (exe.toString('latin1', pe, pe + 4) !== 'PE\0\0') throw new Error('not a PE file');
-const subsystem = pe + 4 + 20 + 68;
-if (exe.readUInt16LE(subsystem) === 3) exe.writeUInt16LE(2, subsystem);
-fs.writeFileSync(EXE, exe);
+if (WIN) {
+  brand(EXE);
+  // 5. a windowed app, not a console one: flip the PE subsystem from console (3) to GUI (2)
+  const exe = fs.readFileSync(EXE);
+  const pe = exe.readUInt32LE(0x3c);
+  if (exe.toString('latin1', pe, pe + 4) !== 'PE\0\0') throw new Error('not a PE file');
+  const subsystem = pe + 4 + 20 + 68;
+  if (exe.readUInt16LE(subsystem) === 3) exe.writeUInt16LE(2, subsystem);
+  fs.writeFileSync(EXE, exe);
+}
 
 // Node's icon and "Node.js JavaScript Runtime" name swapped for ClaudeOS's (assets/icon.ico, from
 // `npm run icon`), so Explorer, the taskbar, Task Manager and the tray all show ClaudeOS.
