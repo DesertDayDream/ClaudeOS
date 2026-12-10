@@ -92,6 +92,8 @@ function render(msg) {
     entry.el.innerHTML =
       (msg.engine === 'codex' ? '<div class="engine" title="Answered by Codex">Codex</div>' : '') +
       (msg.carry ? '<div class="head">Fresh start · handover from your last chat (the details are saved in the brain\'s memory)</div>' : '') +
+      (msg.thinking ? `<details class="think" data-k="${esc(msg.id)}:think"><summary>${msg.streaming && !msg.text ? 'Thinking…' : 'Thought'}</summary><div>${markdown(msg.thinking)}</div></details>`
+        : msg.thinkTokens ? `<div class="think"><span title="Claude thought before answering (Claude Code reports its size, not the words)">${msg.streaming && !msg.text ? 'Thinking…' : 'Thought'} · ~${msg.thinkTokens >= 1000 ? (msg.thinkTokens / 1000).toFixed(1) + 'k' : msg.thinkTokens} tokens</span></div>` : '') +
       (msg.tools?.length ? `<div class="tools">${msg.tools.map((t, n) => toolRow(t, `${msg.id}:${n}`)).join('')}</div>` : '') +
       `<div class="body">${markdown(msg.text)}</div>` +
       (msg.streaming && !msg.text ? '<span class="typing"></span>' : '') +
@@ -99,7 +101,7 @@ function render(msg) {
       (msg.streaming ? '' : signInFix(msg)) +
       (msg.note ? `<div class="note">${esc(msg.note)}</div>` : '') +
       (msg.usage && !msg.streaming ? usageLine(msg.usage) : '') +
-      (!msg.streaming && !msg.carry && askedBefore(msg.id) ? `<div class="macts"><button type="button" data-mact="again" title="Ask again: the chat goes back to your message before this reply and sends it again">Retry</button></div>` : '');
+      (!msg.streaming && msg.text ? `<div class="macts"><button type="button" data-mact="copy" title="Copy this reply (Markdown)">Copy</button>${!msg.carry && askedBefore(msg.id) ? `<button type="button" data-mact="again" title="Ask again: the chat goes back to your message before this reply and sends it again">Retry</button>` : ''}</div>` : '');
     if (!msg.streaming) loadLocalImages(entry.el);
     // details you opened stay open while the reply streams in
     for (const d of entry.el.querySelectorAll('details[data-k]')) if (openDetails.has(d.dataset.k)) d.open = true;
@@ -246,6 +248,11 @@ log.addEventListener('click', async e => {
     const id = mact.closest('.msg') && [...messages.values()].find(x => x.el === mact.closest('.msg'))?.msg.id;
     if (!id) return;
     if (mact.dataset.mact === 'edit') return editMessage(id);
+    if (mact.dataset.mact === 'copy') {
+      await navigator.clipboard.writeText(messages.get(id)?.msg.text || '').catch(() => {});
+      mact.textContent = 'Copied'; setTimeout(() => { mact.textContent = 'Copy'; }, 1200);
+      return;
+    }
     const asked = mact.dataset.mact === 'again' ? askedBefore(id) : messages.get(id)?.msg;
     if (asked) return retry(asked.id);
     return;
@@ -504,6 +511,7 @@ function onEvent(ev) {
   else if (ev.kind === 'folder') { folder = ev.folder; showFolder(); }
   else if (ev.kind === 'project') { project = ev.project; showFolder(); }
   else if (ev.kind === 'tools') { tools = ev.tools || {}; showTools(); }
+  else if (ev.kind === 'think') { const e = messages.get(ev.id); if (e) { e.msg.thinking = (e.msg.thinking || '') + ev.text; render(e.msg); } }
   else if (ev.kind === 'delta') { const e = messages.get(ev.id); if (e) { e.msg.text += ev.text; render(e.msg); } }
   else if (ev.kind === 'update') { const e = messages.get(ev.id); if (e) render({ ...e.msg, ...ev.fields }); }
   else if (ev.kind === 'busy') setBusy(ev.busy);
@@ -891,12 +899,39 @@ document.getElementById('queueBtn').addEventListener('click', async () => {
 
 function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 160) + 'px'; }
 input.addEventListener('input', autosize);
+// ↑/↓ in the message box bring back what you sent before (like Claude Code's prompt history)
+let hist = null; // { list, i, draft } while browsing
+function recall(dir) {
+  if (!hist) {
+    const list = [...messages.values()].map(x => x.msg).filter(m => m.role === 'user' && !m.from && !m.wrap && m.text).map(m => m.text);
+    if (!list.length) return false;
+    hist = { list, i: list.length, draft: input.value };
+  }
+  const i = hist.i + dir;
+  if (i < 0 || i > hist.list.length) return true;
+  hist.i = i;
+  input.value = i === hist.list.length ? hist.draft : hist.list[i];
+  autosize();
+  input.setSelectionRange(input.value.length, input.value.length);
+  if (i === hist.list.length) hist = null;
+  return true;
+}
+input.addEventListener('input', () => { hist = null; });
 input.addEventListener('keydown', e => {
   if (suggestKeys(e)) return;
+  // Esc stops the reply in progress, as in Claude Code
+  if (e.key === 'Escape' && busy) { e.preventDefault(); stopBtn.click(); return; }
+  const atStart = input.selectionStart === 0 && input.selectionEnd === 0, atEnd = input.selectionStart === input.value.length;
+  if (e.key === 'ArrowUp' && !e.shiftKey && (atStart || hist || !input.value) && recall(-1)) { e.preventDefault(); return; }
+  if (e.key === 'ArrowDown' && !e.shiftKey && hist && atEnd && recall(1)) { e.preventDefault(); return; }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
 });
 form.addEventListener('submit', e => { e.preventDefault(); send(); });
 stopBtn.addEventListener('click', () => api('/api/chat/stop', {}));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !busy || e.defaultPrevented || e.target !== document.body) return;
+  if (document.getElementById('chat')?.offsetParent) stopBtn.click();
+});
 wrapBtn.addEventListener('click', wrap);
 // this chat stays in the Chats list; the new one starts with only the shared brain
 newBtn.addEventListener('click', async () => {
@@ -955,7 +990,39 @@ const BUILTIN = [
   { name: 'usage', hint: 'Your plan usage: the 5-hour and weekly limits', run: () => showUsage() },
   { name: 'schedule', hint: 'Run a prompt on a schedule', run: a => document.dispatchEvent(new CustomEvent('claudeos:schedule', { detail: { prompt: a } })) },
   { name: 'plugins', hint: 'Browse and install Claude Code plugins', run: () => document.dispatchEvent(new CustomEvent('claudeos:plugins')) },
+  { name: 'fork', hint: 'Carry on from here in a new chat (this one stays as it is)', run: () => forkChat() },
+  { name: 'branch', hint: 'Same as /fork', run: () => forkChat() },
+  { name: 'export', hint: 'Save this chat as a Markdown file', run: () => exportChat() },
+  { name: 'rename', arg: 'name', hint: 'Name this chat', run: a => a ? api('/api/chats/rename', { id: currentId, title: a }).then(r => r.error ? alert(r.error) : (titleEl.textContent = a)) : rename(currentId, titleEl.textContent) },
+  { name: 'memory', hint: "Open this folder's CLAUDE.md (Claude Code's project instructions)", run: () => api('/api/open-file', { path: 'CLAUDE.md' }).then(r => r.error && alert(r.error)) },
+  { name: 'add-dir', arg: 'folder · clear', hint: 'Let Claude work in another folder too, in this chat', run: a => addDir(a) },
 ];
+async function forkChat() {
+  if (busy) return alert('Claude is still answering. Wait for it, or press Stop.');
+  const r = await api('/api/chat/fork', {});
+  if (r.error) alert(r.error);
+}
+function exportChat() {
+  const list = [...messages.values()].map(x => x.msg).filter(m => (m.text || '').trim());
+  if (!list.length) return alert('Nothing to export yet.');
+  const title = titleEl.textContent || 'Chat';
+  const who = m => m.role === 'user' ? (m.from ? m.from[0].toUpperCase() + m.from.slice(1) : 'You') : m.engine === 'codex' ? 'Codex' : 'Claude';
+  const md = [`# ${title}`, `_Exported from ClaudeOS ${new Date().toLocaleString()}_`, ...list.map(m => `## ${who(m)}\n\n${m.text.trim()}`)].join('\n\n') + '\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
+  a.download = title.replace(/[\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.md';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+async function addDir(a) {
+  if (!a) {
+    const s = await api('/api/chat');
+    return alert(s.addDirs?.length ? `Extra folders in this chat:\n${s.addDirs.join('\n')}\n\n/add-dir clear removes them.` : 'No extra folders yet. Type /add-dir followed by a folder path.');
+  }
+  const r = await api('/api/chat/add-dir', a === 'clear' ? { clear: true } : { dir: a.replace(/^"|"$/g, '') });
+  if (r.error) return alert(r.error);
+  alert(a === 'clear' ? 'Extra folders removed from this chat.' : `Claude can now work in ${a} too, from your next message.`);
+}
 async function builtin(text) {
   const m = text.match(/^\/([\w:-]+)(?:\s+([\s\S]*))?$/);
   const b = m && BUILTIN.find(x => x.name === m[1].toLowerCase());

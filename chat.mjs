@@ -465,6 +465,8 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       // a project chat stays in the brain (its team and memory) with the project's own folder beside it
       const proj = projectOf();
       if (proj?.folder && proj.folder !== (state.folder || cwd)) args.push('--add-dir', proj.folder);
+      // folders added with /add-dir
+      for (const d of state.addDirs || []) args.push('--add-dir', d);
       if (tools.chrome) args.push('--chrome');
       for (const folder of new Set([state.folder || cwd, cwd, globalClaudeDir])) stripFoundations(folder);
       // the same text in every chat, so the prompt cache reuses it from one chat to the next
@@ -511,7 +513,8 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     // the last entry of the reply before the message that was edited
     function resumeArgs() {
       if (!state.sessionId) return [];
-      return ['--resume', state.sessionId, ...(state.resumeAt ? ['--resume-session-at', state.resumeAt] : [])];
+      // a forked chat's first start copies the session into a new one, leaving the original as it was
+      return ['--resume', state.sessionId, ...(state.resumeAt ? ['--resume-session-at', state.resumeAt] : []), ...(state.forkNext ? ['--fork-session'] : [])];
     }
 
     // Start (or keep) this chat's Claude process, so the next message only has to be written to it.
@@ -677,7 +680,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         cwd: where, thread: state.codexThread, prompt, images,
         model: opts.codexModel, effort: opts.codexEffort, mode: inlineActive?.headless ? 'bypassPermissions' : state.mode,
         mcpServers,
-        addDirs: state.folder ? [cwd] : [],
+        addDirs: [...(state.folder ? [cwd] : []), ...(state.addDirs || [])],
         onThread: t => { if (!state.codexThread) { state.codexThread = t; save(); } },
         onEvent: ev => { if (run === mine) handleCodex(ev); },
         onApproval: request => run === mine ? requestCodexApproval(id, request) : Promise.resolve('decline'),
@@ -783,8 +786,13 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
     function handle(ev) {
       if (!run) return;
-      if (ev.session_id && ev.session_id !== state.sessionId) { state.sessionId = ev.session_id; }
+      if (ev.session_id && ev.session_id !== state.sessionId) { state.sessionId = ev.session_id; state.forkNext = false; }
       const parent = ev.parent_tool_use_id || null; // set on a subagent's own messages
+      // how much Claude thought: -p streams the size of its thinking, not the words
+      if (ev.type === 'system' && ev.subtype === 'thinking_tokens' && !parent && ev.estimated_tokens_delta > 0) {
+        update({ thinkTokens: (run.reply.thinkTokens || 0) + ev.estimated_tokens_delta });
+        return;
+      }
       if (ev.type === 'stream_event') {
         if (parent) return;
         const e = ev.event || {};
@@ -793,6 +801,11 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
           if (run.current) run.streamed.add(run.current);
           run.reply.text += e.delta.text;
           send1({ kind: 'delta', id: run.reply.id, text: e.delta.text });
+        }
+        // Claude's thinking, shown folded above the reply (Claude Code's thinking summaries)
+        if (e.type === 'content_block_delta' && e.delta?.type === 'thinking_delta' && e.delta.thinking) {
+          run.reply.thinking = (run.reply.thinking || '') + e.delta.thinking;
+          send1({ kind: 'think', id: run.reply.id, text: e.delta.thinking });
         }
         return;
       }
@@ -1143,10 +1156,31 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       } catch (err) { complete({ error: err.message }); }
     }
 
+    // /fork: a copy of this chat that carries on separately (Claude resumes a fork of its session)
+    const forkState = () => JSON.parse(JSON.stringify(state));
+    function forkFrom(src) {
+      state = { ...src, forkNext: !!src.sessionId, codexThread: null, lastSeen: src.lastSeen?.claude ? { claude: src.lastSeen.claude } : undefined,
+        parent: null, worktree: null, schedule: undefined, carryOver: null };
+      save();
+    }
+    // /add-dir: more folders Claude may work in, for this chat (a change starts a new process)
+    function addDir(folder) {
+      if (run) return { error: 'Claude is still answering. Wait for it, or press Stop.' };
+      if (folder === null) state.addDirs = [];
+      else {
+        folder = path.resolve(String(folder || ''));
+        try { if (!fs.statSync(folder).isDirectory()) throw 0; } catch { return { error: 'That folder does not exist.' }; }
+        state.addDirs = [...new Set([...(state.addDirs || []), folder])].slice(0, 20);
+      }
+      if (state.messages.length) save();
+      cool();
+      return { ok: true, addDirs: state.addDirs };
+    }
+
     function snapshot() {
       return { id, title: index.chats[id]?.title || 'New chat', messages: state.messages, busy: !!run, context: state.context, folder: state.folder, project: state.project || null,
         tools: state.tools || {}, parent: state.parent || null, mode: state.mode || '', options: state.options || {}, todos: state.todos || null,
-        queued: queuedView(), held };
+        queued: queuedView(), held, addDirs: state.addDirs || [] };
     }
     // an employee's own model and effort (the Manager's chats share the brain's, set with setOptions)
     function setOwnOptions(picked = {}) {
@@ -1229,7 +1263,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     }
     // the text a search looks through
     const text = () => state.messages.map(m => m.text).join('\n');
-    return { id, send, enqueue, unqueue, pushNow, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
+    return { id, send, enqueue, unqueue, pushNow, forkState, forkFrom, addDir, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
       folder: () => state.folder || cwd, tools: () => state.tools || {}, options,
       busy: () => !!run, empty: () => !state.messages.length, employee: () => state.employee,
       idleSince: () => (live && !run ? live.since : null) };
@@ -1269,6 +1303,18 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     if (r.error) { c = conv(newId()); const again = c.setProject(p.id); if (again.error) return again; }
     open(c.id);
     return { ok: true, chat: c.id, project: p.id };
+  }
+  // /fork: carry on from here in a new chat; this one stays as it is
+  function fork() {
+    const src = current();
+    if (src.busy()) return { error: 'Claude is still answering. Wait for it, or press Stop.' };
+    if (src.empty()) return { error: 'Nothing to fork yet: send a message first.' };
+    const title = index.chats[src.id]?.title || 'chat';
+    const c = conv(newId());
+    c.forkFrom(src.forkState());
+    rename(c.id, `Fork of ${title}`);
+    open(c.id);
+    return { ok: true, chat: c.id };
   }
   function rename(id, title) {
     const m = index.chats[id];
@@ -1525,7 +1571,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
   return {
     // the open chat
-    send: sendFocused, stop: () => current().stop(), pushNow: qid => current().pushNow(qid), unqueue: qid => current().unqueue(qid), wrapUp: () => current().wrapUp(),
+    send: sendFocused, fork, addDir: d => current().addDir(d), stop: () => current().stop(), pushNow: qid => current().pushNow(qid), unqueue: qid => current().unqueue(qid), wrapUp: () => current().wrapUp(),
     rewind: (msgId, opts) => current().rewind(msgId, opts),
     busy: () => current().busy(), currentId: () => current().id,
     // all of them

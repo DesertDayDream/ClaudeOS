@@ -998,6 +998,8 @@ async function handleApi(req, res, url) {
     if (chat.busy()) { managerFor(active).stopChatSpecialists(chat.snapshot().id); for (const h of handoffs.values()) h.stop(); }
     return json(res, 200, chat.pushNow(String(body.id || '')));
   }
+  if (url.pathname === '/api/chat/fork') return json(res, 200, chat.fork());
+  if (url.pathname === '/api/chat/add-dir') return json(res, 200, chat.addDir(body.clear ? null : String(body.dir || '')));
   if (url.pathname === '/api/chat/unqueue') return json(res, 200, chat.unqueue(String(body.id || '')));
   if (url.pathname === '/api/grade') return json(res, 200, grades.vote(body.key, String(body.vote ?? '')));
   if (url.pathname === '/api/schedules/save') return json(res, 200, schedules.save(active.id, body));
