@@ -2,9 +2,22 @@
 
 Give Claude a brain you can see.
 
-**[Download ClaudeOS for Windows](https://github.com/DesertDayDream/ClaudeOS/releases/latest)** (installer, no admin rights needed). Windows may warn that it's from an unknown publisher because the installer isn't signed: click *More info*, then *Run anyway*.
+## Download
 
-**[Download ClaudeOS for Mac](https://github.com/DesertDayDream/ClaudeOS/releases/latest)** (Apple silicon: M1 or later, macOS 13.5 or newer). Open the `.dmg` and drag ClaudeOS into Applications. The app isn't signed by Apple, so the first time macOS says it can't verify it: click *Done*, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to ClaudeOS and confirm. After that it opens normally. Everything else is included; ClaudeOS offers to install Claude Code or Codex if you don't have them. It updates itself like the Windows app (⚙ → Check for updates).
+| | Download | Needs |
+|---|---|---|
+| **Windows** | [**ClaudeOS-Setup.exe**](https://github.com/DesertDayDream/ClaudeOS/releases/latest) | Windows 10 or 11 (64-bit) |
+| **Mac** | [**ClaudeOS.dmg**](https://github.com/DesertDayDream/ClaudeOS/releases/latest) | Apple silicon (M1 or later), macOS 13.5 or newer |
+
+Both links open the latest release: pick the file for your computer under **Assets**, `ClaudeOS-Setup-<version>.exe` for Windows or `ClaudeOS-<version>-arm64.dmg` for a Mac. The other files there are used by automatic updates.
+
+**Windows:** run the installer (no admin rights needed). Because it isn't signed, Windows may say it protected your PC: click **More info**, then **Run anyway**.
+
+**Mac:** open the `.dmg` and drag ClaudeOS into **Applications**, then open it. Because it isn't signed by Apple, the first time macOS says it can't verify it: click **Done**, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to ClaudeOS and confirm. After that it opens normally.
+
+Everything is included. On first start ClaudeOS offers to install [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex/cli) if you don't have either, then you sign in. Both apps update themselves (⚙ → **Check for updates**, with **Roll back**).
+
+## What's in it
 
 - **The cloud** is Claude's memory. A new brain starts as an empty cloud; every memory Claude saves appears as a glowing dot.
 - **The Memory tab** lists every memory and searches them; matching dots stay lit. Click a dot or a row to read the whole memory, edit it, or delete it (you can undo, and deleted memories are kept in `~/.claudeos/trash.jsonl`).
@@ -30,13 +43,13 @@ Give Claude a brain you can see.
 - **Scheduled tasks** (⏰ in the chat bar, `/schedule`, or ask Claude): a prompt that runs once or every few hours, day, weekday or week, each run as a new chat; you're notified when it answers. ClaudeOS has to be running; a run missed while it was closed happens when it starts.
 - **Plugins:** *Plugins…* in the Apps panel (or `/plugins`) browses every plugin of your Claude Code marketplaces, installs, uninstalls and turns them on and off, and adds marketplaces. A command a marketplace wants to run is shown to you first.
 - **Voice:** 🎤 dictates into the message box (the browser's speech recognition; needs the internet and the microphone).
-- **Theme:** ⚙ → Theme: dark, light or the same as Windows. The 3D view stays a night sky.
+- **Theme:** ⚙ → Theme: dark, light or the same as your computer. The 3D view stays a night sky.
 - **Fast replies:** each chat keeps its Claude running between messages, so a follow-up starts answering in a second or two instead of relaunching Claude. An idle chat's Claude quits after 20 minutes and starts again (where the chat left off) at your next message.
 - **Attachments:** paste a screenshot (Ctrl+V), drop files on the chat, or click 📎. Files are saved in the brain's `attachments/` folder; images go to Claude directly and show as thumbnails in the chat.
 - **Whiteboard:** ✏️ (beside 📎) opens a drawing board to show Claude a visual change: pen, highlighter, arrows, boxes, circles, text and colors. Paste a screenshot (Ctrl+V) to draw on top of it, then *Send to chat* attaches the sketch to your message.
 - **Work in a project folder:** *Brain folder* in the chat bar picks the folder a new chat works in (before its first message). There it works like a Claude Desktop session: that folder's `CLAUDE.md`, settings, MCP servers and Claude Code memory apply, with the brain added beside it.
 - **Tools** (chat bar), per chat: **Browser** gives Claude a Chromium window of its own to read sites and check pages (Playwright, through `npx`; sign-ins kept in `~/.claudeos/browser`); **Claude in Chrome** lets it use your real Chrome (needs the extension); **Computer use** lets it take screenshots and use the mouse and keyboard on this PC (Windows).
-- **The Terminal tab** holds real terminals you and Claude share (ConPTY with xterm.js, like VS Code's): colours, Tab completion, Ctrl+C, and full-screen programs such as vim, less, htop or Claude Code itself. Claude runs dev servers, watchers and builds there (it asks first, like any command), you watch them, type your own commands and stop them. Select text and press Ctrl+C to copy; Ctrl+V pastes. Drag the panel's left edge to make it wider.
+- **The Terminal tab** holds real terminals you and Claude share (xterm.js, like VS Code's: PowerShell on Windows, zsh on a Mac): colours, Tab completion, Ctrl+C, and full-screen programs such as vim, less, htop or Claude Code itself. Claude runs dev servers, watchers and builds there (it asks first, like any command), you watch them, type your own commands and stop them. Select text and press Ctrl+C to copy; Ctrl+V pastes. Drag the panel's left edge to make it wider.
 - **The Git tab** shows the open chat's repository (or any other one): branch and how far it is from its upstream, changed files with their diffs, worktrees (create one per branch, open a terminal in it, or point a new chat at it), pull requests with their review state and checks, and the CI runs of the current branch (open the failed log, re-run the failed jobs). Pull requests and CI come from GitHub's `gh` CLI; run `gh auth login` once in the Terminal tab.
 - **Side sessions:** Claude can hand a separate task to a new chat that runs beside this one (it shows in *Chats* as a side session you can open and talk to). When it finishes, its report comes back to the chat that started it.
 - **The Artifacts tab** shows the pages Claude publishes: reports, dashboards, mock-ups, small tools, as one HTML file each. Click *Open* to see one full size in your browser. They're served on their own port (the app's port + 10) in a sandbox, so a page can't reach ClaudeOS itself.
@@ -61,7 +74,7 @@ each do the same task several times. Every attempt runs in a fresh container wit
 - **No terminal:** a setup checklist installs and starts Docker Desktop, installs Harbor (with ClaudeOS's own copy of uv, so no
   Python is needed) and connects Claude. Every step is a button.
 - **No API keys:** *Connect* signs in with your Claude subscription in the browser (`claude setup-token`, run hidden). The token is
-  encrypted with Windows data protection and only goes into the benchmark's environment; API-key variables are removed from it.
+  encrypted (Windows data protection, or a key in the Keychain on a Mac) and only goes into the benchmark's environment; API-key variables are removed from it.
   Runs count toward your plan's usage limits and run one at a time; a run that hits the limit pauses the job.
 - **What ClaudeOS brings:** the ClaudeOS contestant is Claude Code plus what a ClaudeOS chat adds: the CLAUDE.md foundations, the
   runtime context, the brain's instructions and skills, and a copy of its shared memory over the same memory server. The desk tools
@@ -70,19 +83,19 @@ each do the same task several times. Every attempt runs in a fresh container wit
   tokens, the API-price cost Claude Code estimates (you pay nothing extra), cost per solved task, and a bootstrap chance that
   ClaudeOS is cheaper or better. Attempts alternate which side goes first.
 
-## Dedicated desktop app (development)
+## Build the desktop app yourself
 
-An Electron desktop shell is available in `desktop/`, with a separate Node
-backend, native tray and notifications, saved window position, and an NSIS
-installer build. See [desktop setup and verification](desktop/README.md).
-It needs desktop dependencies installed and packaged-app verification before
-replacing the current executable.
+`npm install`, `npm run desktop:setup`, then `npm run build:desktop`. On Windows that makes
+`dist/desktop/ClaudeOS-Setup-<version>.exe` (`npm run desktop:finish` also runs the checks); on a Mac,
+`dist/desktop/ClaudeOS-<version>-<arch>.dmg`. Each platform builds its own app. To publish a version, attach
+both (and the files `build:desktop` makes beside them) to one GitHub release. See
+[desktop/README.md](desktop/README.md) for details.
 
 ## Task-based model selection
 
-Managers and employees receive shared model-selection guidance on every new run. `model_catalog` lists installed providers and the models/efforts in Codex?s local cache; a listed model does not guarantee remaining quota or tool compatibility. Employees use `run_model_task` for a bounded specialist task, and Managers can attach `selection` to each `post_brief` task.
+Managers and employees receive shared model-selection guidance on every new run. `model_catalog` lists installed providers and the models/efforts in Codex's local cache; a listed model does not guarantee remaining quota or tool compatibility. Employees use `run_model_task` for a bounded specialist task, and Managers can attach `selection` to each `post_brief` task.
 
-Use `complexity: simple` for extraction/formatting, `standard` for ordinary implementation/writing, and `complex` for architecture or difficult debugging. Auto follows the caller?s provider. Claude defaults to Haiku/Sonnet/Opus respectively; Codex keeps the caller?s model (or the first locally offered model) and chooses a supported effort. An employee can select another catalog model with a task-specific reason. Choices and switches appear in task logs and specialist results.
+Use `complexity: simple` for extraction/formatting, `standard` for ordinary implementation/writing, and `complex` for architecture or difficult debugging. Auto follows the caller's provider. Claude defaults to Haiku/Sonnet/Opus respectively; Codex keeps the caller's model (or the first locally offered model) and chooses a supported effort. An employee can select another catalog model with a task-specific reason. Choices and switches appear in task logs and specialist results.
 
 Routed tasks try the other installed provider once on a usage-limit error, carrying recent actions and instructions to verify current state before continuing. `requiredEngine` blocks incompatible provider substitution; `fallback: false` preserves an exact-model requirement. Authentication, permission and ordinary task errors are reported without fallback. Specialist calls keep approvals and cannot recursively delegate. This routing covers team briefs and `run_model_task`; ordinary ongoing chat turns, linked-brain handoffs, grading/coaching and external model processes retain their existing behavior. No automatic quality-based model ranking is claimed.
 

@@ -5,3 +5,4 @@ __pycache__/
 dist/
 
 benchmark/**/*.cjs
+.DS_Store
