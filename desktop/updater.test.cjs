@@ -4,8 +4,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-// macOS has no in-app updates (update.mjs turns them off): rebuilt from a git pull instead
-const skip = process.platform === 'darwin' && 'in-app updates are off on macOS';
+// the same tests on both platforms, with each one's installer names (Windows .exe, macOS .dmg)
+const skip = false;
+const MAC = process.platform === 'darwin';
+const N = v => MAC ? `ClaudeOS-${v}-arm64.dmg` : N(v);
+const EXT = MAC ? '.dmg' : '.exe';
 
 test('backend defers installation while agents work, and cancellation prevents restart', { skip }, async () => {
   const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
@@ -46,7 +49,7 @@ test('a local installer installs once chats are done, and the next start reopens
   process.env.CLAUDEOS_DESKTOP = '1'; process.connected = true;
   process.send = (message, callback) => { sent.push(message); callback?.(); };
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-install-'));
-  const installer = path.join(dataDir, 'ClaudeOS-Setup-0.4.0.exe');
+  const installer = path.join(dataDir, N('0.4.0'));
   fs.writeFileSync(installer, 'x'); fs.writeFileSync(path.join(dataDir, 'other.exe'), 'x');
   let updater, again;
   try {
@@ -54,7 +57,7 @@ test('a local installer installs once chats are done, and the next start reopens
     let busy = true;
     updater = createUpdater({ busy: () => busy, dataDir });
     assert.ok(updater.request({ installer: path.join(dataDir, 'other.exe') }).error);
-    assert.ok(updater.request({ installer: 'ClaudeOS-Setup-0.4.0.exe' }).error, 'a relative path is refused');
+    assert.ok(updater.request({ installer: N('0.4.0') }).error, 'a relative path is refused');
     const r = updater.request({ installer, chat: 'c1', brain: 'b1' });
     assert.equal(r.waiting, true); assert.equal(r.version, '0.4.0');
     await new Promise(resolve => setTimeout(resolve, 340));
@@ -62,7 +65,7 @@ test('a local installer installs once chats are done, and the next start reopens
     busy = false;
     await new Promise(resolve => setTimeout(resolve, 600));
     const install = sent.filter(message => message.type === 'desktop-update-install');
-    assert.equal(install.length, 1); assert.equal(install[0].value.installer, path.join(dataDir, 'installers', 'ClaudeOS-Setup-0.4.0.exe'), 'installs a kept copy');
+    assert.equal(install.length, 1); assert.equal(install[0].value.installer, path.join(dataDir, 'installers', N('0.4.0')), 'installs a kept copy');
     // the restarted backend reads what happened, once
     again = createUpdater({ busy: () => false, dataDir });
     const last = again.status().last;
@@ -87,8 +90,8 @@ test('only the version before is kept, rollback installs it and swaps the two', 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-rollback-'));
   const dataDir = path.join(root, 'data'), dist = path.join(root, 'dist');
   fs.mkdirSync(dataDir); fs.mkdirSync(dist);
-  const made = v => { const f = path.join(dist, `ClaudeOS-Setup-${v}.exe`); fs.writeFileSync(f, v); return f; };
-  const kept = () => fs.readdirSync(path.join(dataDir, 'installers')).filter(f => f.endsWith('.exe')).sort();
+  const made = v => { const f = path.join(dist, N(v)); fs.writeFileSync(f, v); return f; };
+  const kept = () => fs.readdirSync(path.join(dataDir, 'installers')).filter(f => f.endsWith(EXT)).sort();
   const updaters = [];
   try {
     const { createUpdater } = await import(pathToFileURL(path.join(__dirname, '..', 'update.mjs')).href);
@@ -101,19 +104,19 @@ test('only the version before is kept, rollback installs it and swaps the two', 
     assert.match(u.request({ rollback: true, kind: 'rollback' }).error, /no earlier version/);
     await go(u, { installer: made('0.4.0') });
     u = start();                                   // 0.4.0 installed: nothing to go back to yet
-    assert.deepEqual(kept(), ['ClaudeOS-Setup-0.4.0.exe']);
+    assert.deepEqual(kept(), [N('0.4.0')]);
     await go(u, { installer: made('0.4.1') });
     u = start();                                   // 0.4.1 installed: 0.4.0 can be gone back to
     assert.equal(u.status().previous.version, '0.4.0');
     const back = await go(u, { kind: 'rollback' });
-    assert.equal(path.basename(back), 'ClaudeOS-Setup-0.4.0.exe');
+    assert.equal(path.basename(back), N('0.4.0'));
     assert.equal(path.dirname(back), path.join(dataDir, 'installers'), 'installs the kept copy');
     u = start();                                   // back on 0.4.0: 0.4.1 is kept for going forward
     assert.equal(u.status().last.kind, 'rollback');
     assert.equal(u.status().previous.version, '0.4.1');
     await go(u, { installer: made('0.4.2') });
     u = start();                                   // 0.4.2 installed: only it and the one before stay
-    assert.deepEqual(kept(), ['ClaudeOS-Setup-0.4.0.exe', 'ClaudeOS-Setup-0.4.2.exe']);
+    assert.deepEqual(kept(), [N('0.4.0'), N('0.4.2')]);
     assert.equal(u.status().previous.version, '0.4.0');
     // a failed install keeps what was there and drops its copy
     await go(u, { installer: made('0.4.3') });
@@ -121,7 +124,7 @@ test('only the version before is kept, rollback installs it and swaps the two', 
     fs.writeFileSync(marker, JSON.stringify({ ...JSON.parse(fs.readFileSync(marker, 'utf8')), status: 'failed' }));
     u = start();
     assert.equal(u.status().last.ok, false);
-    assert.deepEqual(kept(), ['ClaudeOS-Setup-0.4.0.exe', 'ClaudeOS-Setup-0.4.2.exe']);
+    assert.deepEqual(kept(), [N('0.4.0'), N('0.4.2')]);
   } finally {
     for (const u of updaters) u.cancel();
     for (const listener of process.listeners('message')) if (!before.has(listener)) process.removeListener('message', listener);
@@ -132,10 +135,27 @@ test('only the version before is kept, rollback installs it and swaps the two', 
   }
 });
 
-test('macOS: updates are off and say how to update instead', { skip: process.platform !== 'darwin' }, async () => {
-  const { createUpdater } = await import(pathToFileURL(path.join(__dirname, '..', 'update.mjs')).href);
-  const u = createUpdater({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-upd-')), port: 0, busy: () => false, quit() {} });
-  assert.equal(u.status().canUpdate, false);
-  assert.equal(u.status().phase, 'disabled');
-  assert.match(u.request({}).error, /git pull/);
+test('macOS: a release downloaded from GitHub installs like a local build and is kept', { skip: !MAC }, async () => {
+  const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
+  const sent = [];
+  process.env.CLAUDEOS_DESKTOP = '1'; process.connected = true;
+  process.send = message => { sent.push(message); return true; };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-upd-mac-'));
+  const file = path.join(dataDir, 'updates', N('0.5.0'));
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, 'x');
+  try {
+    const { createUpdater } = await import(pathToFileURL(path.join(__dirname, '..', 'update.mjs')).href);
+    const updater = createUpdater({ dataDir, port: 0, busy: () => false, quit() {} });
+    assert.equal(updater.status().canUpdate, true);
+    process.emit('message', { type: 'desktop-update-state', value: { phase: 'downloaded', ready: { build: '0.5.0', file } } });
+    assert.equal(updater.request({}).version, '0.5.0');
+    await new Promise(resolve => setTimeout(resolve, 450));
+    const install = sent.filter(m => m.type === 'desktop-update-install');
+    assert.equal(install.length, 1);
+    assert.equal(install[0].value.installer, path.join(dataDir, 'installers', N('0.5.0')), 'installs a kept copy');
+  } finally {
+    if (saved.env === undefined) delete process.env.CLAUDEOS_DESKTOP; else process.env.CLAUDEOS_DESKTOP = saved.env;
+    process.send = saved.send; process.connected = saved.connected;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });

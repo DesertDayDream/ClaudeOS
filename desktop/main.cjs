@@ -134,11 +134,55 @@ function createWindow() {
   }));
 }
 function pushUpdate(patch) { updateState = { ...updateState, ...patch }; send('desktop-update-state', updateState); }
+// macOS: electron-updater's Mac support (Squirrel.Mac) only takes Apple-signed apps, so the Mac app has
+// its own, with the same events and methods: the same GitHub releases, its own .dmg (and the .sha256
+// beside it) for this Mac's architecture, checked before it counts as downloaded. Installing is
+// installLocal(): swap the app bundle once ClaudeOS has quit, reopen it, put the old one back if it fails.
+const RELEASES = 'https://api.github.com/repos/DesertDayDream/ClaudeOS/releases/latest';
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+function macUpdater() {
+  const { EventEmitter } = require('node:events');
+  const u = new EventEmitter();
+  const dir = path.join(dataDir, 'updates');
+  let found = null, file = null;
+  const get = async url => { const r = await fetch(url, { headers: { 'user-agent': 'ClaudeOS', accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(`GitHub answered ${r.status}`); return r; };
+  u.checkForUpdates = async () => {
+    u.emit('checking-for-update');
+    const rel = await (await get(RELEASES)).json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    const name = `ClaudeOS-${version}-${process.arch}.dmg`;
+    const dmg = rel.assets?.find(a => a.name === name), sum = rel.assets?.find(a => a.name === `${name}.sha256`);
+    // a release without a Mac build (or not newer) leaves this Mac where it is
+    if (!dmg || !sum || !newer(version, app.getVersion())) { u.emit('update-not-available'); return; }
+    found = { version, name, url: dmg.browser_download_url, size: dmg.size, sumUrl: sum.browser_download_url };
+    u.emit('update-available', { version });
+  };
+  u.downloadUpdate = async () => {
+    if (!found) throw new Error('No update to download.');
+    const want = (await (await get(found.sumUrl)).text()).trim().split(/\s+/)[0];
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, found.name), part = `${target}.part`;
+    const r = await get(found.url);
+    const hash = require('node:crypto').createHash('sha256'), out = fs.createWriteStream(part);
+    let got = 0, last = -1;
+    for await (const chunk of r.body) {
+      hash.update(chunk); got += chunk.length;
+      if (!out.write(chunk)) await new Promise(ok => out.once('drain', ok));
+      const percent = found.size ? (got / found.size) * 100 : 0;
+      if (Math.floor(percent) !== last) { last = Math.floor(percent); u.emit('download-progress', { percent }); }
+    }
+    await new Promise((ok, fail) => out.end(err => err ? fail(err) : ok()));
+    if (hash.digest('hex') !== want) { fs.rmSync(part, { force: true }); throw new Error('The download did not match its checksum. Try again.'); }
+    fs.renameSync(part, target);
+    file = target;
+    u.emit('update-downloaded', { version: found.version, file });
+  };
+  u.quitAndInstall = () => { if (file) installLocal(file).then(() => app.quit(), error => pushUpdate({ phase: 'error', error: error.message, pending: false })); };
+  return u;
+}
 function configureUpdates() {
-  // macOS: no in-app updates (they install the Windows installer); git pull and rebuild instead
-  if (MAC) { pushUpdate({ phase: 'disabled', canUpdate: false }); return; }
   if (!app.isPackaged) { pushUpdate({ phase: 'development', canUpdate: false }); return; }
-  const { autoUpdater } = require('electron-updater');
+  const { autoUpdater } = MAC ? { autoUpdater: macUpdater() } : require('electron-updater');
   updater = autoUpdater;
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = false;
@@ -152,7 +196,7 @@ function configureUpdates() {
     if (response === 0) { pushUpdate({ phase: 'downloading' }); updater.downloadUpdate().catch(error => pushUpdate({ phase: 'error', error: error.message })); }
   });
   updater.on('download-progress', progress => pushUpdate({ phase: 'downloading', percent: Math.round(progress.percent) }));
-  updater.on('update-downloaded', info => pushUpdate({ phase: 'downloaded', ready: { build: info.version, built: Date.now() }, error: null }));
+  updater.on('update-downloaded', info => pushUpdate({ phase: 'downloaded', ready: { build: info.version, built: Date.now(), ...(info.file ? { file: info.file } : {}) }, error: null }));
 }
 function checkUpdates() {
   if (!updater || ['checking', 'downloading'].includes(updateState.phase)) return;
@@ -180,8 +224,49 @@ if (Test-Path -LiteralPath $env:U_EXE) { Start-Process -FilePath $env:U_EXE } el
 // Started through WMI, so the runner belongs to no job of ours and outlives this process even when
 // ClaudeOS was started from a terminal or sandbox. WMI passes no environment: the script sets the
 // settings this app was started with (data folder, port), so ClaudeOS opens again with them.
+// macOS: the same job as INSTALL_SCRIPT for a .dmg. Once this process has quit: copy the app out of the
+// .dmg, check it is a whole ClaudeOS (signature intact, our bundle id), swap it in for the running one,
+// open it, and if its backend doesn't answer within a minute put the old app back and open that. A failed
+// install is marked in update.json, so the next start says so.
+const MAC_INSTALL_SCRIPT = `#!/bin/sh
+log() { printf '%s %s\\n' "$(date +%H:%M:%S)" "$1" >> "$U_LOG"; }
+mark() { /usr/bin/sed -i '' 's/"status":"[a-z]*"/"status":"'"$1"'"/' "$U_MARK" 2>/dev/null; }
+fail() { log "install failed: $1"; mark failed; [ -n "$MNT" ] && /usr/bin/hdiutil detach -quiet "$MNT"; rm -rf "$STAGE"; /usr/bin/open "$U_APP"; exit 1; }
+log "installing $U_SETUP over $U_APP; waiting for ClaudeOS (pid $U_PID) to quit"
+i=0; while kill -0 "$U_PID" 2>/dev/null; do i=$((i+1)); [ $i -gt 60 ] && kill -9 "$U_PID" 2>/dev/null; sleep 0.5; done
+STAGE="$U_DATA/updates/stage"; OLD="$U_DATA/updates/ClaudeOS-previous.app"
+rm -rf "$STAGE" "$OLD"; mkdir -p "$STAGE"
+MNT=$(/usr/bin/mktemp -d "$STAGE/mnt.XXXXXX") || fail "no folder to open the dmg in"
+/usr/bin/hdiutil attach -nobrowse -readonly -noverify -quiet -mountpoint "$MNT" "$U_SETUP" || fail "could not open $U_SETUP"
+/usr/bin/ditto "$MNT/ClaudeOS.app" "$STAGE/ClaudeOS.app" || fail "could not copy the app out of the dmg"
+/usr/bin/hdiutil detach -quiet "$MNT"; MNT=
+/usr/bin/codesign --verify --deep --strict "$STAGE/ClaudeOS.app" || fail "the new app's signature is broken"
+[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$STAGE/ClaudeOS.app/Contents/Info.plist")" = com.claudeos.desktop ] || fail "not a ClaudeOS app"
+/bin/mv "$U_APP" "$OLD" || fail "could not move the running app aside"
+/bin/mv "$STAGE/ClaudeOS.app" "$U_APP" || { /bin/mv "$OLD" "$U_APP"; fail "could not put the new app in place"; }
+rm -rf "$STAGE"
+log "installed; opening it"
+/usr/bin/open "$U_APP"
+i=0; until /usr/bin/curl -s -o /dev/null "http://localhost:$U_PORT/"; do i=$((i+1)); if [ $i -gt 60 ]; then
+  log "the new version did not start; putting the old one back"; mark failed
+  /usr/bin/pkill -f "$U_APP/Contents/" ; sleep 2; rm -rf "$U_APP"; /bin/mv "$OLD" "$U_APP"; /usr/bin/open "$U_APP"; exit 1
+fi; sleep 1; done
+rm -rf "$OLD"
+log "done"
+`;
+function installMac(file) {
+  const bundle = path.resolve(process.execPath, '..', '..', '..');
+  const env = { ...process.env, U_PID: String(process.pid), U_SETUP: file, U_APP: bundle, U_DATA: dataDir, U_PORT: String(Number(process.env.PORT || 4747)),
+    U_LOG: path.join(dataDir, 'update.log'), U_MARK: path.join(dataDir, 'update.json') };
+  const script = path.join(dataDir, 'install.sh');
+  fs.writeFileSync(script, MAC_INSTALL_SCRIPT, { mode: 0o755 });
+  // its own session, so it outlives ClaudeOS quitting
+  spawn('/bin/sh', [script], { env, detached: true, stdio: 'ignore' }).unref();
+  return Promise.resolve();
+}
 function installLocal(file) {
-  if (process.platform !== 'win32') return Promise.reject(new Error('Installing a build from ClaudeOS works on Windows only.'));
+  if (MAC) return installMac(file);
+  if (process.platform !== 'win32') return Promise.reject(new Error('Installing a build from ClaudeOS works on Windows and macOS.'));
   const q = v => `'${String(v).replace(/'/g, "''")}'`;
   const keep = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(CLAUDEOS_|CLAUDE_CONFIG_DIR$|CODEX_HOME$|PORT$|ARTIFACT_PORT$)/.test(k) && k !== 'CLAUDEOS_DESKTOP' && k !== 'CLAUDEOS_NO_OPEN'));
   const env = { ...keep, U_PID: process.pid, U_SETUP: file, U_DIR: path.dirname(process.execPath), U_EXE: process.execPath,
@@ -200,7 +285,7 @@ function createTray() {
   tray.setToolTip('ClaudeOS');
   const menu = Menu.buildFromTemplate([
     { label: 'Open ClaudeOS', click: showWindow },
-    ...(MAC ? [] : [{ label: 'Check for updates…', click: () => { showWindow(); checkUpdates(); } }]),
+    { label: 'Check for updates…', click: () => { showWindow(); checkUpdates(); } },
     { type: 'separator' }, { label: 'Quit ClaudeOS', click: () => app.quit() },
   ]);
   if (MAC) {
@@ -345,7 +430,7 @@ else {
     if (MAC && app.isPackaged && fs.existsSync(launchAgent) && !macLoginOn()) setMacLogin(true);
     const view = { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] };
     Menu.setApplicationMenu(Menu.buildFromTemplate(MAC ? [
-      { label: 'ClaudeOS', submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+      { label: 'ClaudeOS', submenu: [{ role: 'about' }, { label: 'Check for updates…', click: checkUpdates }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
       { role: 'editMenu' }, view, { role: 'windowMenu' },
     ] : [
       { label: 'ClaudeOS', submenu: [{ label: 'Check for updates…', click: checkUpdates }, { type: 'separator' }, { role: 'quit' }] },

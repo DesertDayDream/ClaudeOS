@@ -28,7 +28,11 @@ function readLast(marker) {
 // Rolling back: <data>/installers keeps the installer of the running version and of the one before it,
 // never more. A rollback installs the one before and swaps the two, so updating again brings the newer
 // one back. Which is which is settled at the next start, once the install is known to have worked.
-const INSTALLER = /^ClaudeOS-Setup-(\d+\.\d+\.\d+)\.exe$/i;
+// macOS works the same way with the .dmg the Mac build makes (desktop/main.cjs installs it)
+const MAC = process.platform === 'darwin';
+const INSTALLER = MAC ? /^ClaudeOS-(\d+\.\d+\.\d+)-(?:arm64|x64)\.dmg$/i : /^ClaudeOS-Setup-(\d+\.\d+\.\d+)\.exe$/i;
+const INSTALLER_HINT = MAC ? 'Build one with npm run build:desktop and pass its full path (dist/desktop/ClaudeOS-<version>-<arch>.dmg).'
+  : 'Build one with npm run desktop:finish and pass its full path (dist/desktop/ClaudeOS-Setup-<version>.exe).';
 function createDesktopUpdater({ busy, dataDir, version = null }) {
   const marker = path.join(dataDir, 'update.json');
   const keptDir = path.join(dataDir, 'installers'), keptFile = path.join(keptDir, 'installers.json');
@@ -83,9 +87,11 @@ function createDesktopUpdater({ busy, dataDir, version = null }) {
         installWhenIdle(path.join(keptDir, back.installer), { kind: 'rollback', version: back.version, installer: back.installer, chat, brain });
         return { ok: true, waiting: busy(), version: back.version };
       }
+      // macOS: a release downloaded from GitHub installs like a local build, so it is kept for rollback too
+      if (!installer && MAC && state.ready?.file) installer = state.ready.file;
       if (installer) {
         const file = path.resolve(String(installer)), name = INSTALLER.exec(path.basename(file));
-        if (!name || !path.isAbsolute(String(installer)) || !isFile(file)) return { error: `${installer} is not an installer. Build one with npm run desktop:finish and pass its full path (dist/desktop/ClaudeOS-Setup-<version>.exe).` };
+        if (!name || !path.isAbsolute(String(installer)) || !isFile(file)) return { error: `${installer} is not an installer. ${INSTALLER_HINT}` };
         // keep a copy of it, so it can be gone back to after the next update
         const base = path.basename(file), copy = path.join(keptDir, base);
         try { fs.mkdirSync(keptDir, { recursive: true }); if (path.resolve(copy) !== file) fs.copyFileSync(file, copy); }
@@ -152,16 +158,15 @@ try {
 }
 `;
 
-// macOS: no in-app updates. Both kinds above install Windows builds (ClaudeOS-Setup-*.exe, or a new
-// ClaudeOS.exe swapped in by PowerShell); on a Mac you update by `git pull` and rebuilding the app.
-const MAC_NOTE = 'In-app updates are off on macOS. To update: git pull in the ClaudeOS folder, then npm run build:desktop and copy dist/desktop/mac-arm64/ClaudeOS.app to Applications.';
+// macOS run from the app folder (./start.sh): like Windows' app folder, it updates from git, not itself.
+const MAC_NOTE = 'Running from the app folder: git pull, then restart ./start.sh. The ClaudeOS app (the .dmg) updates itself.';
 function createDisabledUpdater() {
   const state = { desktop: IS_DESKTOP, canUpdate: false, disabled: true, phase: 'disabled', note: MAC_NOTE, build: buildId(), version: appVersion(), ready: null, previous: null, pending: false, last: null };
   return { status: () => ({ ...state }), request: () => ({ error: MAC_NOTE }), cancel: () => ({ ok: true }) };
 }
 
 export function createUpdater({ dataDir, port, busy, quit }) {
-  if (process.platform === 'darwin') return createDisabledUpdater();
+  if (MAC && !IS_DESKTOP) return createDisabledUpdater();
   if (IS_DESKTOP) return createDesktopUpdater({ busy, dataDir, version: appVersion() });
   const exe = process.execPath;
   const base = exe.replace(/\.exe$/i, '');

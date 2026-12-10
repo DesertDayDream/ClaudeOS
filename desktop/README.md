@@ -103,5 +103,10 @@ ditto dist/desktop/mac-arm64/ClaudeOS.app /Applications/ClaudeOS.app
   System Settings → Privacy & Security → Open Anyway.
 - Menu bar icon (click: window; right-click: menu), Cmd+Option+O, macOS notifications, and Open at login
   (a LaunchAgent that starts it in the menu bar only). Terminals run zsh.
-- In-app updates are off: `git pull`, rebuild and copy the app again.
+- Updates work as on Windows: ⚙ or the menu bar's *Check for updates…* looks at the latest GitHub release
+  for `ClaudeOS-<version>-<arch>.dmg` and its `.sha256`, downloads and checks it, and installs it once every
+  chat is done (ClaudeOS quits, the app in Applications is swapped, it reopens; if the new one doesn't start
+  the old one is put back). The version before is kept for *Roll back*. `update_app` installs a local build
+  (`dist/desktop/ClaudeOS-<version>-<arch>.dmg`). A release only needs the `.dmg` and `.sha256` beside the
+  Windows files; each platform takes only its own.
 - Computer use needs Screen Recording and Accessibility for ClaudeOS (System Settings → Privacy & Security).
