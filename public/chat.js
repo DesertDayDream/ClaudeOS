@@ -430,7 +430,9 @@ function approvalDone(id, allowed, answers) {
 
 function setBusy(b) {
   busy = b;
-  sendBtn.disabled = b;
+  // while Claude answers, Send queues the message (it goes next; Send now interrupts for it)
+  sendBtn.textContent = b ? 'Send next' : 'Send';
+  sendBtn.title = b ? 'Claude is still answering: this message goes right after. Press Send now on it to interrupt instead.' : 'Enter to send · Shift+Enter for a new line';
   stopBtn.hidden = !b;
   wrapBtn.disabled = b; // New chat stays: the busy one keeps working in the list
   showContext();
@@ -484,6 +486,7 @@ async function load() {
   showOptions(s.options);
   showMode(s.mode);
   setBusy(!!s.busy);
+  showWaiting(s.queued, s.held);
   showEmpty();
   scrollDown(true);
   warmedAt = 0;
@@ -513,7 +516,34 @@ function onEvent(ev) {
   else if (ev.kind === 'mode') showMode(ev.mode);
   else if (ev.kind === 'reset') load();
   else if (ev.kind === 'commands') commands = ev.commands || [];
+  else if (ev.kind === 'queued') showWaiting(ev.queued, ev.held);
+  else if (ev.kind === 'error' && ev.error) alert(ev.error);
 }
+
+// Messages sent while Claude was answering: each goes out in turn, or Send now interrupts for it
+const waitingEl = document.getElementById('waiting');
+function showWaiting(list = [], held = false) {
+  list = list || [];
+  waitingEl.hidden = !list.length;
+  if (!list.length) { waitingEl.innerHTML = ''; return; }
+  const head = held ? `Stopped · ${list.length} waiting: press Send now to go on` : `Up next · ${list.length} waiting`;
+  waitingEl.innerHTML = `<div class="wh">${head}</div>` + list.map(q => `<div class="wi" data-q="${esc(q.id)}"><span>${esc(q.text)}${q.files?.length ? ` <em>+ ${esc(q.files.join(', '))}</em>` : ''}</span>`
+    + `<button type="button" class="btn mini primary" data-wq="now" title="Interrupt the answer in progress and send this now">Send now</button>`
+    + `<button type="button" class="btn mini" data-wq="edit" title="Take it back into the message box">Edit</button>`
+    + `<button type="button" class="btn mini" data-wq="drop" title="Remove it">✕</button></div>`).join('');
+}
+waitingEl.addEventListener('click', async e => {
+  const b = e.target.closest('[data-wq]'), row = e.target.closest('[data-q]');
+  if (!b || !row) return;
+  const id = row.dataset.q, act = b.dataset.wq;
+  if (act === 'now') { const r = await api('/api/chat/push', { id }); if (r.error) alert(r.error); return; }
+  if (act === 'edit') {
+    const text = row.querySelector('span').firstChild?.textContent || '';
+    input.value = input.value ? `${text}\n${input.value}` : text;
+    autosize(); input.focus();
+  }
+  await api('/api/chat/unqueue', { id });
+});
 
 // ---------- the brain's chats ----------
 const listEl = document.getElementById('chatList');
@@ -829,7 +859,7 @@ async function send() {
   const text = input.value.trim();
   hideSuggest();
   if (!pending.length && await builtin(text)) { input.value = ''; autosize(); return; }
-  if (busy || pending.some(p => !p.file && !p.error)) return; // still uploading
+  if (pending.some(p => !p.file && !p.error)) return; // still uploading
   const ready = pending.filter(p => p.file);
   if (!text && !ready.length) return;
   const keep = pending;
@@ -837,7 +867,8 @@ async function send() {
   pending = [];
   drawPending();
   autosize();
-  const r = await api('/api/chat', { text, files: ready.map(p => ({ path: p.file.path, name: p.file.name })) });
+  // queue: if Claude is still answering, the message waits its turn (like typing ahead in Claude Code)
+  const r = await api('/api/chat', { text, files: ready.map(p => ({ path: p.file.path, name: p.file.name })), queue: true });
   if (r.error) { input.value = text; pending = keep; drawPending(); alert(r.error); }
   else for (const p of keep) if (p.url) URL.revokeObjectURL(p.url);
 }

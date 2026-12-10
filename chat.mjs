@@ -348,6 +348,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     let inlineActive = null;
     let live = null;     // the Claude process kept running for this chat: { proc, key, idle, since, stderr }
     const reports = [];  // finished briefs waiting for this chat to be free
+    // your messages typed while Claude answered, sent in order when it's free (Send now interrupts for one);
+    // held: Stop was pressed, so they wait for Send now instead of going out by themselves
+    const queued = [];
+    let held = false;
     const send1 = ev => emit({ ...ev, chat: id });
 
     function save() {
@@ -907,19 +911,24 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       }
       const completed = run.onComplete;
       const outcome = { result: fields.text, error: run.reply.error, stopped: run.stopped, usage, session: state.sessionId, model: options() };
+      if (run.hold) held = true;
       run = null;
       // a wrapped-up chat is finished with; any other keeps its process warm for the next message
       if (handover) cool(); else idleTimer();
       save();
       send1({ kind: 'busy', busy: false, any: anyBusy() });
-      // wrapped up: a fresh chat with the handover takes over (this one stays in the list)
+      // wrapped up: a fresh chat with the handover takes over (this one stays in the list), with anything you queued
       if (handover) {
         const next = conv(newId());
         next.startWith(handover);
         if (index.current === id) open(next.id);
+        const moving = queued.splice(0);
+        if (moving.length) { queueChanged(); for (const q of moving) next.enqueue(q.text, q.opts, q.shown); }
       }
       listChanged();
       completed?.(outcome);
+      // your queued messages go before briefs and reports
+      if (queued.length && !held) setTimeout(nextQueued, 0);
       queueMicrotask(drainInline);
       onIdle(id);
       if (back && (index.chats[state.parent] || convs.has(state.parent))) {
@@ -983,9 +992,11 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (!state.sessionId && !state.codexThread) return { ok: true }; // nothing said yet, so nothing to keep
       return send(WRAP_PROMPT, { wrap: true });
     }
-    function stop() {
+    // hold: keep the queued messages waiting (Stop); Send now interrupts with hold false
+    function stop(hold = true) {
       if (!run) return;
       run.stopped = true;
+      run.hold = hold;
       // end Claude (or Codex) and anything it started (MCP servers, scripts); the next message starts a new one
       if (run.live) killTree(run.live.proc);
       else if (run.codex?.stop) run.codex.stop();
@@ -1074,12 +1085,50 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       inlineQueue.push(job);
       queueMicrotask(drainInline);
       return { done, stop() {
-        if (inlineActive === job) stop();
+        if (inlineActive === job) stop(false); // a brief stopped by the team doesn't hold your queued messages
         else { const at = inlineQueue.indexOf(job); if (at >= 0) { inlineQueue.splice(at, 1); resolve({ stopped: true }); } }
       } };
     }
+    // Queue: a message sent while Claude is answering waits here, like typing ahead in Claude Code.
+    // shown: what the queue shows (an employee's message carries their role prompt in text)
+    const queuedView = () => queued.map(q => ({ id: q.id, text: q.shown, files: (q.opts.files || []).map(f => f?.name || path.basename(String(f?.path || ''))) }));
+    function queueChanged() { send1({ kind: 'queued', queued: queuedView(), held }); }
+    function enqueue(text, opts = {}, shown = text) {
+      text = String(text || '').trim();
+      if (!text && !opts.files?.length) return { error: 'Empty message.' };
+      if (queued.length >= 20) return { error: 'Twenty messages are already waiting. Send one now or remove some first.' };
+      queued.push({ id: crypto.randomUUID(), text, opts, shown: String(shown || '').trim() || '(attachments)' });
+      held = false;
+      queueChanged();
+      if (!run) nextQueued();
+      return { ok: true, queued: true };
+    }
+    function nextQueued() {
+      if (run || !queued.length) return;
+      const q = queued.shift();
+      queueChanged();
+      const r = send(q.text, q.opts);
+      if (r.error) send1({ kind: 'error', error: r.error });
+    }
+    function unqueue(qid) {
+      const i = queued.findIndex(q => q.id === qid);
+      if (i >= 0) { queued.splice(i, 1); queueChanged(); }
+      return { ok: true };
+    }
+    // Send now: this message goes next, interrupting the answer in progress
+    function pushNow(qid) {
+      const i = queued.findIndex(q => q.id === qid);
+      if (i < 0) return { error: 'That message has already been sent.' };
+      queued.unshift(...queued.splice(i, 1));
+      held = false;
+      queueChanged();
+      if (run) stop(false); else nextQueued();
+      return { ok: true };
+    }
+
     function drainInline() {
-      if (run || inlineActive || !inlineQueue.length) return;
+      // your queued messages go first (unless Stop is holding them)
+      if (run || inlineActive || !inlineQueue.length || (queued.length && !held)) return;
       const job = inlineQueue.shift();
       inlineActive = job;
       const complete = result => {
@@ -1096,7 +1145,8 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
     function snapshot() {
       return { id, title: index.chats[id]?.title || 'New chat', messages: state.messages, busy: !!run, context: state.context, folder: state.folder, project: state.project || null,
-        tools: state.tools || {}, parent: state.parent || null, mode: state.mode || '', options: state.options || {}, todos: state.todos || null };
+        tools: state.tools || {}, parent: state.parent || null, mode: state.mode || '', options: state.options || {}, todos: state.todos || null,
+        queued: queuedView(), held };
     }
     // an employee's own model and effort (the Manager's chats share the brain's, set with setOptions)
     function setOwnOptions(picked = {}) {
@@ -1179,7 +1229,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     }
     // the text a search looks through
     const text = () => state.messages.map(m => m.text).join('\n');
-    return { id, send, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
+    return { id, send, enqueue, unqueue, pushNow, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
       folder: () => state.folder || cwd, tools: () => state.tools || {}, options,
       busy: () => !!run, empty: () => !state.messages.length, employee: () => state.employee,
       idleSince: () => (live && !run ? live.since : null) };
@@ -1344,9 +1394,11 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     // Desk views are roles on the shared conversation; old employee transcripts remain on disk.
     return { ...c, id: empChatId(emp.id), snapshot: () => c.snapshot() };
   }
-  function sendFocused(text, opts = {}) {
-    const emp = employeeFocus;
-    if (!emp) return current().send(text, opts);
+  // queue: when the chat is still answering, the message waits its turn instead of being refused
+  function sendFocused(text, { queue = false, ...opts } = {}) {
+    const emp = employeeFocus, c = current();
+    const go = (t, o) => queue && c.busy() ? c.enqueue(t, o, text) : c.send(t, o);
+    if (!emp) return go(text, opts);
     const onComplete = result => {
       if (emp.cabinet) {
         const folder = path.join(emp.cabinet, 'Chats');
@@ -1358,7 +1410,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       }
       opts.onComplete?.(result);
     };
-    return current().send(`${employeePrompt(emp)}\n\n${text}`, { ...opts, onComplete });
+    return go(`${employeePrompt(emp)}\n\n${text}`, { ...opts, onComplete });
   }
   const chatFolder = chatId => convs.get(chatId)?.folder() || cwd;
 
@@ -1473,7 +1525,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
   return {
     // the open chat
-    send: sendFocused, stop: () => current().stop(), wrapUp: () => current().wrapUp(),
+    send: sendFocused, stop: () => current().stop(), pushNow: qid => current().pushNow(qid), unqueue: qid => current().unqueue(qid), wrapUp: () => current().wrapUp(),
     rewind: (msgId, opts) => current().rewind(msgId, opts),
     busy: () => current().busy(), currentId: () => current().id,
     // all of them

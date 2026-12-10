@@ -992,7 +992,13 @@ async function handleApi(req, res, url) {
     } catch (err) { return json(res, 200, { error: err.message }); }
   }
   if (!chat && (url.pathname.startsWith('/api/chat') || url.pathname.startsWith('/api/inbox') || url.pathname === '/api/brief' || url.pathname.startsWith('/api/approval') || url.pathname.startsWith('/api/handoff') || url.pathname.startsWith('/api/skills') || url.pathname === '/api/org' || url.pathname.startsWith('/api/employee'))) return json(res, 200, { error: 'Set up a brain first.' });
-  if (url.pathname === '/api/chat') return json(res, 200, chat.send(body.text, { files: body.files }));
+  if (url.pathname === '/api/chat') return json(res, 200, chat.send(body.text, { files: body.files, queue: !!body.queue }));
+  // Send now: a queued message interrupts the answer in progress (and what it started, like Stop)
+  if (url.pathname === '/api/chat/push') {
+    if (chat.busy()) { managerFor(active).stopChatSpecialists(chat.snapshot().id); for (const h of handoffs.values()) h.stop(); }
+    return json(res, 200, chat.pushNow(String(body.id || '')));
+  }
+  if (url.pathname === '/api/chat/unqueue') return json(res, 200, chat.unqueue(String(body.id || '')));
   if (url.pathname === '/api/grade') return json(res, 200, grades.vote(body.key, String(body.vote ?? '')));
   if (url.pathname === '/api/schedules/save') return json(res, 200, schedules.save(active.id, body));
   if (url.pathname === '/api/schedules/delete') return json(res, 200, schedules.remove(active.id, String(body.id || '')));
