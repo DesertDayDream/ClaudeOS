@@ -160,14 +160,15 @@ export function advisorFor({ model = '', advisor = '' } = {}) {
   if (advisor) return advisor;
   return model === 'sonnet' || model === 'haiku' ? 'opus' : '';
 }
-export function cleanOptions({ engine = '', model = '', effort = '', codexModel = '', codexEffort = '', advisor = '' } = {}) {
+export function cleanOptions({ engine = '', model = '', effort = '', codexModel = '', codexEffort = '', advisor = '', fast = false } = {}) {
   if (engine && engine !== 'codex') return { error: `Unknown engine "${engine}".` };
   if (model && !MODELS.includes(model)) return { error: `Unknown model "${model}".` };
   if (effort && !EFFORTS.includes(effort)) return { error: `Unknown effort "${effort}".` };
   if (codexModel && !/^[\w.:-]{1,80}$/.test(codexModel)) return { error: `Unknown Codex model "${codexModel}".` };
   if (codexEffort && !CODEX_EFFORTS.includes(codexEffort)) return { error: `Unknown Codex effort "${codexEffort}".` };
   if (advisor && !ADVISORS.includes(advisor)) return { error: `Unknown advisor "${advisor}".` };
-  return { options: Object.fromEntries(Object.entries({ engine, model, effort, codexModel, codexEffort, advisor }).filter(([, v]) => v)) };
+  // fast: Claude Code's fast mode (/fast), faster output on models that offer it, at its higher price
+  return { options: Object.fromEntries(Object.entries({ engine, model, effort, codexModel, codexEffort, advisor, fast: fast === true || fast === 'on' }).filter(([, v]) => v)) };
 }
 
 // No engine picked: Claude, unless this PC has only Codex (then the page shows Codex picked too).
@@ -458,7 +459,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         '--mcp-config', JSON.stringify({ mcpServers }), '--permission-prompt-tool', 'mcp__claudeos__approve',
         // the brain's own memory never needs a prompt, even in a folder Claude Code hasn't trusted yet
         '--allowedTools', allowed.join(','), ...(denied.length ? ['--disallowedTools', denied.join(',')] : []),
-        ...(sc.settings ? ['--settings', JSON.stringify(sc.settings)] : [])];
+        ...(sc.settings || options().fast ? ['--settings', JSON.stringify({ ...(sc.settings || {}), ...(options().fast ? { fastMode: true } : {}) })] : [])];
       // a project chat works in that folder like Claude Desktop does (its CLAUDE.md, settings, .mcp.json
       // and Claude Code memory), with the brain added beside it for its skills and instructions
       if (state.folder) args.push('--add-dir', cwd);
@@ -1156,6 +1157,39 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       } catch (err) { complete({ error: err.message }); }
     }
 
+    // /btw: a quick side question about this conversation, answered from a throwaway fork of its session
+    // (no tools, nothing saved), so it works even while Claude is busy and never enters the chat's history
+    function btw(question) {
+      question = String(question || '').trim();
+      if (!question) return Promise.resolve({ error: 'Type your side question after /btw.' });
+      if (engine() === 'codex') return Promise.resolve({ error: 'Side questions need Claude: Codex cannot branch a conversation.' });
+      if (!state.sessionId) return Promise.resolve({ error: 'Ask something first: a side question is about the conversation so far.' });
+      const opts = options(), sc = scope();
+      const args = ['-p', '--output-format', 'json', '--resume', state.sessionId, ...(state.resumeAt ? ['--resume-session-at', state.resumeAt] : []),
+        '--fork-session', '--no-session-persistence', '--tools', '', '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }),
+        ...(opts.model ? ['--model', opts.model] : []), ...(sc.settings ? ['--settings', JSON.stringify(sc.settings)] : [])];
+      return new Promise(resolve => {
+        let out = '', err = '', done = false, timer = null;
+        const end = r => { if (!done) { done = true; clearTimeout(timer); resolve(r); } };
+        let proc;
+        try { proc = spawnProcess('claude', args, { cwd: state.folder || cwd, env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, windowsHide: true }); }
+        catch (e) { return end({ error: `Could not start Claude Code: ${e.message}` }); }
+        timer = setTimeout(() => { killTree(proc); end({ error: 'The side question took too long.' }); }, 180e3);
+        proc.stdout.setEncoding('utf8');
+        proc.stdout.on('data', d => { out += d; });
+        proc.stderr.on('data', d => { err = (err + d).slice(-2000); });
+        proc.on('error', e => end({ error: `Could not start Claude Code: ${e.message}` }));
+        proc.on('close', () => {
+          let r = null;
+          try { r = JSON.parse(out.trim().split(/\r?\n/).pop()); } catch { /* not JSON */ }
+          if (r && !r.is_error && r.result) end({ ok: true, answer: String(r.result).trim(), cost: r.total_cost_usd ?? null });
+          else end({ error: String(r?.result || err.trim().split(/\r?\n/).pop() || 'No answer.').slice(0, 400) });
+        });
+        proc.stdin.on('error', () => {});
+        proc.stdin.end(`(A side question, asked with /btw while we work. Answer it briefly from what you already know in this conversation; you have no tools for it, and this answer is not kept in the conversation.)\n\n${question}`);
+      });
+    }
+
     // /fork: a copy of this chat that carries on separately (Claude resumes a fork of its session)
     const forkState = () => JSON.parse(JSON.stringify(state));
     function forkFrom(src) {
@@ -1263,7 +1297,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     }
     // the text a search looks through
     const text = () => state.messages.map(m => m.text).join('\n');
-    return { id, send, enqueue, unqueue, pushNow, forkState, forkFrom, addDir, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
+    return { id, send, enqueue, unqueue, pushNow, forkState, forkFrom, addDir, btw, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
       folder: () => state.folder || cwd, tools: () => state.tools || {}, options,
       busy: () => !!run, empty: () => !state.messages.length, employee: () => state.employee,
       idleSince: () => (live && !run ? live.since : null) };
@@ -1571,7 +1605,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
   return {
     // the open chat
-    send: sendFocused, fork, addDir: d => current().addDir(d), stop: () => current().stop(), pushNow: qid => current().pushNow(qid), unqueue: qid => current().unqueue(qid), wrapUp: () => current().wrapUp(),
+    send: sendFocused, fork, addDir: d => current().addDir(d), btw: q => current().btw(q), stop: () => current().stop(), pushNow: qid => current().pushNow(qid), unqueue: qid => current().unqueue(qid), wrapUp: () => current().wrapUp(),
     rewind: (msgId, opts) => current().rewind(msgId, opts),
     busy: () => current().busy(), currentId: () => current().id,
     // all of them

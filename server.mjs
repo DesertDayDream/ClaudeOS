@@ -999,6 +999,7 @@ async function handleApi(req, res, url) {
     return json(res, 200, chat.pushNow(String(body.id || '')));
   }
   if (url.pathname === '/api/chat/fork') return json(res, 200, chat.fork());
+  if (url.pathname === '/api/chat/btw') return json(res, 200, await chat.btw(String(body.text || '')));
   if (url.pathname === '/api/chat/add-dir') return json(res, 200, chat.addDir(body.clear ? null : String(body.dir || '')));
   if (url.pathname === '/api/chat/unqueue') return json(res, 200, chat.unqueue(String(body.id || '')));
   if (url.pathname === '/api/grade') return json(res, 200, grades.vote(body.key, String(body.vote ?? '')));

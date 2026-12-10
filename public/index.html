@@ -677,6 +677,14 @@
   .msg { position: relative; }
   .msg .macts { display: none; gap: 4px; position: absolute; right: 6px; bottom: -11px; z-index: 2; }
   .msg:hover .macts { display: flex; }
+  /* /btw side questions: a card in the log, never part of the conversation */
+  .btw { margin: 6px 0; border: 1px dashed var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; background: rgba(159,227,255,0.04); }
+  .btw .bq { display: flex; gap: 6px; align-items: baseline; color: var(--dim); }
+  .btw .bq b { color: #9fe3ff; font-weight: 600; white-space: nowrap; }
+  .btw .bq .x { margin-left: auto; background: none; border: 0; color: var(--dim); cursor: pointer; }
+  .btw .ba { margin-top: 4px; }
+  .btw .note { font-size: 11px; color: var(--dim); }
+  #fastBtn.on { color: #f2c14e; border-color: rgba(242,193,78,0.6); }
   /* Claude's thinking, folded above the reply */
   .msg .think { margin: 0 0 6px; font-size: 12px; color: var(--dim); }
   .msg .think summary { cursor: pointer; font-style: italic; }
@@ -966,6 +974,7 @@
           <select id="chatEffort" aria-label="Effort"><option value="">Default effort</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option></select>
           <select id="chatMode" aria-label="Permissions" title="How much Claude asks before acting in this chat. Ask first: anything not already allowed shows an Allow/Deny card. Accept edits: file edits go ahead. Auto: Claude Code decides what's safe and asks only for risky steps. Plan only: Claude plans and changes nothing. Don't ask: everything goes ahead."><option value="">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan only</option><option value="bypassPermissions">Don't ask</option></select>
         </span>
+        <button type="button" class="btn" id="fastBtn" title="Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.">⚡</button>
         <button type="button" class="btn" id="micBtn" title="Dictate (click again to stop)">🎤</button>
         <label class="btn" id="attachBtn" title="Attach files or images (you can also paste a screenshot or drop files on the chat)">📎<input type="file" id="attachFiles" multiple hidden></label>
         <button type="button" class="btn" id="boardBtn" title="Whiteboard: sketch a visual change (or draw on a screenshot) and attach it">✏️</button>

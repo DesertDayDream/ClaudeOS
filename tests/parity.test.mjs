@@ -58,6 +58,26 @@ test('Claude Code parity: thinking shows, /fork resumes a forked session, /add-d
     // the fork has its own session from then on
     chat.send('Next in fork'); await turn();
     assert.ok(processes.length === launches.length);
+    out({ type: 'result', session_id: 'forked', result: 'ok' }); await turn();
+
+    // /btw: a throwaway fork with no tools, answered without touching the chat
+    const msgs = chat.snapshot().messages.length;
+    const asked = chat.btw('what did we call it?');
+    const b = launches.at(-1);
+    assert.ok(b.includes('--fork-session') && b.includes('--no-session-persistence') && b.includes('--strict-mcp-config'));
+    assert.equal(b[b.indexOf('--tools') + 1], '');
+    assert.equal(b[b.indexOf('--resume') + 1], 'forked');
+    processes.at(-1).stdout.end(JSON.stringify({ type: 'result', result: 'We called it Foo.', is_error: false, total_cost_usd: 0.01 }) + '\n');
+    processes.at(-1).emit('close', 0);
+    assert.deepEqual(await asked, { ok: true, answer: 'We called it Foo.', cost: 0.01 });
+    assert.equal(chat.snapshot().messages.length, msgs);
+
+    // /fast: fast mode goes to Claude Code as a setting at the next start
+    assert.equal(chat.setOptions({ fast: true }).options.fast, true);
+    chat.send('Quick one'); await turn();
+    const s = launches.at(-1);
+    assert.equal(JSON.parse(s[s.indexOf('--settings') + 1]).fastMode, true);
+    assert.equal(chat.setOptions({}).options.fast, undefined);
   } finally {
     chat.stopAll?.();
     fs.rmSync(lab, { recursive: true, force: true });

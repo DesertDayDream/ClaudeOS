@@ -647,6 +647,8 @@ function showOptions(o = {}) {
   engineSel.value = cx ? 'codex' : '';
   engineSel.classList.toggle('set', cx);
   advisorSel.hidden = cx; // Codex has no advisor
+  const fb = document.getElementById('fastBtn');
+  if (fb) { fb.hidden = cx; fb.classList.toggle('on', !!opts.fast); fb.title = opts.fast ? 'Fast mode is on: faster replies on models that offer it, at a higher price. Click to turn it off.' : 'Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.'; }
   if (!cx) {
     fill(modelSel, 'Default model', CLAUDE_MODELS, opts.model);
     fill(effortSel, 'Default effort', CLAUDE_EFFORTS, opts.effort);
@@ -693,6 +695,9 @@ engineSel.addEventListener('change', async () => {
 modelSel.addEventListener('change', () => saveOptions(opts.engine === 'codex' ? { codexModel: modelSel.value } : { model: modelSel.value }));
 effortSel.addEventListener('change', () => saveOptions(opts.engine === 'codex' ? { codexEffort: effortSel.value } : { effort: effortSel.value }));
 advisorSel.addEventListener('change', () => saveOptions({ advisor: advisorSel.value }));
+// Fast mode (Claude Code's /fast): faster output on models that offer it, at its higher price
+const fastBtn = document.getElementById('fastBtn');
+fastBtn.addEventListener('click', () => saveOptions({ fast: !opts.fast }));
 
 // how much this chat asks first (Claude Code's permission mode)
 function showMode(m = '') {
@@ -990,6 +995,8 @@ const BUILTIN = [
   { name: 'usage', hint: 'Your plan usage: the 5-hour and weekly limits', run: () => showUsage() },
   { name: 'schedule', hint: 'Run a prompt on a schedule', run: a => document.dispatchEvent(new CustomEvent('claudeos:schedule', { detail: { prompt: a } })) },
   { name: 'plugins', hint: 'Browse and install Claude Code plugins', run: () => document.dispatchEvent(new CustomEvent('claudeos:plugins')) },
+  { name: 'fast', arg: 'on · off', hint: 'Fast mode: faster replies on models that offer it, at a higher price', run: a => saveOptions({ fast: a ? /^(on|1|yes|true)$/i.test(a) : !opts.fast }) },
+  { name: 'btw', arg: 'question', hint: 'A quick side question, even while Claude works; not kept in the chat', run: a => sideQuestion(a) },
   { name: 'fork', hint: 'Carry on from here in a new chat (this one stays as it is)', run: () => forkChat() },
   { name: 'branch', hint: 'Same as /fork', run: () => forkChat() },
   { name: 'export', hint: 'Save this chat as a Markdown file', run: () => exportChat() },
@@ -997,6 +1004,22 @@ const BUILTIN = [
   { name: 'memory', hint: "Open this folder's CLAUDE.md (Claude Code's project instructions)", run: () => api('/api/open-file', { path: 'CLAUDE.md' }).then(r => r.error && alert(r.error)) },
   { name: 'add-dir', arg: 'folder · clear', hint: 'Let Claude work in another folder too, in this chat', run: a => addDir(a) },
 ];
+// /btw: the answer shows in a card that goes away when closed; it never enters the conversation
+async function sideQuestion(q) {
+  if (!q) return alert('Type your side question after /btw, for example: /btw what did we name that file?');
+  const card = document.createElement('div');
+  card.className = 'btw';
+  card.innerHTML = `<div class="bq"><b>Side question</b> ${esc(q)}<button type="button" class="x" title="Close">✕</button></div><div class="ba"><span class="typing"></span></div>`;
+  card.querySelector('.x').onclick = () => card.remove();
+  log.querySelector('.empty')?.remove();
+  log.appendChild(card);
+  scrollDown(true);
+  const r = await api('/api/chat/btw', { text: q });
+  const a = card.querySelector('.ba');
+  if (r.error) { a.innerHTML = `<div class="err">${esc(r.error)}</div>`; return; }
+  a.innerHTML = markdown(r.answer) + `<div class="note">Not kept in the chat${r.cost != null ? ` · $${Number(r.cost).toFixed(3)}` : ''}</div>`;
+  scrollDown();
+}
 async function forkChat() {
   if (busy) return alert('Claude is still answering. Wait for it, or press Stop.');
   const r = await api('/api/chat/fork', {});
