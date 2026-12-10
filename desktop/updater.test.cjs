@@ -7,7 +7,7 @@ const { pathToFileURL } = require('node:url');
 // the same tests on both platforms, with each one's installer names (Windows .exe, macOS .dmg)
 const skip = false;
 const MAC = process.platform === 'darwin';
-const N = v => MAC ? `ClaudeOS-${v}-arm64.dmg` : N(v);
+const N = v => MAC ? `ClaudeOS-${v}-arm64.dmg` : `ClaudeOS-Setup-${v}.exe`;
 const EXT = MAC ? '.dmg' : '.exe';
 
 test('backend defers installation while agents work, and cancellation prevents restart', { skip }, async () => {
