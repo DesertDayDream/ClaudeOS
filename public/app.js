@@ -276,11 +276,97 @@ const sphereStatus = new SphereStatus(scene, () => matchMedia('(prefers-reduced-
 const employees = new Map(); // id -> { root, body, sphere, eyes, label, data, ... }
 const empGroup = new THREE.Group();
 scene.add(empGroup);
-const bodyGeo = new THREE.SphereGeometry(0.62, 40, 40);
-const eyeGeo = new THREE.SphereGeometry(0.12, 16, 16);
-const pupilGeo = new THREE.SphereGeometry(0.06, 12, 12);
-const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 });
-const pupilMat = new THREE.MeshBasicMaterial({ color: 0x11131c });
+// ---------- avatars: a friendly cartoon person for each employee and the Manager ----------
+// Big head, simple face, hair and a body in the employee's colour. The look comes from the employee's
+// id, so the same employee always looks the same. Built facing +z; `shirt` is the mesh that glows when
+// they work, `head` and `shirt` are what a click hits, `eyes` blink (scale.y).
+const SKIN = [0xffdbc4, 0xf6c8a6, 0xe8b48f, 0xd29a6c, 0xb07a52, 0x8a5a3b, 0x6b4430];
+const HAIR = [0x2b1d14, 0x4a2f1d, 0x7a4b2a, 0xc58a45, 0xe6c47a, 0x1b1b1f, 0x8c8c94, 0xa33b2a, 0x5b3a8c];
+const AV = {
+  head: new THREE.SphereGeometry(0.44, 36, 28),
+  cap: new THREE.SphereGeometry(0.465, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.5),
+  // (three.js measures phi from -x towards +z, so the face, +z, is at phi = PI/2)
+  back: new THREE.SphereGeometry(0.47, 32, 20, Math.PI * 0.85, Math.PI * 1.3, Math.PI * 0.3, Math.PI * 0.42),
+  bun: new THREE.SphereGeometry(0.17, 18, 14),
+  spike: new THREE.ConeGeometry(0.1, 0.22, 10),
+  fringe: new THREE.SphereGeometry(0.47, 32, 12, Math.PI * 0.1, Math.PI * 0.8, Math.PI * 0.22, Math.PI * 0.1),
+  eye: new THREE.SphereGeometry(0.055, 14, 12),
+  shine: new THREE.SphereGeometry(0.018, 8, 6),
+  brow: new THREE.BoxGeometry(0.13, 0.034, 0.03),
+  nose: new THREE.SphereGeometry(0.045, 12, 10),
+  mouth: new THREE.TorusGeometry(0.09, 0.018, 8, 20, Math.PI * 0.8),
+  cheek: new THREE.CircleGeometry(0.06, 16),
+  ear: new THREE.SphereGeometry(0.08, 12, 10),
+  torso: new THREE.CapsuleGeometry(0.3, 0.22, 8, 20),
+  arm: new THREE.CapsuleGeometry(0.085, 0.3, 6, 12),
+  hand: new THREE.SphereGeometry(0.085, 12, 10),
+  collar: new THREE.TorusGeometry(0.14, 0.035, 8, 20),
+};
+const avEyeMat = new THREE.MeshStandardMaterial({ color: 0x1d1f2b, roughness: 0.3 });
+const avShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const avMouthMat = new THREE.MeshStandardMaterial({ color: 0x8a3b3b, roughness: 0.6 });
+const avCheekMat = new THREE.MeshBasicMaterial({ color: 0xff8a8a, transparent: true, opacity: 0.28, depthWrite: false });
+const hashSeed = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) || 1; };
+
+function buildAvatar(seed, color, { ghost = false, tie = false } = {}) {
+  const r = rng(hashSeed(seed)), pick = a => a[Math.floor(r() * a.length)];
+  for (let i = 0; i < 4; i++) r(); // the first few draws follow the seed too closely
+  const g = new THREE.Group();
+  const fade = m => { if (ghost) { m.transparent = true; m.opacity = 0.7; } return m; };
+  const skin = pick(SKIN), skinMat = fade(new THREE.MeshStandardMaterial({ color: skin, roughness: 0.55, emissive: skin, emissiveIntensity: 0.25 }));
+  const hairMat = fade(new THREE.MeshStandardMaterial({ color: pick(HAIR), roughness: 0.7 }));
+  const shirtMat = fade(new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: color, emissiveIntensity: 0.08 }));
+  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+
+  // body: a shirt in the employee's colour, arms resting forward on the desk
+  const shirt = add(AV.torso, shirtMat, 0, -0.42, 0);
+  shirt.scale.set(1, 1, 0.82);
+  const collar = add(AV.collar, skinMat, 0, -0.1, 0.02);
+  collar.rotation.x = Math.PI / 2;
+  if (tie) { const t = add(new THREE.ConeGeometry(0.06, 0.26, 4), new THREE.MeshStandardMaterial({ color: 0x2a3d7a, roughness: 0.5 }), 0, -0.3, 0.25); t.rotation.x = Math.PI; t.rotation.y = Math.PI / 4; }
+  for (const s of [-1, 1]) {
+    const arm = add(AV.arm, shirtMat, s * 0.36, -0.42, 0.12);
+    arm.rotation.x = -0.9; arm.rotation.z = s * 0.18;
+    add(AV.hand, skinMat, s * 0.32, -0.56, 0.36);
+  }
+
+  // head
+  const head = add(AV.head, skinMat, 0, 0.3, 0);
+  head.scale.set(1, 1.02, 0.95);
+  for (const s of [-1, 1]) add(AV.ear, skinMat, s * 0.43, 0.28, -0.02);
+
+  // hair: one of a few styles
+  const style = Math.floor(r() * 5);
+  const hy = 0.3;
+  const cap = add(AV.cap, hairMat, 0, hy + 0.02, -0.02);
+  cap.rotation.x = -0.18;
+  if (style !== 3) add(AV.back, hairMat, 0, hy, -0.03);
+  if (style === 0 || style === 4) { const f = add(AV.fringe, hairMat, 0, hy + 0.02, 0); f.rotation.x = -0.05; }
+  if (style === 1) add(AV.bun, hairMat, 0, hy + 0.48, -0.12);
+  if (style === 2) for (let i = 0; i < 6; i++) { const sp = add(AV.spike, hairMat, -0.25 + i * 0.1, hy + 0.42, -0.02 - Math.abs(i - 2.5) * 0.03); sp.rotation.x = -0.35; sp.rotation.z = (2.5 - i) * 0.12; }
+  if (style === 4) for (const s of [-1, 1]) { const side = add(AV.bun, hairMat, s * 0.4, hy - 0.12, -0.05); side.scale.set(0.55, 1.4, 0.8); }
+
+  // face
+  const gap = 0.13 + r() * 0.04, eyeY = 0.33;
+  const eyes = new THREE.Group();
+  eyes.position.set(0, eyeY, 0);
+  g.add(eyes);
+  for (const s of [-1, 1]) {
+    const e = add(AV.eye, avEyeMat, s * gap, 0, 0.405, eyes);
+    e.scale.set(1, 1.35, 0.6);
+    add(AV.shine, avShineMat, 0.018, 0.022, 0.04, e);
+  }
+  const tilt = (r() - 0.5) * 0.35;
+  for (const s of [-1, 1]) { const b = add(AV.brow, hairMat, s * gap, eyeY + 0.11, 0.4); b.rotation.z = s * tilt; b.rotation.x = -0.3; }
+  add(AV.nose, skinMat, 0, 0.29, 0.44);
+  const mouth = add(AV.mouth, avMouthMat, 0, 0.27, 0.385);
+  mouth.rotation.z = -Math.PI * 0.9; // the arc's middle at the bottom: a smile
+  mouth.rotation.x = -0.35;
+  mouth.scale.setScalar(0.8 + r() * 0.4);
+  for (const s of [-1, 1]) { const c = add(AV.cheek, avCheekMat, s * (gap + 0.09), 0.24, 0.39); c.rotation.y = s * 0.5; }
+
+  return { group: g, head, shirt, eyes };
+}
 
 // ---------- each employee's workstation: desk, chair, keyboard and a monitor facing them ----------
 // Built in the station's own frame: +z points from the employee to the brain.
@@ -619,21 +705,11 @@ function addEmployee(skill, delay) {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.1, emissive: color, emissiveIntensity: 0.08,
-    transparent: skill.source === 'contractor', opacity: skill.source === 'contractor' ? 0.7 : 1 });
-  const sphere = new THREE.Mesh(bodyGeo, mat);
-  sphere.userData = { kind: 'employee', id: skill.id };
-  body.add(sphere);
-  const eyes = new THREE.Group();
-  for (const x of [-0.2, 0.2]) {
-    const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(x, 0.12, 0.55);
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.z = 0.08;
-    eye.add(pupil);
-    eyes.add(eye);
-  }
-  body.add(eyes);
+  // a contractor (a skill from outside this brain) is a little see-through
+  const av = buildAvatar(skill.id, color, { ghost: skill.source === 'contractor' });
+  body.add(av.group);
+  const { shirt: sphere, head, eyes } = av;
+  sphere.userData = head.userData = { kind: 'employee', id: skill.id };
   const label = labelSprite(employeeName(skill), skill.name, color);
   root.add(label);
   const brainIcon = brainSprite();
@@ -668,7 +744,7 @@ function addEmployee(skill, delay) {
   }
   root.scale.setScalar(0.0001);
   empGroup.add(root);
-  employees.set(skill.id, { root, body, sphere, eyes, label, brainIcon, bubble, appStrip, color, aura, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
+  employees.set(skill.id, { root, body, sphere, head, eyes, label, brainIcon, bubble, appStrip, color, aura, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
     slot: 0, busyAmt: 0, blinkAt: performance.now() + 1500 + Math.random() * 4000, phase: Math.random() * 6 });
 }
 
@@ -680,20 +756,10 @@ let managerState = { inbox: [], files: [], briefs: [], busy: false, chatting: fa
 const boss = (() => {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
-  const sphere = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: MANAGER_COLOR, roughness: 0.3, metalness: 0.25,
-    emissive: MANAGER_COLOR, emissiveIntensity: 0.1 }));
-  sphere.userData = { kind: 'manager' };
-  body.add(sphere);
-  const eyes = new THREE.Group();
-  for (const x of [-0.2, 0.2]) {
-    const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(x, 0.12, 0.55);
-    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.z = 0.08;
-    eye.add(pupil);
-    eyes.add(eye);
-  }
-  body.add(eyes);
+  const av = buildAvatar('manager', MANAGER_COLOR, { tie: true });
+  body.add(av.group);
+  const { shirt: sphere, head, eyes } = av;
+  sphere.userData = head.userData = { kind: 'manager' };
   const label = labelSprite('Manager', 'briefs & splits the work', MANAGER_COLOR);
   const bubble = bubbleSprite();
   const { station, screen } = buildStation(MANAGER_COLOR);
@@ -704,7 +770,7 @@ const boss = (() => {
   root.position.set(0, -0.4, 5.2);
   root.scale.setScalar(1.1);
   scene.add(root);
-  return { root, body, sphere, eyes, label, bubble, screen, busyAmt: 0, phase: 1.3, blinkAt: 0 };
+  return { root, body, sphere, head, eyes, label, bubble, screen, busyAmt: 0, phase: 1.3, blinkAt: 0 };
 })();
 function bossBrief() { return managerState.briefs.find(b => b.status === 'working'); }
 function bossLine() {
@@ -2258,7 +2324,7 @@ function pick(ev) {
   const bounds = canvas.getBoundingClientRect();
   mouse.set((ev.clientX - bounds.left) / bounds.width * 2 - 1, -(ev.clientY - bounds.top) / bounds.height * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const targets = [boss.sphere, boss.screen, ...[...employees.values()].flatMap(e => [e.sphere, e.screen, ...(e.cabinet ? [e.cabinet] : [])]), ...[...memories.values()].map(m => m.mesh),
+  const targets = [boss.sphere, boss.head, boss.screen, ...[...employees.values()].flatMap(e => [e.sphere, e.head, e.screen, ...(e.cabinet ? [e.cabinet] : [])]), ...[...memories.values()].map(m => m.mesh),
     ...[...satellites.values()].flatMap(s => [...s.dots.values()]), ...[...rooms.values()].flatMap(r => r.pickables)];
   const hit = ray.intersectObjects(targets, false)[0];
   return hit?.object.userData;
