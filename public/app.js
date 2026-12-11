@@ -26,7 +26,6 @@ const SOURCE_COLORS = { personal: 0xd97757, plugin: 0x7b8cff, project: 0x4fd1a5,
 const FIRST_NAMES = ['Ada', 'Bram', 'Cleo', 'Dax', 'Esme', 'Finn', 'Gia', 'Hugo', 'Iris', 'Jude', 'Kai', 'Lena',
   'Milo', 'Nova', 'Otto', 'Pia', 'Quinn', 'Rhea', 'Sol', 'Tess', 'Uma', 'Vik', 'Wren', 'Xan', 'Yara', 'Zed'];
 const BUSY_WINDOW_MS = 30 * 60 * 1000;   // a session with no Stop for 30 min counts as finished
-const CLOUD = new THREE.Vector3(5.2, 3.2, 4.2); // brain cloud radii
 
 // ---------- helpers ----------
 function hash(str) {
@@ -60,8 +59,7 @@ const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
 camera.position.set(0, 11, 23);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 0.35;
+controls.autoRotate = false; // a still view: the office holds its place unless you move it
 controls.minDistance = 8;
 controls.maxDistance = 60;
 
@@ -85,12 +83,16 @@ function resize() {
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   camera.aspect = w / h;
-  // keep the brain centred in the space left of the side panel
-  camera.clearViewOffset();
+  // keep the office centred in the space left of the side panel (the 3D view runs under it in Simple view)
+  const aside = document.querySelector('aside'), r = aside?.getBoundingClientRect();
+  const covered = r && r.width && getComputedStyle(aside).display !== 'none' && r.left > w / 2 ? Math.max(0, w - r.left) : 0;
+  if (covered) camera.setViewOffset(w, h, covered / 2, 0, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
+new ResizeObserver(resize).observe(document.querySelector('aside'));
+new MutationObserver(resize).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
 resize();
 
 // ---------- textures ----------
@@ -136,7 +138,7 @@ const ringTex = radialTexture([[0, 'rgba(255,255,255,0)'], [0.7, 'rgba(255,255,2
     scene.fog.density = light ? 0.006 : 0.018;
     stars.visible = !light;
     bloom.strength = light ? 0.3 : 0.7;
-    bloom.threshold = light ? 0.85 : 0.6;
+    bloom.threshold = light ? 0.98 : 0.6; // the day sky is bright: only real highlights glow
     for (const l of labels) { if (!l.parent) { labels.delete(l); continue; } l.userData.paint?.(light); }
   };
   new MutationObserver(sky).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -146,27 +148,11 @@ const ringTex = radialTexture([[0, 'rgba(255,255,255,0)'], [0.7, 'rgba(255,255,2
 // ---------- the brain cloud ----------
 const cloud = new THREE.Group();
 scene.add(cloud);
-const puffs = [];
-{
-  const r = rng(42);
-  for (let i = 0; i < 110; i++) {
-    const m = new THREE.SpriteMaterial({ map: puffTex, color: new THREE.Color().setHSL(0.63 + r() * 0.06, 0.35, 0.42 + r() * 0.14),
-      transparent: true, opacity: 0.025 + r() * 0.035, depthWrite: false });
-    const s = new THREE.Sprite(m);
-    // bias puffs toward the shell so the inside reads as space for memories
-    const dir = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
-    const rad = 0.55 + Math.pow(r(), 0.5) * 0.55;
-    s.position.set(dir.x * CLOUD.x * rad, dir.y * CLOUD.y * rad, dir.z * CLOUD.z * rad);
-    const sc = 2.6 + r() * 3.6;
-    s.scale.setScalar(sc);
-    s.userData = { base: s.position.clone(), phase: r() * Math.PI * 2, speed: 0.15 + r() * 0.25, op: m.opacity };
-    cloud.add(s);
-    puffs.push(s);
-  }
-}
+const puffs = []; // the old cloud of puffs; memories now sit on a timeline (below)
 const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x7f95ff, transparent: true, opacity: 0.12,
   depthWrite: false, blending: THREE.AdditiveBlending }));
 core.scale.setScalar(9);
+core.visible = false;
 cloud.add(core);
 
 // ---------- memory dots ----------
@@ -174,31 +160,9 @@ const dotGeo = new THREE.SphereGeometry(0.075, 12, 12);
 const memories = new Map(); // id -> { mesh, halo, data, born, flash }
 const memoryGroup = new THREE.Group();
 cloud.add(memoryGroup);
-const projectCenters = new Map();
-
-function projectCenter(slug) {
-  if (projectCenters.has(slug)) return projectCenters.get(slug);
-  const r = rng(hash(slug));
-  const v = new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.7, r() - 0.5).normalize().multiplyScalar(1.4 + r() * 1.2);
-  projectCenters.set(slug, v);
-  return v;
-}
-
-function memoryPosition(m) {
-  const r = rng(hash(m.id));
-  const c = projectCenter(m.project);
-  for (let i = 0; i < 12; i++) {
-    const p = new THREE.Vector3((r() - 0.5) * 3.4, (r() - 0.5) * 2.4, (r() - 0.5) * 3.4).add(c);
-    const k = (p.x / CLOUD.x) ** 2 + (p.y / CLOUD.y) ** 2 + (p.z / CLOUD.z) ** 2;
-    if (k < 0.62) return p;
-  }
-  return c.clone();
-}
-
 function addMemory(m, delay, big) {
   const color = TYPE_COLORS[m.type] ?? TYPE_COLORS.project;
   const mesh = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color }));
-  mesh.position.copy(memoryPosition(m));
   mesh.scale.setScalar(0.0001);
   mesh.userData.kind = 'memory';
   mesh.userData.id = m.id;
@@ -219,6 +183,95 @@ function removeMemory(id) {
   memoryGroup.remove(e.mesh);
   e.mesh.material.dispose();
   memories.delete(id);
+}
+
+// ---------- the memory timeline ----------
+// Memories sit on a timeline at the back of the office, oldest on the left: one column of dots per day,
+// a tick and a date under it. Days are spaced by how far apart they are, but never so close that two
+// columns touch. `cloud` (the group everything hangs from) sits at TL, which layoutEmployees sets.
+const TL = new THREE.Vector3(0, 2.6, -6);
+const TL_DOT = 0.2, TL_COL = 10, TL_SPAN = 14, TL_SCALE = 1.6;
+const timelineMarks = new THREE.Group();
+cloud.add(timelineMarks);
+let timelineKey = '';
+const dayKey = t => t > 946684800000 ? new Date(t).toDateString() : 'earlier';
+function dateSprite(text) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const paint = light => {
+    g.clearRect(0, 0, 256, 64);
+    g.textAlign = 'center'; g.font = '600 30px system-ui, Segoe UI, sans-serif';
+    g.fillStyle = light ? '#2d5574' : '#aab2dc';
+    g.fillText(text, 128, 42);
+    t.needsUpdate = true;
+  };
+  paint(document.documentElement.dataset.theme === 'light');
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  s.userData.paint = paint;
+  labels.add(s);
+  s.scale.set(1.6, 0.4, 1);
+  return s;
+}
+function layoutTimeline() {
+  cloud.position.copy(TL);
+  cloud.scale.setScalar(TL_SCALE);
+  const all = [...memories.values()].sort((a, b) => (a.data.created || 0) - (b.data.created || 0));
+  const days = [];
+  for (const e of all) {
+    const k = dayKey(e.data.created || 0);
+    if (days.at(-1)?.key !== k) days.push({ key: k, t: e.data.created || 0, items: [] });
+    days.at(-1).items.push(e);
+  }
+  const dated = days.filter(d => d.key !== 'earlier');
+  const t0 = dated[0]?.t || 0, span = (dated.at(-1)?.t || 0) - t0;
+  const scale = span > 86400000 ? TL_SPAN / span : 0;
+  let prev = null;
+  for (const d of days) {
+    d.cols = Math.ceil(d.items.length / TL_COL);
+    d.w = d.cols * TL_DOT;
+    const raw = d.key === 'earlier' ? -Infinity : (d.t - t0) * scale;
+    d.x = prev ? Math.max(prev.x + (prev.w + d.w) / 2 + 0.45, raw) : 0;
+    prev = d;
+  }
+  const mid = days.length ? (days[0].x + days.at(-1).x) / 2 : 0;
+  for (const d of days) {
+    d.x -= mid;
+    d.items.forEach((e, i) => {
+      const col = Math.floor(i / TL_COL), row = i % TL_COL;
+      const target = new THREE.Vector3(d.x + (col - (d.cols - 1) / 2) * TL_DOT, 0.3 + row * TL_DOT, 0);
+      if (!e.target) e.mesh.position.copy(target);
+      e.target = target;
+    });
+  }
+  // the line, ticks and dates: redrawn only when the days or their places change
+  const key = days.map(d => d.key + '@' + d.x.toFixed(2)).join('|');
+  if (key === timelineKey) return;
+  timelineKey = key;
+  for (const c of [...timelineMarks.children]) { timelineMarks.remove(c); disposeTree(c); }
+  if (!days.length) return;
+  const x0 = days[0].x - days[0].w / 2 - 0.8, x1 = days.at(-1).x + days.at(-1).w / 2 + 0.8;
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x7c86c8, transparent: true, opacity: 0.75 });
+  const axis = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.04, 0.04), lineMat);
+  axis.position.x = (x0 + x1) / 2;
+  timelineMarks.add(axis);
+  let lastLabel = -Infinity;
+  days.forEach((d, i) => {
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.03), lineMat);
+    tick.position.set(d.x, -0.05, 0);
+    timelineMarks.add(tick);
+    // a date under the day, unless the one before is too close (the last day always gets one)
+    if (d.x - lastLabel < 1.7 && i !== days.length - 1) return;
+    const label = dateSprite(d.key === 'earlier' ? 'Earlier' : new Date(d.t).toLocaleDateString([], { month: 'short', day: 'numeric' }));
+    label.position.set(d.x, -0.42, 0);
+    timelineMarks.add(label);
+    lastLabel = d.x;
+  });
+  const title = dateSprite('Memories');
+  title.position.set(x0 - 1, 0.05, 0);
+  timelineMarks.add(title);
 }
 
 // ---------- linked brains: small satellite clouds beside this one ----------
@@ -245,8 +298,8 @@ function syncSatellites(linked) {
       satellites.set(b.id, sat);
     }
     sat.data = b;
-    const a = (i - (linked.length - 1) / 2) * 0.55; // fan out behind and above the brain
-    sat.home = new THREE.Vector3(Math.sin(a) * 13, 6 + (i % 2) * 1.2, -Math.cos(a) * 13);
+    // in a row above the timeline (sat.home is relative to it)
+    sat.home = new THREE.Vector3((i - (linked.length - 1) / 2) * 6, 4.2 + (i % 2) * 1.2, -1.5);
     const ids = new Set(b.memories.map(m => m.id));
     for (const [id, mesh] of sat.dots) if (!ids.has(id)) { sat.group.remove(mesh); sat.dots.delete(id); }
     for (const m of b.memories) {
@@ -806,13 +859,12 @@ function removeEmployee(id) {
   sphereStatus.remove(id);
 }
 
-// ---------- the building: each department is a glass room round the brain, all desks facing it ----------
+// ---------- the building: the open floor in rows, departments as glass rooms side by side, all facing you ----------
 // Employees with no department work on the Lobby's open floor: rings outside the rooms, each a step
 // higher (with no departments at all, that's the whole office, as before).
 const building = new THREE.Group();
 scene.add(building);
 const FLOOR_Y = -2.0, DESK_X = 3.3, DESK_Z = 3.0;
-const ENTRANCE = 0.55; // the gap in the ring of rooms, in front of the Manager's desk
 const rooms = new Map(); // dept id -> { group, center, pickables }
 let roomsKey = '', ground = null;
 // not one of the user's departments: the app makes it, it can't be opened, edited or dropped into
@@ -832,64 +884,75 @@ function layoutEmployees(org) {
     const n = members.length, cols = Math.max(2, Math.ceil(Math.sqrt(n * 1.5))), rows = Math.max(1, Math.ceil(n / cols));
     return { d, members, cols, rows, w: cols * DESK_X + 1.6, depth: rows * DESK_Z + 1.4 };
   });
-  // the rooms' fronts sit on one circle, big enough for all of them; the set is centred at the back
-  const spanAt = (p, r) => 2 * Math.atan((p.w / 2 + 0.8) / r);
-  let r0 = 9;
-  while (plan.reduce((s, p) => s + spanAt(p, r0), 0) > Math.PI * 2 - ENTRANCE && r0 < 80) r0 += 0.5;
-  let a = Math.PI * 1.5 - plan.reduce((s, p) => s + spanAt(p, r0), 0) / 2;
+  // An office in tidy rows, everyone facing you: the Manager at the front, then the open floor (the
+  // Lobby) in rows, then the department rooms side by side, open at the
+  // front, and the memory timeline along the back wall.
+  const lobby = all.filter(e => !plan.some(p => p.members.includes(e)));
+  const FRONT = 0.6, ROW = 3.3, STEP = 0;
+  const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(lobby.length * 1.5))));
+  const lobbyRows = Math.ceil(lobby.length / cols);
+  lobby.forEach((e, i) => {
+    const row = Math.floor(i / cols), col = i % cols, inRow = Math.min(cols, lobby.length - row * cols);
+    e.home = new THREE.Vector3((col - (inRow - 1) / 2) * DESK_X, -0.6 + row * STEP, FRONT - row * ROW);
+    e.facing = 0;
+    e.dept = '';
+  });
+  const roomsFront = lobbyRows ? FRONT - (lobbyRows - 1) * ROW - 5 : FRONT;
+  const GAP = 1.2, total = plan.reduce((s, p) => s + p.w, 0) + Math.max(0, plan.length - 1) * GAP;
+  let x = -total / 2;
   for (const p of plan) {
-    const span = spanAt(p, r0);
-    p.angle = a + span / 2;
-    a += span;
-    p.r = r0 + p.depth / 2;
-    p.cx = Math.cos(p.angle) * p.r;
-    p.cz = Math.sin(p.angle) * p.r;
-    const th = p.facing = Math.atan2(-p.cx, -p.cz); // the room's +z points at the brain
+    p.cx = x + p.w / 2;
+    x += p.w + GAP;
+    p.cz = roomsFront - p.depth / 2;
+    p.angle = p.cx; // (for the rooms key)
+    p.facing = 0; // the open side faces you
     p.members.forEach((e, i) => {
       const col = i % p.cols, row = Math.floor(i / p.cols), inRow = Math.min(p.cols, p.members.length - row * p.cols);
       const lx = (col - (inRow - 1) / 2) * DESK_X, lz = ((p.rows - 1) / 2 - row) * DESK_Z - 0.3;
-      e.home = new THREE.Vector3(p.cx + lx * Math.cos(th) + lz * Math.sin(th), -0.6, p.cz - lx * Math.sin(th) + lz * Math.cos(th));
-      e.facing = th;
+      e.home = new THREE.Vector3(p.cx + lx, -0.6, p.cz + lz);
+      e.facing = 0;
       e.dept = p.d.id;
     });
   }
-  const outer = plan.length ? Math.max(...plan.map(p => p.r + p.depth / 2)) + 2.5 : 9.5;
-  const lobby = all.filter(e => !plan.some(p => p.members.includes(e)));
-  for (let i = 0, ring = 0; i < lobby.length; ring++) {
-    const radius = outer + ring * 3.2;
-    const per = plan.length ? Math.max(12, Math.floor(Math.PI * 2 * radius / 3.4)) : 12;
-    const inRing = Math.min(per, lobby.length - i);
-    for (let k = 0; k < inRing; k++, i++) {
-      const e = lobby[i], ang = k / inRing * Math.PI * 2 + ring * 0.4;
-      e.home = new THREE.Vector3(Math.cos(ang) * radius, -0.6 + ring * 1.1 + (plan.length ? 0.6 : 0), Math.sin(ang) * radius);
-      e.facing = Math.atan2(-e.home.x, -e.home.z);
-      e.dept = '';
-    }
+  const back = Math.min(roomsFront - (plan.length ? Math.max(...plan.map(p => p.depth)) : 0), FRONT - Math.max(0, lobbyRows - 1) * ROW);
+  TL.set(0, 0.8, back - 3.4);
+  layoutTimeline();
+  // the view's resting point: the middle of the office, from the Manager's desk to the timeline
+  HOME.set(0, 0.6, (5.2 + TL.z) / 2 + 0.8);
+  // frame the whole office, again whenever it grows or shrinks, until you move the view yourself
+  if (!userMoved && framed !== TL.z.toFixed(2)) {
+    framed = TL.z.toFixed(2);
+    controls.target.copy(HOME);
+    camera.position.set(0, 9 + (5.2 - TL.z) * 0.38, HOME.z + 12 + (5.2 - TL.z) * 0.5); // high enough that the rows don't hide each other
   }
-  const key = JSON.stringify(plan.map(p => [p.d.id, p.d.name, p.d.color, p.w, p.depth, p.angle.toFixed(3), p.members.length,
-    p.d.projects.filter(x => x.status === 'active').map(x => x.name)]));
-  if (key !== roomsKey) { roomsKey = key; buildRooms(plan, outer); }
+  const width = Math.max(total, cols * DESK_X, 8);
+  const bounds = { x0: -width / 2 - 2, x1: width / 2 + 2, z0: back - 1, z1: FRONT + 2.5 };
+  const key = JSON.stringify([bounds, plan.map(p => [p.d.id, p.d.name, p.d.color, p.w, p.depth, p.angle.toFixed(3), p.members.length,
+    p.d.projects.filter(x => x.status === 'active').map(x => x.name)])]);
+  if (key !== roomsKey) { roomsKey = key; buildRooms(plan, bounds); }
 }
+let framed = '', userMoved = false;
+controls.addEventListener('start', () => { userMoved = true; });
 
 function disposeTree(o) {
   o.traverse(x => { x.geometry?.dispose(); x.material?.map?.dispose(); x.material?.dispose(); });
 }
-function buildRooms(plan, outer) {
+function buildRooms(plan, b) {
   for (const r of rooms.values()) { building.remove(r.group); disposeTree(r.group); }
   rooms.clear();
   if (ground) { building.remove(ground); disposeTree(ground); ground = null; }
-  if (!plan.length) return;
-  // the building's floor: a dark disc with a faint polar grid
+  // the office floor: a soft rectangle with a faint grid and an edge, under everyone
   ground = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(outer - 0.8, 96), new THREE.MeshStandardMaterial({ color: 0x0b0e1c, roughness: 0.9, transparent: true, opacity: 0.85 }));
-  disc.rotation.x = -Math.PI / 2;
-  const grid = new THREE.PolarGridHelper(outer - 0.8, 16, 6, 96, 0x2a3156, 0x1a1f38);
+  const w = b.x1 - b.x0, d = b.z1 - b.z0;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x6f7bb0, roughness: 0.9, transparent: true, opacity: 0.16, depthWrite: false }));
+  floor.rotation.x = -Math.PI / 2;
+  const grid = new THREE.GridHelper(Math.max(w, d), Math.round(Math.max(w, d) / 1.5), 0x5a64a8, 0x5a64a8);
+  grid.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
   grid.position.y = 0.01;
-  for (const m of [grid.material].flat()) { m.transparent = true; m.opacity = 0.5; }
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(outer - 0.8, 0.05, 6, 160), new THREE.MeshBasicMaterial({ color: 0x5a64a8, transparent: true, opacity: 0.6 }));
-  rim.rotation.x = Math.PI / 2;
-  ground.add(disc, grid, rim);
-  ground.position.y = FLOOR_Y - 0.03;
+  for (const m of [grid.material].flat()) { m.transparent = true; m.opacity = 0.18; }
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.001, d)), new THREE.LineBasicMaterial({ color: 0x7c86c8, transparent: true, opacity: 0.6 }));
+  ground.add(floor, grid, edge);
+  ground.position.set((b.x0 + b.x1) / 2, FLOOR_Y - 0.03, (b.z0 + b.z1) / 2);
   building.add(ground);
   for (const p of plan) {
     const col = new THREE.Color(p.d.color), g = new THREE.Group();
@@ -914,7 +977,7 @@ function buildRooms(plan, outer) {
       g.add(side);
     }
     const sign = roomSign(p);
-    sign.position.set(0, H + 1.1, -p.depth / 2);
+    sign.position.set(0, H + 0.55, -p.depth / 2);
     sign.userData = { kind: 'dept', id: pickId };
     g.add(sign);
     building.add(g);
@@ -2377,11 +2440,11 @@ function animate() {
     p.position.set(u.base.x + Math.sin(t * u.speed + u.phase) * 0.25, u.base.y + Math.cos(t * u.speed * 0.8 + u.phase) * 0.18, u.base.z);
     p.material.opacity = u.op * (0.85 + fill * 0.6);
   }
-  cloud.rotation.y += dt * 0.03;
   core.material.opacity = 0.03 + fill * 0.08 + Math.sin(t * 1.3) * 0.01;
   brainLight.intensity = 14 + fill * 40 + work.busy.size * 8;
 
   for (const e of memories.values()) {
+    if (e.target) e.mesh.position.lerp(e.target, Math.min(1, dt * 4));
     const age = (now - e.born) / 1000;
     if (age < 0) continue;
     const k = Math.min(1, age / 0.8);
@@ -2396,7 +2459,8 @@ function animate() {
   }
 
   cloud.updateMatrixWorld();
-  brainWorld.set(0, 0, 0);
+  brainWorld.copy(TL).setY(TL.y + 0.8);
+  brainLight.position.copy(brainWorld);
   for (const e of employees.values()) {
     const age = (now - e.born) / 1000;
     if (age < 0) continue;
@@ -2460,13 +2524,14 @@ function animate() {
     e.bubble.visible = e.bubble.material.opacity > 0.01;
 
     const pos = e.beam.geometry.attributes.position;
+    pos.setXYZ(0, brainWorld.x, brainWorld.y, brainWorld.z);
     pos.setXYZ(1, tmp.x, tmp.y, tmp.z);
     pos.needsUpdate = true;
     e.beam.material.opacity = e.busyAmt * 0.35;
     e.beam.visible = e.busyAmt > 0.01;
     e.sparks.forEach((sp, i) => {
       const f = (t * 0.6 + i / e.sparks.length) % 1;
-      sp.position.copy(tmp).multiplyScalar(f);
+      sp.position.copy(brainWorld).lerp(tmp, f);
       sp.material.opacity = e.busyAmt * Math.sin(f * Math.PI) * 0.9;
     });
   }
@@ -2494,12 +2559,13 @@ function animate() {
 
   for (const sat of satellites.values()) {
     const busy = sat.data.busy;
-    sat.group.position.copy(sat.home).setY(sat.home.y + Math.sin(t * 0.6 + sat.phase) * 0.25);
+    sat.group.position.copy(sat.home).add(TL).setY(TL.y + sat.home.y + Math.sin(t * 0.6 + sat.phase) * 0.25);
     sat.group.rotation.y += dt * 0.08;
     sat.glow.material.opacity = busy ? 0.22 + Math.sin(t * 5) * 0.08 : 0.12;
     sat.label.material.opacity = dayLabel(busy ? 0.95 : 0.55);
     for (const d of sat.dots.values()) d.material.opacity = selected === d.userData.id ? 1 : busy ? 0.85 : 0.5;
     const pos = sat.beam.geometry.attributes.position;
+    pos.setXYZ(0, TL.x, TL.y, TL.z);
     pos.setXYZ(1, sat.group.position.x, sat.group.position.y, sat.group.position.z);
     pos.needsUpdate = true;
     sat.beam.material.opacity = busy ? 0.4 + Math.sin(t * 6) * 0.15 : 0.08;
@@ -2510,7 +2576,7 @@ function animate() {
   const room = typeof selected === 'string' && selected.startsWith('dept:') && rooms.get(selected.slice(5));
   if (room) { controls.target.lerp(room.center, Math.min(1, dt * 2)); goHome = true; }
   else if (focused) { focused.mesh.getWorldPosition(focus); controls.target.lerp(focus, Math.min(1, dt * 2.5)); goHome = true; }
-  else if (goHome) { controls.target.lerp(HOME, Math.min(1, dt * 2.5)); if (controls.target.lengthSq() < 1e-4) goHome = false; }
+  else if (goHome) { controls.target.lerp(HOME, Math.min(1, dt * 2.5)); if (controls.target.distanceToSquared(HOME) < 1e-4) goHome = false; }
 
   controls.update();
   composer.render();

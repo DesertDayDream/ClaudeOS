@@ -146,8 +146,9 @@ function collectBrain(brain) {
         type: 'brain',
         project: `brain:${e.name}`,
         projectLabel: `Shared brain · ${e.name}`,
-        // the file has no per-observation dates; keep file order for the fill-in animation
-        created: Math.round(st.mtimeMs) - 100000 + order++,
+        // observations start with their date ("2026-12-11: …"); undated ones get the file's time.
+        // order++ keeps file order within a day
+        created: (Date.parse((/^(\d{4}-\d{2}-\d{2})/.exec(String(obs).trim()) || [])[1] + 'T12:00:00') || Math.round(st.mtimeMs) - 100000) + order++,
       });
     }
   }
