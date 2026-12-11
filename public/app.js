@@ -441,9 +441,71 @@ function stationMesh(geo, mat, x, y, z, parent) {
   parent.add(m);
   return m;
 }
-// withCabinet: an employee's file cabinet beside the desk (the Manager has none)
-function buildStation(color, withCabinet) {
+// ---------- honeycomb cubicles ----------
+// Each desk sits in a six-sided glass cubicle with glowing edges in the employee's colour; the cubicles
+// pack into a honeycomb. Walls stop below the face, so you see everyone over them.
+const HEX_R = 2.1;                        // cubicle radius (centre to corner)
+const HEX_CELL = HEX_R + 0.3;             // a cubicle plus the aisle round it
+const HEX_H = 1.25;                       // wall height, from the floor
+const HEX_OFF = new THREE.Vector3(0.36, -1.4, 0.53); // cubicle centre relative to the employee (desk, chair and cabinet inside)
+const HEX_GEO = {
+  walls: new THREE.CylinderGeometry(HEX_R, HEX_R, HEX_H, 6, 1, true),
+  floor: new THREE.CircleGeometry(HEX_R, 6),
+};
+// the glowing rims: a bar along each side of the top and bottom ring, and one up each corner
+HEX_GEO.side = new THREE.BoxGeometry(HEX_R + 0.06, 0.07, 0.07);
+HEX_GEO.post = new THREE.BoxGeometry(0.06, HEX_H, 0.06);
+// a corner of the cubicle, the way CylinderGeometry places them (k = 0..5, the first one at +z)
+const hexCorner = k => new THREE.Vector3(HEX_R * Math.sin(k * Math.PI / 3), 0, HEX_R * Math.cos(k * Math.PI / 3));
+function buildCubicle(color) {
   const g = new THREE.Group();
+  g.position.copy(HEX_OFF);
+  g.rotation.y = Math.PI / 6; // corners left and right, flat sides front and back: the honeycomb's orientation
+  const glass = new THREE.Mesh(HEX_GEO.walls, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
+  glass.position.y = HEX_H / 2;
+  const rimMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, toneMapped: false });
+  const edges = new THREE.Group();
+  edges.material = rimMat; // (the page sets its opacity: brighter while they work)
+  for (let k = 0; k < 6; k++) {
+    const a = hexCorner(k), b = hexCorner(k + 1), mid = a.clone().add(b).multiplyScalar(0.5);
+    const ang = Math.atan2(-(b.z - a.z), b.x - a.x);
+    for (const y of [0.04, HEX_H]) {
+      const bar = new THREE.Mesh(HEX_GEO.side, rimMat);
+      bar.position.set(mid.x, y, mid.z);
+      bar.rotation.y = ang;
+      edges.add(bar);
+    }
+    const post = new THREE.Mesh(HEX_GEO.post, rimMat);
+    post.position.set(a.x, HEX_H / 2, a.z);
+    edges.add(post);
+  }
+  const floor = new THREE.Mesh(HEX_GEO.floor, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.02;
+  g.add(glass, edges, floor);
+  return { group: g, edges };
+}
+// Places for n cubicles in a honeycomb, centred on 0,0 (x across, z back to front), and its size.
+// Columns sit 1.5 cells apart; every other column drops half a row, so the sides touch.
+function honeycomb(n) {
+  const colX = 1.5 * HEX_CELL, rowZ = Math.sqrt(3) * HEX_CELL;
+  const cols = Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * 1.6))));
+  const cells = Array.from({ length: n }, (_, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    return new THREE.Vector3(c * colX, 0, r * rowZ + (c % 2 ? rowZ / 2 : 0));
+  });
+  if (!n) return { cells, w: 0, d: 0 };
+  const xs = cells.map(v => v.x), zs = cells.map(v => v.z);
+  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  for (const v of cells) { v.x -= mx; v.z = mz - v.z; } // first row at the front
+  return { cells, w: Math.max(...xs) - Math.min(...xs) + 2 * HEX_CELL, d: Math.max(...zs) - Math.min(...zs) + rowZ };
+}
+
+// withCabinet: an employee's file cabinet beside the desk; withCubicle: their honeycomb cubicle (the Manager has neither)
+function buildStation(color, withCabinet, withCubicle = true) {
+  const g = new THREE.Group();
+  const cubicle = withCubicle ? buildCubicle(color) : null;
+  if (cubicle) g.add(cubicle.group);
   const deskY = -0.38, deskZ = 1.0;
   stationMesh(STATION.top, deskMat, 0, deskY, deskZ, g);
   for (const x of [-0.98, 0.98]) for (const z of [0.6, 1.4]) stationMesh(STATION.leg, metalMat, x, deskY - 0.51, z, g);
@@ -474,7 +536,7 @@ function buildStation(color, withCabinet) {
       stationMesh(STATION.handle, stripe, 0, y, dz, cabinet);
     }
   }
-  return { station: g, screen, cabinet };
+  return { station: g, screen, cabinet, cubicle };
 }
 // Idle: a calm screensaver. Busy: lines of code scrolling in the employee's colour.
 function drawScreen(screen, busy, t) {
@@ -775,7 +837,7 @@ function addEmployee(skill, delay) {
     depthWrite: false, blending: THREE.AdditiveBlending }));
   aura.scale.setScalar(3.4);
   root.add(aura);
-  const { station, screen, cabinet } = buildStation(color, skill.source !== 'contractor');
+  const { station, screen, cabinet, cubicle } = buildStation(color, skill.source !== 'contractor');
   root.add(station);
   // the monitor opens their computer (activity and logs), the cabinet their files
   screen.userData.kind = 'employee';
@@ -797,7 +859,7 @@ function addEmployee(skill, delay) {
   }
   root.scale.setScalar(0.0001);
   empGroup.add(root);
-  employees.set(skill.id, { root, body, sphere, head, eyes, label, brainIcon, bubble, appStrip, color, aura, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
+  employees.set(skill.id, { root, body, sphere, head, eyes, cubicle, label, brainIcon, bubble, appStrip, color, aura, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
     slot: 0, busyAmt: 0, blinkAt: performance.now() + 1500 + Math.random() * 4000, phase: Math.random() * 6 });
 }
 
@@ -815,7 +877,7 @@ const boss = (() => {
   sphere.userData = head.userData = { kind: 'manager' };
   const label = labelSprite('Manager', 'briefs & splits the work', MANAGER_COLOR);
   const bubble = bubbleSprite();
-  const { station, screen } = buildStation(MANAGER_COLOR);
+  const { station, screen } = buildStation(MANAGER_COLOR, false, false); // the Manager works at an open desk in front of the honeycomb
   screen.userData.kind = 'manager';
   drawScreen(screen, false, 0);
   root.add(label, bubble, station);
@@ -881,23 +943,24 @@ function layoutEmployees(org) {
   const roomList = hired.length ? [...depts, CONTRACTOR_ROOM] : depts;
   const plan = roomList.map(d => {
     const members = d === CONTRACTOR_ROOM ? hired : all.filter(e => where.get(e.data.id) === d.id && e.data.source !== 'contractor');
-    const n = members.length, cols = Math.max(2, Math.ceil(Math.sqrt(n * 1.5))), rows = Math.max(1, Math.ceil(n / cols));
-    return { d, members, cols, rows, w: cols * DESK_X + 1.6, depth: rows * DESK_Z + 1.4 };
+    const hc = honeycomb(members.length);
+    return { d, members, hc, w: Math.max(hc.w, 2 * HEX_CELL) + 1.2, depth: Math.max(hc.d, 2 * HEX_CELL) + 1.2 };
   });
   // An office in tidy rows, everyone facing you: the Manager at the front, then the open floor (the
   // Lobby) in rows, then the department rooms side by side, open at the
   // front, and the memory timeline along the back wall.
   const lobby = all.filter(e => !plan.some(p => p.members.includes(e)));
-  const FRONT = 0.6, ROW = 3.3, STEP = 0;
-  const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(lobby.length * 1.5))));
-  const lobbyRows = Math.ceil(lobby.length / cols);
+  // the open floor: one honeycomb, its front row just behind the Manager
+  const FRONT = 0.4;
+  const hive = honeycomb(lobby.length);
+  const hiveZ = FRONT - hive.d / 2 + HEX_CELL;
   lobby.forEach((e, i) => {
-    const row = Math.floor(i / cols), col = i % cols, inRow = Math.min(cols, lobby.length - row * cols);
-    e.home = new THREE.Vector3((col - (inRow - 1) / 2) * DESK_X, -0.6 + row * STEP, FRONT - row * ROW);
+    const c = hive.cells[i];
+    e.home = new THREE.Vector3(c.x - HEX_OFF.x, -0.6, hiveZ + c.z - HEX_OFF.z);
     e.facing = 0;
     e.dept = '';
   });
-  const roomsFront = lobbyRows ? FRONT - (lobbyRows - 1) * ROW - 5 : FRONT;
+  const roomsFront = lobby.length ? hiveZ - hive.d / 2 - 2.5 : FRONT;
   const GAP = 1.2, total = plan.reduce((s, p) => s + p.w, 0) + Math.max(0, plan.length - 1) * GAP;
   let x = -total / 2;
   for (const p of plan) {
@@ -907,25 +970,26 @@ function layoutEmployees(org) {
     p.angle = p.cx; // (for the rooms key)
     p.facing = 0; // the open side faces you
     p.members.forEach((e, i) => {
-      const col = i % p.cols, row = Math.floor(i / p.cols), inRow = Math.min(p.cols, p.members.length - row * p.cols);
-      const lx = (col - (inRow - 1) / 2) * DESK_X, lz = ((p.rows - 1) / 2 - row) * DESK_Z - 0.3;
-      e.home = new THREE.Vector3(p.cx + lx, -0.6, p.cz + lz);
+      const c = p.hc.cells[i];
+      e.home = new THREE.Vector3(p.cx + c.x - HEX_OFF.x, -0.6, p.cz + c.z - HEX_OFF.z);
       e.facing = 0;
       e.dept = p.d.id;
     });
   }
-  const back = Math.min(roomsFront - (plan.length ? Math.max(...plan.map(p => p.depth)) : 0), FRONT - Math.max(0, lobbyRows - 1) * ROW);
+  const back = Math.min(roomsFront - (plan.length ? Math.max(...plan.map(p => p.depth)) : 0), hiveZ - hive.d / 2);
   TL.set(0, 0.8, back - 3.4);
   layoutTimeline();
   // the view's resting point: the middle of the office, from the Manager's desk to the timeline
   HOME.set(0, 0.6, (5.2 + TL.z) / 2 + 0.8);
-  // frame the whole office, again whenever it grows or shrinks, until you move the view yourself
-  if (!userMoved && framed !== TL.z.toFixed(2)) {
-    framed = TL.z.toFixed(2);
+  const width = Math.max(total, hive.w, 8);
+  // frame the whole office, deep and wide, again whenever it grows or shrinks, until you move the view yourself
+  // (the view left of the side panel is about as wide as it is tall, so width counts a bit more)
+  const span = Math.max(5.2 - TL.z, width * 1.25);
+  if (!userMoved && framed !== span.toFixed(2)) {
+    framed = span.toFixed(2);
     controls.target.copy(HOME);
-    camera.position.set(0, 9 + (5.2 - TL.z) * 0.38, HOME.z + 12 + (5.2 - TL.z) * 0.5); // high enough that the rows don't hide each other
+    camera.position.set(0, 9 + span * 0.38, HOME.z + 12 + span * 0.5); // high enough that the rows don't hide each other
   }
-  const width = Math.max(total, cols * DESK_X, 8);
   const bounds = { x0: -width / 2 - 2, x1: width / 2 + 2, z0: back - 1, z1: FRONT + 2.5 };
   const key = JSON.stringify([bounds, plan.map(p => [p.d.id, p.d.name, p.d.color, p.w, p.depth, p.angle.toFixed(3), p.members.length,
     p.d.projects.filter(x => x.status === 'active').map(x => x.name)])]);
@@ -937,6 +1001,27 @@ controls.addEventListener('start', () => { userMoved = true; });
 function disposeTree(o) {
   o.traverse(x => { x.geometry?.dispose(); x.material?.map?.dispose(); x.material?.dispose(); });
 }
+// a tile of small hexagon outlines that repeats seamlessly (two columns wide, one row high)
+let hexTileTex = null;
+function hexTiles() {
+  if (!hexTileTex) {
+    const s = 32, W = 3 * s, H = Math.round(Math.sqrt(3) * s), ky = H / (Math.sqrt(3) * s);
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.strokeStyle = 'rgba(150,160,230,0.75)';
+    g.lineWidth = 2;
+    const hex = (cx, cy) => { g.beginPath(); for (let k = 0; k <= 6; k++) { const a = k * Math.PI / 3; g.lineTo(cx + s * 0.92 * Math.cos(a), (cy + s * 0.92 * Math.sin(a)) * ky); } g.stroke(); };
+    const rh = Math.sqrt(3) * s;
+    for (let i = -1; i <= 2; i++) for (let j = -1; j <= 1; j++) hex(i * 1.5 * s, j * rh + (i % 2 ? rh / 2 : 0));
+    hexTileTex = new THREE.CanvasTexture(c);
+    hexTileTex.wrapS = hexTileTex.wrapT = THREE.RepeatWrapping;
+    hexTileTex.anisotropy = 4;
+  }
+  const t = hexTileTex.clone();
+  t.needsUpdate = true;
+  return t;
+}
 function buildRooms(plan, b) {
   for (const r of rooms.values()) { building.remove(r.group); disposeTree(r.group); }
   rooms.clear();
@@ -946,10 +1031,11 @@ function buildRooms(plan, b) {
   const w = b.x1 - b.x0, d = b.z1 - b.z0;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x6f7bb0, roughness: 0.9, transparent: true, opacity: 0.16, depthWrite: false }));
   floor.rotation.x = -Math.PI / 2;
-  const grid = new THREE.GridHelper(Math.max(w, d), Math.round(Math.max(w, d) / 1.5), 0x5a64a8, 0x5a64a8);
-  grid.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d));
+  const tile = hexTiles(), size = 0.5; // world size of one small floor hexagon
+  tile.repeat.set(w / (3 * size), d / (Math.sqrt(3) * size));
+  const grid = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tile, transparent: true, opacity: 0.5, depthWrite: false }));
+  grid.rotation.x = -Math.PI / 2;
   grid.position.y = 0.01;
-  for (const m of [grid.material].flat()) { m.transparent = true; m.opacity = 0.18; }
   const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.001, d)), new THREE.LineBasicMaterial({ color: 0x7c86c8, transparent: true, opacity: 0.6 }));
   ground.add(floor, grid, edge);
   ground.position.set((b.x0 + b.x1) / 2, FLOOR_Y - 0.03, (b.z0 + b.z1) / 2);
@@ -2513,6 +2599,7 @@ function animate() {
     if (now > e.blinkAt) { e.blinkAt = now + 2500 + Math.random() * 5000; e.blinkUntil = now + 140; }
     e.eyes.scale.y = now < (e.blinkUntil || 0) ? 0.1 : 1;
     e.sphere.material.emissiveIntensity = 0.08 + e.busyAmt * (0.6 + Math.sin(t * 6 + e.phase) * 0.25);
+    e.cubicle.edges.material.opacity = 0.55 + e.busyAmt * (0.4 + Math.sin(t * 6 + e.phase) * 0.05) + (selected === e.data.id ? 0.3 : 0);
     sphereStatus.update(e, dt, now);
     e.aura.material.opacity = e.busyAmt * 0.35;
     e.label.material.opacity = dayLabel(0.5 + e.busyAmt * 0.45 + (selected === e.data.id ? 0.3 : 0));
