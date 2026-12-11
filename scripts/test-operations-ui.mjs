@@ -25,6 +25,27 @@ try {
  await page.evaluate(async()=>{const r=await fetch('/api/brains/switch',{method:'POST',headers:{'content-type':'application/json','x-claudeos-token':window.CLAUDEOS_TOKEN},body:JSON.stringify({id:'lab'})});if(!r.ok)throw Error('switch failed');});
  await page.getByRole('button',{name:'Skip for now'}).click();
  await page.waitForFunction(()=>document.querySelector('#opsRoster').textContent.includes('builder'));
+ // Simple view is the default: the 3D brain fills the window, the chat is open beside it, the ops panels and technical tabs wait behind ⚙
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.view),'simple');
+ const full=await page.locator('#scene').boundingBox(); assert.equal(full.x,0); assert.equal(full.width,1440);
+ assert.equal(await page.locator('aside').isVisible(),true);
+ for(const id of ['#opsLeft','#opsRight','#opsStream','#opsChatToggle']) assert.equal(await page.locator(id).isVisible(),false,id);
+ for(const t of ['term','git','benchmark','feed']) assert.equal(await page.locator(`aside header [data-tab="${t}"]`).isVisible(),false,t);
+ for(const t of ['chat','memory','team','apps']) assert.equal(await page.locator(`aside header [data-tab="${t}"]`).isVisible(),true,t);
+ // the theme follows the OS: a light OS gets the Aero look (light glass panel, day sky), a dark one the night look
+ await page.emulateMedia({colorScheme:'light'}); await page.waitForTimeout(300);
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
+ const lum=c=>{const [r,g,b]=c.match(/[\d.]+/g).map(Number);return (r+g+b)/3;};
+ assert.ok(lum(await page.evaluate(()=>getComputedStyle(document.querySelector('#input')).backgroundColor))>200,'light input');
+ assert.ok(lum(await page.evaluate(()=>getComputedStyle(document.body).color))<90,'dark text on light');
+ await page.screenshot({path:path.join(home,'simple-light.png')});
+ await page.emulateMedia({colorScheme:'dark'}); await page.waitForTimeout(300);
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+ await page.screenshot({path:path.join(home,'simple-dark.png')});
+ // ⚙ → View → Advanced brings the operations layout back
+ await page.locator('#settingsBtn').click(); await page.locator('#viewPick').selectOption('advanced');
+ await page.mouse.click(700,450);
+ assert.equal(await page.evaluate(()=>document.documentElement.dataset.view),'advanced');
  assert.match(await page.locator('#opsFoundations').textContent(),/Master operations lab/);
  assert.match(await page.locator('#opsRoster').textContent(),/must not skip validation/);
  fs.appendFileSync(path.join(brain,'CLAUDE.md'),'\nUpdated master instructions.');
@@ -41,11 +62,12 @@ try {
  });
  await page.waitForFunction(()=>document.querySelector('#opsTicker').textContent.includes('Fixture headless output'));
  assert.match(await page.locator('#opsQueue').textContent(),/Validate interface/);
- await page.screenshot({path:path.join(root,'operations-desktop.png')});
+ await page.screenshot({path:path.join(home,'operations-desktop.png')});
+ await page.emulateMedia({colorScheme:'light'}); await page.waitForTimeout(300); await page.screenshot({path:path.join(home,'operations-light.png')}); await page.emulateMedia({colorScheme:'dark'});
  await page.setViewportSize({width:390,height:844});
  await page.waitForTimeout(200); const mobile=await page.locator('#scene').boundingBox();assert.equal(mobile.width,390);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await page.screenshot({path:path.join(root,'operations-mobile.png'),fullPage:true});
+ await page.screenshot({path:path.join(home,'operations-mobile.png'),fullPage:true});
  assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,home,desktop:bounds,mobile,errors}));
 }finally{await browser?.close();child.kill();}
 

@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClaudeOS</title>
-<script>(function () { var t = 'dark'; try { t = localStorage.getItem('claudeos.theme') || 'dark'; } catch (e) {}
+<script>(function () { var t = 'system', v = 'simple'; try { t = localStorage.getItem('claudeos.theme') || 'system'; v = localStorage.getItem('claudeos.view') || 'simple'; } catch (e) {}
   if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  document.documentElement.dataset.theme = t; })();</script>
+  document.documentElement.dataset.theme = t; document.documentElement.dataset.view = v; })();</script>
 <link rel="icon" type="image/png" href="/favicon.png">
 <script type="importmap">
 { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/",
   "@xterm/xterm": "/vendor/xterm/xterm/lib/xterm.mjs", "@xterm/addon-fit": "/vendor/xterm/addon-fit/lib/addon-fit.mjs", "@xterm/addon-web-links": "/vendor/xterm/addon-web-links/lib/addon-web-links.mjs" } }
 </script>
 <link rel="stylesheet" href="/vendor/xterm/xterm/css/xterm.css">
-<style>
+<style id="mainStyle">
   :root {
     --bg: #05060d; --panel: rgba(14, 17, 30, 0.78); --line: rgba(160, 175, 255, 0.14);
     --text: #e8eaf6; --dim: #8c93b8; --accent: #d97757;
@@ -824,13 +824,6 @@
   .pl-mrow { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
   .pl-mrow span { flex: 1; min-width: 0; color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pl-add { display: flex; gap: 6px; margin-top: 6px; } .pl-add input { flex: 1; }
-  /* ---------- light theme ---------- */
-  /* The panels flip to light (the 3D view stays a night sky: its glow needs the dark). Pictures,
-     logos and web pages inside are flipped back so they keep their real colours. */
-  :root[data-theme="light"] :is(aside, #preview, #plugins, #settingsMenu, #brainMenu, .toast, #tip, #conn) { filter: invert(1) hue-rotate(180deg); --panel: rgba(14,17,30,0.97); }
-  :root[data-theme="light"] :is(aside, #preview, #plugins) :is(img, video, iframe, .app, .ap-tile .app, .lskill .app) { filter: invert(1) hue-rotate(180deg); }
-  :root[data-theme="light"] .hud h1, :root[data-theme="light"] .stats, :root[data-theme="light"] .legend { text-shadow: 0 1px 4px #000; }
-
   body { --ops-left: 265px; --ops-right: 285px; --ops-stream-h: 155px; }
   #scene { left: var(--ops-left); top: 86px; width: calc(100% - var(--ops-left) - var(--ops-right)); height: calc(100% - 270px); }
   .hud { top: 12px; left: 20px; right: 20px; display: flex; gap: 24px; align-items: center; height: 60px; }
@@ -889,7 +882,61 @@
     #projectBar { position: relative; top: auto; left: auto; max-width: none; margin: 12px; }
   }
 
+  /* ---------- simple view (the default) ----------
+     The 3D brain fills the window and the chat sits beside it. The operations panels, the live log and the
+     technical tabs (Activity, Terminal, Git, Benchmark) wait behind ⚙ → View → Advanced. A hidden tab
+     still shows while it is open, so a link that opens the terminal keeps working. */
+  :root[data-view="simple"] :is(#opsLeft, #opsRight, #opsStream, #opsControls) { display: none; }
+  :root[data-view="simple"] #scene { left: 0; top: 0; width: 100%; height: 100%; }
+  :root[data-view="simple"] .hud { right: calc(var(--aside-w, 420px) + 40px); }
+  :root[data-view="simple"] body > aside { display: flex; top: 16px; right: 16px; bottom: 16px; left: auto; width: var(--aside-w, 420px); }
+  :root[data-view="simple"] #projectBar { left: 20px; max-width: calc(100% - var(--aside-w, 420px) - 60px); }
+  :root[data-view="simple"] aside header button:is([data-tab="feed"], [data-tab="term"], [data-tab="git"], [data-tab="benchmark"]):not([aria-selected="true"]) { display: none; }
+  :root[data-view="simple"] :is(.composer .pick :is(#chatAdvisor, #chatEffort), #queueBtn) { display: none; }
+  @media (max-width: 760px) {
+    :root[data-view="simple"] body > aside { position: fixed; top: 76px; left: 8px; right: 8px; bottom: 8px; width: auto; }
+    :root[data-view="simple"] #scene { position: fixed; height: 100%; margin: 0; }
+  }
 </style>
+<style id="aeroStyle">
+  /* ---------- light theme: Frutiger Aero ----------
+     theme.js gives every colour rule above a light twin; this layer adds the sky, the glass and the glossy buttons. */
+  :root[data-theme="light"] {
+    --bg: #cdeaf8; --panel: rgba(255,255,255,0.7); --line: rgba(70,140,200,0.3);
+    --text: #133049; --dim: #557389; --accent: #1b8fd8;
+    --brain: #8558d6; --user: #c48a0e; --feedback: #d0487a; --project: #138cc0; --reference: #2c9c4c;
+    color-scheme: light;
+  }
+  :root[data-theme="light"] body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(ellipse 70% 45% at 25% 0%, #ffffff 0%, rgba(255,255,255,0) 70%), linear-gradient(180deg, #7ccbf2 0%, #cdeefb 58%, #b6e3a4 100%); }
+  :root[data-theme="light"] :is(aside, #preview, #plugins, .ops-panel, #opsStream) {
+    background: linear-gradient(180deg, rgba(255,255,255,0.86) 0%, rgba(233,247,255,0.72) 100%);
+    border: 1px solid rgba(255,255,255,0.95); box-shadow: 0 12px 40px rgba(20,90,150,0.22), inset 0 1px 0 #fff;
+    backdrop-filter: blur(18px) saturate(1.5); }
+  :root[data-theme="light"] :is(#settingsMenu, #brainMenu, #toolsMenu, .pj-menu, .menu, #tip, .toast) {
+    background: linear-gradient(180deg, #ffffff 0%, #eef8ff 100%); border: 1px solid #a9d2ee; box-shadow: 0 10px 30px rgba(20,90,150,0.25); color: var(--text); }
+  :root[data-theme="light"] aside header { background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(226,243,254,0.9) 50%, rgba(205,233,251,0.9) 51%, rgba(229,246,255,0.9) 100%); }
+  :root[data-theme="light"] aside header button { color: #4d6c84; }
+  :root[data-theme="light"] aside header button[aria-selected="true"] { color: #0b5d99; font-weight: 600; box-shadow: inset 0 -3px 0 #2aa7e8; }
+  :root[data-theme="light"] .btn { color: #133049; border: 1px solid #9fc8e4; border-radius: 9px;
+    background: linear-gradient(180deg, #ffffff 0%, #edf7fd 49%, #d9eefb 50%, #ecf8fe 100%); box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(20,90,150,0.15); }
+  :root[data-theme="light"] .btn:hover:not(:disabled) { border-color: #4fb0e6; background: linear-gradient(180deg, #ffffff 0%, #e2f4ff 49%, #c4e7fc 50%, #e0f5ff 100%); }
+  :root[data-theme="light"] .btn.primary { color: #fff; border-color: #1479bb; text-shadow: 0 1px 1px rgba(0,60,110,0.45);
+    background: linear-gradient(180deg, #8be0ff 0%, #35b4ec 49%, #1694d6 50%, #46c5f2 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 2px 6px rgba(20,120,190,0.35); }
+  :root[data-theme="light"] .btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #a6e9ff 0%, #4cc1f2 49%, #1aa0e0 50%, #5fd0f6 100%); }
+  :root[data-theme="light"] .btn.danger.primary { border-color: #b8322e; background: linear-gradient(180deg, #ffb2a8 0%, #ec5f54 49%, #d8433a 50%, #f0756a 100%); }
+  :root[data-theme="light"] :is(textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select) {
+    background: rgba(255,255,255,0.92); color: var(--text); border-color: #a9cde6; box-shadow: inset 0 1px 2px rgba(20,90,150,0.12); }
+  :root[data-theme="light"] .composer textarea:focus { border-color: #3aa8e6; box-shadow: 0 0 0 3px rgba(58,168,230,0.18); }
+  :root[data-theme="light"] .msg.user { background: linear-gradient(180deg, #f2faff 0%, #d7eefc 100%); border-color: #a3d3f0; }
+  :root[data-theme="light"] .hud h1 { color: #0b4f80; text-shadow: 0 1px 0 #fff, 0 0 16px rgba(255,255,255,0.9); }
+  :root[data-theme="light"] .hud h1 span { color: #1b9be0; }
+  :root[data-theme="light"] :is(.stats, .legend) { color: #24455f; text-shadow: 0 1px 0 rgba(255,255,255,0.8); }
+  :root[data-theme="light"] :is(.ops-panel h2, #opsStream h2, .pj-h) { color: #0a7db5; }
+  :root[data-theme="light"] .pj { background: linear-gradient(180deg, #ffffff 0%, #e8f6ff 100%); box-shadow: 0 2px 10px rgba(20,90,150,0.18); }
+  :root[data-theme="light"] .brainpick { background: linear-gradient(180deg, #ffffff 0%, #e6f4fd 100%); border-color: #a9d2ee; color: var(--text); }
+</style>
+<script src="/theme.js"></script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -903,9 +950,9 @@
     <button class="brainpick gear" id="settingsBtn" title="Settings: own window, hotkey, notifications, updates and rollback, start at login">⚙</button>
     <div id="settingsMenu" hidden></div>
   </div>
-  <div id="opsControls"><button class="btn" id="opsChatToggle" aria-expanded="false">Open chat & tools</button></div>
+  <div id="opsControls"><button class="btn" id="opsChatToggle" aria-expanded="false">Open chat</button></div>
   <div class="stats">
-    <div><b id="nMem">0</b>memories <button type="button" class="compact-top" id="compactTop" title="Compact brain: rewrite oversized memory entries into short notes, so chats that read memory cost less. A backup is kept; Undo puts it back.">Compact</button></div>
+    <div><b id="nMem">0</b>memories <button type="button" class="compact-top" id="compactTop" title="Tidy the brain: shorten long memories so chats cost less. A backup is kept; Undo puts it back.">Tidy</button></div>
     <div><b id="nEmp">0</b>employees</div>
     <div><b id="nBusy">0</b>working</div>
   </div>
@@ -918,9 +965,9 @@
   </div>
 </div>
 <nav id="projectBar" aria-label="Projects" hidden></nav>
-<section class="ops-panel" id="opsLeft" aria-label="Master operations"><h2>Master operations</h2><h3>Brain memory</h3><div id="opsMemory" class="ops-memory"></div><h3>CLAUDE.md foundations</h3><p id="opsFoundationStatus" class="ops-muted">Loading foundations...</p><details><summary>Read master instructions</summary><pre id="opsFoundations"></pre></details><h3>Active brief queue</h3><div id="opsQueue" aria-live="polite">Loading queue...</div></section>
-<section class="ops-panel" id="opsRight" aria-label="Skill roster"><h2>Skill roster</h2><p class="ops-muted">Rank from rated work / live SKILL.md constraints</p><div id="opsRoster"></div></section>
-<section id="opsStream" aria-label="Headless stdout stream"><div id="opsGrip" title="Drag to make the chat taller or shorter (double-click: back to normal)"></div><h2>Headless stdout / live <span id="opsStreamState"></span></h2><div id="opsTicker" role="log" aria-live="off">Waiting for headless work...</div></section>
+<section class="ops-panel" id="opsLeft" aria-label="Your brain"><h2>Your brain</h2><h3>Memory</h3><div id="opsMemory" class="ops-memory"></div><h3>Ground rules</h3><p id="opsFoundationStatus" class="ops-muted">Loading…</p><details><summary>Read the ground rules</summary><pre id="opsFoundations"></pre></details><h3>Work in progress</h3><div id="opsQueue" aria-live="polite">Loading…</div></section>
+<section class="ops-panel" id="opsRight" aria-label="Your team"><h2>Your team</h2><p class="ops-muted">Ranked by how you rated their work</p><div id="opsRoster"></div></section>
+<section id="opsStream" aria-label="What the team is doing"><div id="opsGrip" title="Drag to make the chat taller or shorter (double-click: back to normal)"></div><h2>What the team is doing <span id="opsStreamState"></span></h2><div id="opsTicker" role="log" aria-live="off">Nothing running right now.</div></section>
 <aside>
   <div id="asideGrip" title="Drag to make the panel wider (double-click: back to normal)"></div>
   <header>
@@ -930,7 +977,7 @@
     <button data-tab="feed" aria-selected="false">Activity</button>
     <button data-tab="term" aria-selected="false" title="Terminals you and Claude share">Terminal</button>
     <button data-tab="git" aria-selected="false" title="Branch, changes, worktrees, pull requests and CI of the chat's repository">Git</button>
-    <button data-tab="arts" aria-selected="false" title="Pages Claude published">Artifacts</button>
+    <button data-tab="arts" aria-selected="false" title="Pages Claude made for you">Pages</button>
     <button data-tab="benchmark" aria-selected="false" title="Compare quality, time and token usage against Claude Desktop or Codex">Benchmark</button>
     <button data-tab="apps" aria-selected="false" title="Connect Claude to Gmail, Notion, Blender and more">Apps</button>
   </header>
@@ -940,9 +987,9 @@
       <span class="dot" id="chatsDot" title="Another chat is working"></span>
       <b id="chatTitle" title="Double-click to rename">New chat</b>
       <button type="button" class="btn mini" id="schedBtn" title="Scheduled tasks: prompts that run by themselves, once or on repeat">⏰</button>
-      <button type="button" class="btn mini" id="chatTools" title="Browser, Claude in Chrome and computer use for this chat">Tools</button>
+      <button type="button" class="btn mini" id="chatTools" title="Let Claude use a web browser or your computer in this chat">Tools</button>
       <div id="toolsMenu" hidden>
-        <label><input type="checkbox" data-tool="browser"> <b>Browser</b><span>Claude's own Chromium window you can watch, with its own sign-ins (Playwright; needs Node's npx)</span></label>
+        <label><input type="checkbox" data-tool="browser"> <b>Browser</b><span>Claude's own browser window you can watch, with its own sign-ins</span></label>
         <label><input type="checkbox" data-tool="chrome"> <b>Claude in Chrome</b><span>Your real Chrome with your sign-ins (needs the Claude in Chrome extension)</span></label>
         <label><input type="checkbox" data-tool="computer"> <b>Computer use</b><span>Claude can take screenshots and use the mouse and keyboard on this PC</span></label>
       </div>
@@ -965,14 +1012,14 @@
       <div id="queue" hidden></div>
       <div id="waiting" hidden></div>
       <div class="attach" id="attach"></div>
-      <textarea id="input" rows="2" placeholder="Ask the Manager anything… / for commands, @ for files"></textarea>
+      <textarea id="input" rows="2" placeholder="Ask anything… (type / for commands, @ to add a file)"></textarea>
       <div class="row">
         <span class="hint pick" title="Model and effort for the Manager's next replies in this brain. Switching model mid-chat re-reads the whole chat once (no cache).">
           <select id="chatEngine" aria-label="Engine" title="Who answers: Claude (Claude Code) or Codex (OpenAI's coding agent, with your ChatGPT sign-in). Both work in this brain's folder with its shared memory; switching mid-chat hands the other one what it missed."><option value="">Claude</option><option value="codex">Codex</option></select>
           <select id="chatModel" aria-label="Model"><option value="">Default model</option><option value="fable">Fable</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select>
           <select id="chatAdvisor" aria-label="Advisor" title="Advisor: a stronger model the chat consults on hard steps. Auto: Opus advises a Sonnet or Haiku chat, which usually costs less than running everything on Opus."><option value="">Auto advisor</option><option value="opus">Opus advises</option><option value="fable">Fable advises</option><option value="off">No advisor</option></select>
           <select id="chatEffort" aria-label="Effort"><option value="">Default effort</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option></select>
-          <select id="chatMode" aria-label="Permissions" title="How much Claude asks before acting in this chat. Ask first: anything not already allowed shows an Allow/Deny card. Accept edits: file edits go ahead. Auto: Claude Code decides what's safe and asks only for risky steps. Plan only: Claude plans and changes nothing. Don't ask: everything goes ahead."><option value="">Ask first</option><option value="acceptEdits">Accept edits</option><option value="auto">Auto</option><option value="plan">Plan only</option><option value="bypassPermissions">Don't ask</option></select>
+          <select id="chatMode" aria-label="Permissions" title="How much Claude asks before acting in this chat. Ask first: anything not already allowed shows an Allow/Deny card. Accept edits: file edits go ahead. Auto: Claude Code decides what's safe and asks only for risky steps. Plan only: Claude plans and changes nothing. Don't ask: everything goes ahead."><option value="">Ask first</option><option value="acceptEdits">Allow edits</option><option value="auto">Auto</option><option value="plan">Plan only</option><option value="bypassPermissions">Don't ask</option></select>
         </span>
         <button type="button" class="btn" id="fastBtn" title="Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.">⚡</button>
         <button type="button" class="btn" id="micBtn" title="Dictate (click again to stop)">🎤</button>

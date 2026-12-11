@@ -74,6 +74,8 @@ scene.add(brainLight);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
+const labels = new Set(); // the name tags over the team, brighter on the day sky
+const dayLabel = o => document.documentElement.dataset.theme === 'light' ? Math.min(1, o + 0.4) : o;
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.7, 0.5, 0.6);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -117,7 +119,28 @@ const ringTex = radialTexture([[0, 'rgba(255,255,255,0)'], [0.7, 'rgba(255,255,2
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x6670a0, size: 0.6, sizeAttenuation: true, fog: false })));
+  const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x6670a0, size: 0.6, sizeAttenuation: true, fog: false }));
+  scene.add(stars);
+  // the light theme turns the night sky into a day sky: no stars, softer glow
+  const night = scene.background, day = (() => {
+    const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+    const g = c.getContext('2d'), grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#6cc3f0'); grad.addColorStop(0.6, '#d3f0fc'); grad.addColorStop(1, '#e4f6dc');
+    g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const sky = () => {
+    const light = document.documentElement.dataset.theme === 'light';
+    scene.background = light ? day : night;
+    scene.fog.color.setHex(light ? 0xd3f0fc : 0x05060d);
+    scene.fog.density = light ? 0.006 : 0.018;
+    stars.visible = !light;
+    bloom.strength = light ? 0.3 : 0.7;
+    bloom.threshold = light ? 0.85 : 0.6;
+    for (const l of labels) { if (!l.parent) { labels.delete(l); continue; } l.userData.paint?.(light); }
+  };
+  new MutationObserver(sky).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  sky();
 }
 
 // ---------- the brain cloud ----------
@@ -365,16 +388,29 @@ function labelSprite(first, role, color) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 128;
   const g = c.getContext('2d');
-  g.textAlign = 'center';
-  g.font = '600 46px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = '#e9ecff';
-  g.fillText(first, 256, 52);
-  g.font = '30px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = hex(color);
-  g.fillText(role.length > 26 ? role.slice(0, 25) + '…' : role, 256, 98);
+  const roleText = role.length > 26 ? role.slice(0, 25) + '…' : role;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.62 }));
+  // light text on the night sky; dark text with a white edge on the day sky (the light theme)
+  const paint = light => {
+    g.clearRect(0, 0, 512, 128);
+    g.textAlign = 'center'; g.lineJoin = 'round';
+    g.lineWidth = light ? 9 : 0; g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.font = '600 46px system-ui, Segoe UI, sans-serif';
+    if (light) g.strokeText(first, 256, 52);
+    g.fillStyle = light ? '#123049' : '#e9ecff';
+    g.fillText(first, 256, 52);
+    g.font = '30px system-ui, Segoe UI, sans-serif';
+    if (light) g.strokeText(roleText, 256, 98);
+    g.fillStyle = light ? '#2d5574' : hex(color);
+    g.fillText(roleText, 256, 98);
+    t.needsUpdate = true;
+  };
+  const light = document.documentElement.dataset.theme === 'light';
+  paint(light);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: dayLabel(0.62) }));
+  s.userData.paint = paint;
+  labels.add(s);
   s.scale.set(3.2, 0.8, 1);
   s.position.y = 1.55;
   return s;
@@ -1997,15 +2033,15 @@ function drawCompact(m) {
   const top = document.getElementById('compactTop'), bar = document.getElementById('memSize'), ops = document.getElementById('opsMemory');
   if (!m) { top.hidden = true; bar.hidden = true; if (ops) ops.innerHTML = ''; return; }
   top.hidden = false; bar.hidden = false;
-  top.disabled = !!m.busy; top.textContent = m.busy ? 'Compacting…' : 'Compact';
+  top.disabled = !!m.busy; top.textContent = m.busy ? 'Tidying…' : 'Tidy';
   top.classList.toggle('suggest', !!m.suggest && !m.busy);
   const big = m.large[0];
   bar.innerHTML = `<span>Brain memory: <b>${kb(m.chars)}</b> · ${m.entries} entries · ${m.notes} notes</span>`
-    + `<button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? 'Compacting…' : 'Compact brain'}</button>`
+    + `<button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? 'Tidying…' : 'Tidy memory'}</button>`
     + (m.canUndo && !m.busy ? '<button type="button" class="btn" data-compact-undo>Undo last compact</button>' : '')
     + (m.suggest ? `<span class="warn">${esc(big.name)} is large (${big.notes} notes, ${kb(big.chars)})${m.large.length > 1 ? ` and ${m.large.length - 1} more entr${m.large.length === 2 ? 'y is' : 'ies are'} too` : ''}: every chat that searches memory pays for it.</span>` : '');
   // the dashboard's Master operations panel (always on screen): the same size and button
-  if (ops) ops.innerHTML = `<span>${kb(m.chars)} · ${m.entries} entries</span><button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? 'Compacting…' : 'Compact brain'}</button>` + (m.canUndo && !m.busy ? '<button type="button" class="btn" data-compact-undo>Undo</button>' : '') + (m.suggest ? `<span class="warn">${m.large.length} large entr${m.large.length === 1 ? 'y' : 'ies'}: chats that search memory pay for ${m.large.length === 1 ? 'it' : 'them'}.</span>` : '');
+  if (ops) ops.innerHTML = `<span>${kb(m.chars)} · ${m.entries} entries</span><button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? 'Tidying…' : 'Tidy memory'}</button>` + (m.canUndo && !m.busy ? '<button type="button" class="btn" data-compact-undo>Undo</button>' : '') + (m.suggest ? `<span class="warn">${m.large.length} large entr${m.large.length === 1 ? 'y' : 'ies'}: chats that search memory pay for ${m.large.length === 1 ? 'it' : 'them'}.</span>` : '');
 }
 async function compactBrain() {
   const m = state.memorySize;
@@ -2275,7 +2311,7 @@ function animate() {
     e.sphere.material.emissiveIntensity = 0.08 + e.busyAmt * (0.6 + Math.sin(t * 6 + e.phase) * 0.25);
     sphereStatus.update(e, dt, now);
     e.aura.material.opacity = e.busyAmt * 0.35;
-    e.label.material.opacity = 0.5 + e.busyAmt * 0.45 + (selected === e.data.id ? 0.3 : 0);
+    e.label.material.opacity = dayLabel(0.5 + e.busyAmt * 0.45 + (selected === e.data.id ? 0.3 : 0));
     e.brainIcon.material.opacity = Math.min(1, 0.6 + e.busyAmt * 0.35 + (selected === e.data.id ? 0.4 : 0));
     if (busy) setBubble(e.bubble, work.busy.get(e.data.id).prompt || 'working…', e.color);
     else if (talk) setBubble(e.bubble, talk, e.color);
@@ -2311,7 +2347,7 @@ function animate() {
     if (line) setBubble(boss.bubble, line, MANAGER_COLOR);
     boss.bubble.visible = !!line;
     boss.bubble.material.opacity = brief ? 0.95 : 0.7;
-    boss.label.material.opacity = brief ? 0.95 : 0.6;
+    boss.label.material.opacity = dayLabel(brief ? 0.95 : 0.6);
     const su = boss.screen.userData;
     if (writing !== su.busy || now - su.drawnAt > (writing ? 110 : 400)) { drawScreen(boss.screen, writing, t); su.busy = writing; su.drawnAt = now; }
   }
@@ -2321,7 +2357,7 @@ function animate() {
     sat.group.position.copy(sat.home).setY(sat.home.y + Math.sin(t * 0.6 + sat.phase) * 0.25);
     sat.group.rotation.y += dt * 0.08;
     sat.glow.material.opacity = busy ? 0.22 + Math.sin(t * 5) * 0.08 : 0.12;
-    sat.label.material.opacity = busy ? 0.95 : 0.55;
+    sat.label.material.opacity = dayLabel(busy ? 0.95 : 0.55);
     for (const d of sat.dots.values()) d.material.opacity = selected === d.userData.id ? 1 : busy ? 0.85 : 0.5;
     const pos = sat.beam.geometry.attributes.position;
     pos.setXYZ(1, sat.group.position.x, sat.group.position.y, sat.group.position.z);

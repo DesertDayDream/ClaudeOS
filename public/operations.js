@@ -6,12 +6,12 @@ let generation = 0, lines = [], pending = false;
 $('opsChatToggle').onclick = () => {
   const open = document.body.classList.toggle('ops-chat');
   $('opsChatToggle').setAttribute('aria-expanded', open);
-  $('opsChatToggle').textContent = open ? 'Return to workspace' : 'Open chat & tools';
+  $('opsChatToggle').textContent = open ? 'Back to overview' : 'Open chat';
 };
 function drawState(s) {
   const expanded = new Map([...$('opsRoster').querySelectorAll('details[data-id]')].map(d => [d.dataset.id, d.open]));
   const f = s.foundations;
-  $('opsFoundationStatus').textContent = !f || f.missing ? 'No master CLAUDE.md found' : `Tracked - updated ${new Date(f.modified).toLocaleString()}${f.truncated ? ' - preview truncated' : ''}`;
+  $('opsFoundationStatus').textContent = !f || f.missing ? 'No ground rules yet' : `Updated ${new Date(f.modified).toLocaleString()}${f.truncated ? ' - preview truncated' : ''}`;
   $('opsFoundations').textContent = f?.text || '';
   $('opsRoster').innerHTML = (s.skills || []).map(e => {
     const sessions = new Map(), history=[];
@@ -23,17 +23,17 @@ function drawState(s) {
     }
     const score=rating(history.filter(r=>r.skills.includes(e.name)));
     const rank=!score.runs ? 'New' : score.score>=.8 ? 'Expert' : score.score>=.6 ? 'Proven' : score.score>=.4 ? 'Developing' : 'Learning';
-    return `<article class="ops-card"><b>${esc(s.names?.[e.id] || e.name)}</b><span class="ops-muted">${esc(e.name)}</span><div class="ops-rank">${esc(e.model || s.minds?.[e.id]?.model || 'Inherited model')} / ${rank}${score.runs ? ' / '+Math.round(score.score*100) : ''}</div><details data-id="${esc(e.id)}" ${expanded.get(e.id) === false ? '' : 'open'}><summary>Negative constraints: ${e.constraints?.length || 0}</summary>${e.constraints?.length ? `<ul>${e.constraints.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="ops-muted">No strict negative constraints recorded.</p>'}</details></article>`;
+    return `<article class="ops-card"><b>${esc(s.names?.[e.id] || e.name)}</b><span class="ops-muted">${esc(e.name)}</span><div class="ops-rank">${esc(e.model || s.minds?.[e.id]?.model || 'Default model')} / ${rank}${score.runs ? ' / '+Math.round(score.score*100) : ''}</div><details data-id="${esc(e.id)}" ${expanded.get(e.id) === false ? '' : 'open'}><summary>Rules: ${e.constraints?.length || 0}</summary>${e.constraints?.length ? `<ul>${e.constraints.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>` : '<p class="ops-muted">No rules yet.</p>'}</details></article>`;
   }).join('') || '<p class="ops-muted">No employees in this brain.</p>';
 }
 function drawQueue(s) {
   const tasks = (s.briefs || []).flatMap(b => (b.tasks || []).filter(t=>['waiting','working'].includes(t.status)).map(t=>({...t, brief:b.title})));
-  $('opsQueue').innerHTML = tasks.map(t=>`<article class="ops-card"><b>${esc(t.name || t.employee)}</b><span class="ops-rank">${esc(t.status)}</span><p>${esc(t.task)}</p><span class="ops-muted">${esc(t.brief)}${t.after?.length ? ' - waits for '+esc(t.after.join(', ')) : ''}</span></article>`).join('') || '<p class="ops-muted">No active brief tasks.</p>';
-  $('opsStreamState').textContent = tasks.some(t=>t.status==='working') ? 'running' : 'idle';
+  $('opsQueue').innerHTML = tasks.map(t=>`<article class="ops-card"><b>${esc(t.name || t.employee)}</b><span class="ops-rank">${esc(t.status)}</span><p>${esc(t.task)}</p><span class="ops-muted">${esc(t.brief)}${t.after?.length ? ' - waits for '+esc(t.after.join(', ')) : ''}</span></article>`).join('') || '<p class="ops-muted">Nothing in progress.</p>';
+  $('opsStreamState').textContent = tasks.some(t=>t.status==='working') ? '· working' : '· quiet';
 }
 async function loadQueue() {
   const g = generation;
-  try { const r = await fetch('/api/manager', {headers:{'x-claudeos-token':window.CLAUDEOS_TOKEN}}); const s = await r.json(); if(g===generation && !s.error) drawQueue(s); } catch { $('opsStreamState').textContent = 'offline'; }
+  try { const r = await fetch('/api/manager', {headers:{'x-claudeos-token':window.CLAUDEOS_TOKEN}}); const s = await r.json(); if(g===generation && !s.error) drawQueue(s); } catch { $('opsStreamState').textContent = '· offline'; }
 }
 events.addEventListener('message', e=>drawState(JSON.parse(e.data)));
 events.addEventListener('manager', e=>drawQueue(JSON.parse(e.data)));

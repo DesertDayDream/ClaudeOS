@@ -38,7 +38,8 @@ function draw() {
   menu.innerHTML = `
     ${s.desktop ? `<div class="row"><b>ClaudeOS Desktop</b><span>Dedicated app window · close to ${tray} · Quit from the ${tray} menu${mac ? ' or ⌘Q' : ''}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>Open in its own window</b><span>An app window (${mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome'}) instead of a browser tab</span></label>`}
     <label><input type="checkbox" data-set="notify" ${s.notify ? 'checked' : ''}> <b>Notifications</b><span>${notifyNote}</span></label>
-    <div class="row"><b>Theme</b><select id="themePick" title="Light or dark panels (the 3D view stays dark)">${['dark', 'light', 'system'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>Light or dark panels; the 3D view stays a night sky</span></div>
+    <div class="row"><b>Look</b><select id="themePick" title="Light (Aero) or dark">${['system', 'light', 'dark'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>Light sky and glass, or dark night sky</span></div>
+    <div class="row"><b>View</b><select id="viewPick" title="Simple: the brain and the chat. Advanced: also the operations panels, live log, Activity, Terminal, Git and Benchmark">${['simple', 'advanced'].map(v => `<option value="${v}"${view() === v ? ' selected' : ''}>${{ simple: 'Simple', advanced: 'Advanced' }[v]}</option>`).join('')}</select><span>${view() === 'simple' ? 'The brain and the chat. Advanced adds the team panels, live log, Terminal and Git' : 'Everything: team panels, live log, Activity, Terminal, Git and Benchmark'}</span></div>
     <div class="row"><b>Hotkey</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="Off" spellcheck="false" title="Like ${mac ? 'Cmd+Option+O or Cmd+Shift+K' : 'Ctrl+Alt+O or Ctrl+Shift+K'}. Empty turns it off. Click it and press the keys."><span>${hk}</span></div>
     ${updateRow()}
     <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>${mac ? 'Open at login' : 'Start with Windows'}</b><span>${s.canStartAtLogin ? (mac ? 'Starts in the menu bar when you log in (System Settings → General → Login Items)' : 'In the tray when you sign in, no window until you ask') : mac ? 'Works in the ClaudeOS app' : 'Works in ClaudeOS.exe'}</span></label>`;
@@ -90,6 +91,7 @@ btn.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hi
 document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true; });
 menu.addEventListener('change', e => {
   if (e.target.id === 'themePick') { setTheme(e.target.value); return; }
+  if (e.target.id === 'viewPick') { setView(e.target.value); draw(); return; }
   const k = e.target.dataset.set;
   if (!k) return;
   change({ [k]: e.target.checked });
@@ -171,7 +173,7 @@ api('/api/update').then(u => { if (u && !u.error) { update = u; btn.classList.to
 
 // ---------- theme ----------
 // kept in this window's storage; the page sets it before it draws (index.html), so it never flashes
-function theme() { try { return localStorage.getItem('claudeos.theme') || 'dark'; } catch { return 'dark'; } }
+function theme() { try { return localStorage.getItem('claudeos.theme') || 'system'; } catch { return 'system'; } }
 const systemLight = matchMedia('(prefers-color-scheme: light)');
 function applyTheme() {
   const t = theme();
@@ -182,3 +184,17 @@ function setTheme(t) {
   applyTheme();
 }
 systemLight.addEventListener('change', applyTheme);
+
+// ---------- view ----------
+// Simple (the default): the brain and the chat. Advanced: the operations layout with every panel and tab.
+function view() { try { return localStorage.getItem('claudeos.view') || 'simple'; } catch { return 'simple'; } }
+function setView(v) {
+  try { localStorage.setItem('claudeos.view', v); } catch { /* this time only */ }
+  document.documentElement.dataset.view = v;
+  // leave the advanced layout's chat overlay, and come back from a tab Simple doesn't show
+  document.body.classList.remove('ops-chat');
+  const toggle = document.getElementById('opsChatToggle');
+  if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.textContent = 'Open chat'; }
+  const open = document.querySelector('aside header button[aria-selected="true"]');
+  if (v === 'simple' && open && getComputedStyle(open).display === 'none') document.querySelector('aside header [data-tab="chat"]').click();
+}
