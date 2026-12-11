@@ -44,7 +44,7 @@ try {
  await page.screenshot({path:path.join(home,'simple-dark.png')});
  // ⚙ → View → Advanced brings the operations layout back
  await page.locator('#settingsBtn').click(); await page.locator('#viewPick').selectOption('advanced');
- await page.mouse.click(700,450);
+ await page.keyboard.press('Escape'); await page.locator('h1').click({force:true}); // close the menu without touching the 3D view
  assert.equal(await page.evaluate(()=>document.documentElement.dataset.view),'advanced');
  assert.match(await page.locator('#opsFoundations').textContent(),/Master operations lab/);
  assert.match(await page.locator('#opsRoster').textContent(),/must not skip validation/);

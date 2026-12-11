@@ -45,7 +45,7 @@ const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };
 function showChat() {
   document.body.classList.add('ops-chat');
   const t = document.getElementById('opsChatToggle');
-  if (t) { t.setAttribute('aria-expanded', 'true'); t.textContent = 'Return to workspace'; }
+  if (t) { t.setAttribute('aria-expanded', 'true'); t.textContent = 'Back to overview'; }
   document.getElementById('input')?.focus();
 }
 
