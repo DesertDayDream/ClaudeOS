@@ -882,6 +882,51 @@
     #projectBar { position: relative; top: auto; left: auto; max-width: none; margin: 12px; }
   }
 
+  /* ---------- the Apps page: a connector directory ---------- */
+  aside.apps-full, :root[data-view="simple"] body > aside.apps-full { width: max(var(--aside-w, 420px), min(780px, calc(100vw - 32px))); }
+  .apx-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  .apx-head h3 { margin: 0 0 2px; font-size: 18px; }
+  .apx-head p, .apx-sub { margin: 0; color: var(--dim); font-size: 12.5px; }
+  .apx-tools { display: flex; gap: 6px; flex-shrink: 0; }
+  .apx-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 10px; border-bottom: 1px solid var(--line); }
+  .apx-tabs { display: flex; gap: 2px; }
+  .apx-tab { background: none; border: 0; color: var(--dim); font: inherit; padding: 8px 10px; cursor: pointer; }
+  .apx-tab[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
+  #apSearch { flex: 1; min-width: 160px; margin: 0 0 6px; background: rgba(0,0,0,0.3); color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 6px 12px; font: inherit; }
+  .apx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .apx-chip { font: inherit; font-size: 12px; padding: 4px 11px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); color: var(--dim); cursor: pointer; }
+  .apx-chip:hover { color: var(--text); }
+  .apx-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1b0f0a; font-weight: 600; }
+  .apx-h { margin: 14px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .apx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+  .apx-card { display: grid; grid-template-columns: 38px 1fr; grid-template-rows: 1fr auto; gap: 4px 10px; text-align: left; padding: 11px 12px; border-radius: 12px; cursor: pointer;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--line); color: var(--text); font: inherit; transition: border-color .15s, transform .15s, background .15s; }
+  .apx-card:hover { border-color: rgba(217,119,87,0.55); background: rgba(255,255,255,0.07); transform: translateY(-1px); }
+  .apx-card .app, .apx-hero .app { width: 38px; height: 38px; margin: 0; grid-row: span 2; font-size: 17px; border-radius: 10px; }
+  .apx-card .app svg { width: 22px; height: 22px; }
+  .apx-card.custom .app, .apx-hero > .app:not(:has(svg)) { background: rgba(255,255,255,0.1); color: var(--text); }
+  .apx-txt { min-width: 0; }
+  .apx-txt b { display: block; font-size: 13.5px; }
+  .apx-txt span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--dim); font-size: 12px; line-height: 1.35; margin-top: 2px; }
+  .apx-tag { justify-self: start; display: inline-block; font-size: 10.5px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+  .apx-tag.ok { color: #7dff9e; border-color: rgba(125,255,158,0.4); }
+  .apx-tag.warn { color: #ffb38a; border-color: rgba(255,179,138,0.4); }
+  .apx-empty { padding: 18px 4px; color: var(--dim); }
+  .apx-back { margin-bottom: 10px; }
+  .apx-hero { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
+  .apx-hero .app { width: 56px; height: 56px; border-radius: 14px; font-size: 24px; flex-shrink: 0; }
+  .apx-hero .app svg { width: 32px; height: 32px; }
+  .apx-hero h4 { margin: 2px 0 4px; font-size: 19px; }
+  .apx-hero p { margin: 0 0 8px; color: var(--dim); }
+  .apx-meta { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ap-box.apx-go { padding: 12px 14px; }
+  .apx-alt { margin-top: 8px; font-size: 11.5px; color: var(--dim); }
+  .apx-alt a, .ap-box.apx-go a:not(.btn) { color: var(--accent); }
+  .apx-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 12.5px; }
+  .apx-dl dt { color: var(--dim); } .apx-dl dd { margin: 0; overflow-wrap: anywhere; }
+  .apx-dl code { font: 11.5px ui-monospace, Consolas, monospace; }
+  .apx-fine { margin: 16px 0 4px; font-size: 11px; color: var(--dim); }
+
   /* ---------- simple view (the default) ----------
      The 3D brain fills the window and the chat sits beside it. The operations panels, the live log and the
      technical tabs (Activity, Terminal, Git, Benchmark) wait behind ⚙ → View → Advanced. A hidden tab
@@ -935,6 +980,14 @@
   :root[data-theme="light"] :is(.ops-panel h2, #opsStream h2, .pj-h) { color: #0a7db5; }
   :root[data-theme="light"] .pj { background: linear-gradient(180deg, #ffffff 0%, #e8f6ff 100%); box-shadow: 0 2px 10px rgba(20,90,150,0.18); }
   :root[data-theme="light"] .brainpick { background: linear-gradient(180deg, #ffffff 0%, #e6f4fd 100%); border-color: #a9d2ee; color: var(--text); }
+  :root[data-theme="light"] .apx-card { background: linear-gradient(180deg, #ffffff 0%, #f1f9ff 100%); border-color: #c4e0f2; box-shadow: 0 1px 3px rgba(20,90,150,0.1); }
+  :root[data-theme="light"] .apx-card:hover { border-color: #5db7ea; box-shadow: 0 4px 14px rgba(20,120,190,0.2); }
+  :root[data-theme="light"] .apx-chip[aria-pressed="true"] { color: #fff; border-color: #1479bb; background: linear-gradient(180deg, #8be0ff 0%, #35b4ec 49%, #1694d6 50%, #46c5f2 100%); text-shadow: 0 1px 1px rgba(0,60,110,0.4); }
+  :root[data-theme="light"] .apx-tag.ok { color: #1d8a45; border-color: #8fd6a8; background: #effbf3; }
+  :root[data-theme="light"] .apx-tag.warn { color: #b05a12; border-color: #f2c39a; background: #fff6ee; }
+  :root[data-theme="light"] .app { background: #fff; }
+  :root[data-theme="light"] .app[style*="background"] { color: #fff; }
+  :root[data-theme="light"] .apx-card .app, :root[data-theme="light"] .apx-hero .app { box-shadow: 0 1px 3px rgba(20,90,150,0.18), inset 0 1px 0 #fff; }
 </style>
 <script src="/theme.js"></script>
 </head>

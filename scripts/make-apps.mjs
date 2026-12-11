@@ -25,7 +25,8 @@ const APPS = {
   gitlab: ['GitLab', 'siGitlab'],
   linear: ['Linear', 'siLinear'],
   asana: ['Asana', 'siAsana'],
-  jira: ['Jira', 'siJira', ['atlassian']],
+  jira: ['Jira', 'siJira'],
+  atlassian: ['Atlassian', 'siAtlassian'],
   confluence: ['Confluence', 'siConfluence'],
   trello: ['Trello', 'siTrello'],
   clickup: ['ClickUp', 'siClickup'],
@@ -66,6 +67,23 @@ const APPS = {
   teams: ['Microsoft Teams', '6264A7'],
   onedrive: ['OneDrive', '0078D4'],
   salesforce: ['Salesforce', '00A1E0'],
+  microsoft365: ['Microsoft 365', 'D83B01', ['m365', 'office365']],
+  monday: ['monday.com', 'FF3D57', ['mondaydotcom', 'mondaycom']],
+  granola: ['Granola', '2F6B3F'],
+  pubmed: ['PubMed', 'siPubmed'],
+  clinicaltrials: ['Clinical Trials', '205493'],
+  adobe: ['Adobe', 'FA0F00'],
+  cloudflare: ['Cloudflare', 'siCloudflare'],
+  square: ['Square', 'siSquare'],
+  wix: ['Wix', 'siWix'],
+  elevenlabs: ['ElevenLabs', 'siElevenlabs'],
+  accuweather: ['AccuWeather', 'siAccuweather'],
+  mapbox: ['Mapbox', 'siMapbox'],
+  huggingface: ['Hugging Face', 'siHuggingface'],
+  netlify: ['Netlify', 'siNetlify'],
+  expedia: ['Expedia', 'siExpedia'],
+  strava: ['Strava', 'siStrava'],
+  consensus: ['Consensus', '1A73E8'],
 };
 
 const out = {};
@@ -96,7 +114,7 @@ export function appForServer(name) {
   return null;
 }
 
-const COMMON_WORDS = new Set(['x', 'box', 'zoom', 'linear', 'notion', 'teams', 'sentry', 'obsidian', 'miro']);
+const COMMON_WORDS = new Set(['x', 'box', 'zoom', 'linear', 'notion', 'teams', 'sentry', 'obsidian', 'miro', 'square', 'consensus', 'granola', 'monday', 'adobe']);
 
 // apps named in a SKILL.md: as integration tools (mcp__claude_ai_Gmail__search) or by name ("Gmail")
 export function appsInText(text) {

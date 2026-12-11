@@ -1706,7 +1706,7 @@ document.getElementById('detail').addEventListener('click', async e => {
 // connector, or paste any MCP address or command. Remote apps then sign in once in the browser.
 const APPS_PANEL = '__apps__';
 let tabBeforeApps = 'chat';
-let appsPanel = { data: null, open: null, err: '', busy: false, scope: 'local', drawn: '' };
+let appsPanel = { data: null, open: null, err: '', busy: false, scope: 'local', drawn: '', view: 'browse', cat: 'All', q: '' };
 
 async function openApps(key) {
   selected = APPS_PANEL;
@@ -1741,25 +1741,14 @@ function logo(key, fallback, off) {
   return appBadge({ ...appMeta(key, fallback), key, status: off ? 'off' : 'connected', runs: 0, why: '' }).replace(/title="[^"]*"/, '');
 }
 
-function renderAppsPanel(el) {
-  const d = appsPanel.data;
-  // live updates re-render the panel; keep a half-filled form as it is
-  const sig = JSON.stringify([d?.list, d?.accounts, d?.checking, appsPanel.open, appsPanel.err, appsPanel.busy, appsPanel.scope]);
-  if (el.dataset.mode === 'apps' && appsPanel.drawn === sig) return;
-  const typing = el.querySelector('#apName, #apTarget, #apExtra');
-  const keep = typing && { name: el.querySelector('#apName')?.value, target: el.querySelector('#apTarget')?.value, extra: el.querySelector('#apExtra')?.value };
-  // a key half pasted in survives the redraw too
-  const keysTyped = Object.fromEntries([...el.querySelectorAll('[data-keyin]')].filter(i => i.value).map(i => [i.dataset.keyin, i.value]));
-  appsPanel.drawn = sig;
-  el.dataset.mode = 'apps';
-  delete el.dataset.for;
-  if (!d) { el.innerHTML = '<h3>Apps</h3><div class="empty">Loading…</div>'; return; }
-  const have = new Set(d.list.map(i => i.key).filter(Boolean));
-  let html = `<h3>Apps</h3><div class="k">What Claude can reach from ${esc(state.brain?.name || 'this brain')}. Employees use these through their skills.
-    <button class="btn mini" data-ap="refresh" ${d.checking ? 'disabled' : ''}>${d.checking ? 'Checking…' : 'Refresh'}</button>
-    <button class="btn mini" data-ap="plugins" title="Browse and install Claude Code plugins: skills, commands, agents and MCP servers from marketplaces">Plugins…</button></div>`;
-  // accounts for this PC (Claude, Codex, GitHub's gh), each with a one-click sign-in and sign-out
-  html += `<div class="runs-h">Accounts</div><div class="apps-l">`;
+// The Apps page works like Claude's connector directory: Browse (search, categories, cards),
+// Connected (what Claude can reach now, with sign-in and sign-out), Accounts (Claude, Codex, GitHub on
+// this PC) and a page per app with what it does, how it connects, who uses it and the Connect button.
+const AP_CATS = ['Communication', 'Productivity', 'Creative', 'Developer tools', 'Data & analytics', 'Sales & marketing', 'Financial services', 'Commerce & shopping', 'Travel', 'Health & science'];
+const apMatch = (c, q) => !q || `${appMeta(c.key).title} ${c.desc || ''} ${(c.cats || []).join(' ')}`.toLowerCase().includes(q);
+
+function accountsHtml(d) {
+  let html = '<div class="apps-l">';
   for (const a of d.accounts || []) {
     const st = a.state === 'signed-in' ? `<em class="connected">signed in</em><button class="btn mini" data-ap="acct" data-act="logout" data-key="${esc(a.key)}" title="Sign ${esc(a.user)} out of ${esc(a.title)} on this PC">Sign out</button>`
       : a.state === 'missing' && a.installer?.running ? '<em>installing…</em>'
@@ -1785,10 +1774,13 @@ function renderAppsPanel(el) {
       <div class="note">Then click Authorize. This finishes by itself, and git push uses the same sign-in.</div></div>`;
     else if (a.flow) html += `<div class="ap-box ap-code">Asking GitHub for a code…</div>`;
   }
-  html += `</div>`;
-  html += `<div class="runs-h">Connected to Claude · ${d.list.length}</div><div class="apps-l">`;
-  if (!d.list.length) html += `<div class="empty">${d.checking ? 'Checking your integrations…' : 'None yet. Add one below.'}</div>`;
-  for (const i of d.list) {
+
+  return html + '</div>';
+}
+
+// one connected app: its row (status, Sign in / Sign out, remove) and any sign-in or key box under it
+function connectedRowHtml(i) {
+  let html = '';
     const m = appMeta(i.key, i.server.replace(/^plugin:[^:]+:/, ''));
     const fixed = /^(claude\.ai |plugin:)/.test(i.server);
     const keys = i.keys || [];
@@ -1819,36 +1811,113 @@ function renderAppsPanel(el) {
       html += `<div class="ap-box ap-key"><div><b>${esc(m.title)}</b> signs in with a key, <code>${esc(k.name)}</code>. ${k.set ? 'One is saved, but it was refused: paste a new one.' : 'Paste yours and it works from your next message.'}${k.help ? ` <a href="${esc(k.help)}" target="_blank" rel="noopener">Get a key</a>` : ''}</div>
         <div class="code-line"><input class="f" type="password" data-keyin="${esc(k.name)}" placeholder="${esc(k.name)}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="savekey" data-name="${esc(k.name)}">Save</button>${k.set ? `<button class="btn mini" data-ap="rmkey" data-name="${esc(k.name)}" title="Delete the saved key from this PC">Remove</button>` : ''}</div></div>`;
     }
-  }
-  html += `</div><div class="runs-h">Add an app</div><div class="ap-grid">`;
-  for (const c of d.catalog.filter(c => !have.has(c.key))) {
-    const m = appMeta(c.key);
-    html += `<button class="ap-tile ${appsPanel.open === c.key ? 'on' : ''}" data-ap="open" data-key="${esc(c.key)}">${logo(c.key)}<span>${esc(m.title)}</span></button>`;
-  }
-  html += `<button class="ap-tile ${appsPanel.open === 'custom' ? 'on' : ''}" data-ap="open" data-key="custom"><span class="app" style="background:#5b6080">+</span><span>Other app</span></button></div>`;
-  const c = d.catalog.find(x => x.key === appsPanel.open);
-  const scope = `<select id="apScope" title="Where Claude can use it"><option value="local" ${appsPanel.scope === 'local' ? 'selected' : ''}>This brain only</option><option value="user" ${appsPanel.scope === 'user' ? 'selected' : ''}>All my projects</option></select>`;
+  return html;
+}
+
+function apCard(c, i) {
+  const on = i?.status === 'connected';
+  const tag = i ? `<span class="apx-tag ${on ? 'ok' : 'warn'}">${on ? 'Connected' : esc(i.status)}</span>`
+    : c.how === 'connector' ? '<span class="apx-tag">Through claude.ai</span>'
+    : c.signin === false ? '<span class="apx-tag">No sign-in</span>' : '';
+  return `<button class="apx-card" data-ap="open" data-key="${esc(c.key)}">${logo(c.key)}<span class="apx-txt"><b>${esc(appMeta(c.key).title)}</b><span>${esc(c.desc || '')}</span></span>${tag}</button>`;
+}
+
+function renderAppsPanel(el) {
+  const d = appsPanel.data;
+  // live updates re-render the panel; keep a half-filled form as it is
+  const sig = JSON.stringify([d?.list, d?.accounts, d?.checking, appsPanel.open, appsPanel.err, appsPanel.busy, appsPanel.scope, appsPanel.view, appsPanel.cat, appsPanel.q]);
+  if (el.dataset.mode === 'apps' && appsPanel.drawn === sig) return;
+  const typing = el.querySelector('#apName, #apTarget, #apExtra');
+  const keep = typing && { name: el.querySelector('#apName')?.value, target: el.querySelector('#apTarget')?.value, extra: el.querySelector('#apExtra')?.value };
+  // a key half pasted in survives the redraw too, and so does the search box's focus
+  const keysTyped = Object.fromEntries([...el.querySelectorAll('[data-keyin]')].filter(i => i.value).map(i => [i.dataset.keyin, i.value]));
+  const searching = document.activeElement?.id === 'apSearch' ? document.activeElement.selectionStart : null;
+  appsPanel.drawn = sig;
+  el.dataset.mode = 'apps';
+  delete el.dataset.for;
+  if (!d) { el.innerHTML = '<h3>Apps</h3><div class="empty">Loading…</div>'; return; }
+  const conn = new Map(d.list.filter(i => i.key).map(i => [i.key, i]));
+  const q = (appsPanel.q || '').trim().toLowerCase();
+  const cat = appsPanel.cat || 'All';
+  const view = appsPanel.open ? 'detail' : appsPanel.view || 'browse';
   const err = `<span class="msg-err">${esc(appsPanel.err)}</span>`;
-  if (c?.how === 'connector') {
-    html += `<div class="ap-box"><b>${esc(appMeta(c.key).title)}</b> connects through your claude.ai account. Turn it on there, sign in, then press Refresh here. It shows up in every brain.
-      <div class="bar">${err}<a class="btn primary" href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">Open claude.ai connectors</a></div></div>`;
-  } else if (c) {
-    html += `<div class="ap-box"><b>${esc(appMeta(c.key).title)}</b> · ${c.how === 'stdio' ? `runs <code>${esc(c.command.join(' '))}</code> on this PC.` : `adds <code>${esc(c.url)}</code>. Your browser opens once so you can sign in.`}
-      ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
-      <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? 'Adding…' : 'Add'}</button></div></div>`;
-  } else if (appsPanel.open === 'custom') {
-    html += `<div class="ap-box"><b>Any other app</b> with an MCP server. Its website or GitHub page gives the address or command.
+  const scope = `<select id="apScope" title="Where Claude can use it"><option value="local" ${appsPanel.scope === 'local' ? 'selected' : ''}>This brain only</option><option value="user" ${appsPanel.scope === 'user' ? 'selected' : ''}>All my projects</option></select>`;
+  const connectors = `<a href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">claude.ai connectors</a>`;
+
+  let html = `<div class="apx-head"><div><h3>Apps</h3><p>Bring the tools you already use into every chat. Your employees use them through their skills.</p></div>
+    <div class="apx-tools"><button class="btn mini" data-ap="refresh" ${d.checking ? 'disabled' : ''}>${d.checking ? 'Checking…' : 'Refresh'}</button>
+    <button class="btn mini" data-ap="plugins" title="Browse and install Claude Code plugins: skills, commands, agents and MCP servers from marketplaces">Plugins…</button></div></div>`;
+  const tabs = [['browse', 'Browse'], ['connected', `Connected${d.list.length ? ` · ${d.list.length}` : ''}`], ['accounts', 'Accounts']];
+  html += `<div class="apx-bar"><div class="apx-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="apx-tab" data-ap="view" data-view="${k}" aria-selected="${(view === 'detail' ? 'browse' : view) === k}">${t}</button>`).join('')}</div>
+    ${view === 'browse' || view === 'connected' ? `<input type="search" id="apSearch" placeholder="Search apps" value="${esc(appsPanel.q || '')}" autocomplete="off" spellcheck="false">` : ''}</div>`;
+
+  if (view === 'browse') {
+    const cats = AP_CATS.filter(c => d.catalog.some(x => x.cats?.includes(c)));
+    html += `<div class="apx-chips">${['All', ...cats].map(c => `<button class="apx-chip" data-ap="cat" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc(c)}</button>`).join('')}</div>`;
+    const list = d.catalog.filter(c => (cat === 'All' || c.cats?.includes(cat)) && apMatch(c, q));
+    const featured = !q && cat === 'All' ? list.filter(c => c.featured) : [];
+    const rest = featured.length ? list.filter(c => !c.featured) : list;
+    if (featured.length) html += `<div class="apx-h">Popular</div><div class="apx-grid">${featured.map(c => apCard(c, conn.get(c.key))).join('')}</div>`;
+    html += `<div class="apx-h">${featured.length ? 'More apps' : q ? `${list.length} app${list.length === 1 ? '' : 's'} found` : esc(cat)}</div>`;
+    html += `<div class="apx-grid">${rest.map(c => apCard(c, conn.get(c.key))).join('')}
+      <button class="apx-card custom" data-ap="open" data-key="custom"><span class="app">+</span><span class="apx-txt"><b>Custom app</b><span>Any app with an MCP server: paste its address or command</span></span></button></div>`;
+    if (q && !list.length) html += `<div class="apx-empty">No app in the directory matches “${esc(appsPanel.q)}”. If it has an MCP server, add it as a custom app.</div>`;
+  }
+
+  if (view === 'connected') {
+    const rows = d.list.filter(i => !q || `${i.server} ${appMeta(i.key, i.server).title}`.toLowerCase().includes(q));
+    html += `<div class="apps-l apx-conn">`;
+    if (!d.list.length) html += `<div class="apx-empty">${d.checking ? 'Checking your apps…' : 'No apps connected yet.'} <button class="btn mini primary" data-ap="view" data-view="browse">Browse apps</button></div>`;
+    for (const i of rows) html += connectedRowHtml(i);
+    html += `</div>`;
+  }
+
+  if (view === 'accounts') html += `<p class="apx-sub">The accounts ClaudeOS works with on this PC.</p>` + accountsHtml(d);
+
+  if (view === 'detail') {
+    html += `<button class="btn mini apx-back" data-ap="back">← All apps</button>`;
+    if (appsPanel.open === 'custom') {
+      html += `<div class="apx-hero"><span class="app">+</span><div><h4>Custom app</h4><p>Any app with an MCP server. Its website or GitHub page gives the address (https://…) or the command that starts it.</p></div></div>`;
+      html += `<div class="ap-box apx-go">
       <label for="apName">Name</label><input class="f" id="apName" placeholder="unreal" spellcheck="false">
       <label for="apTarget">Address or command</label><input class="f" id="apTarget" placeholder="https://… or npx -y some-mcp-server" spellcheck="false">
       <label for="apExtra">Keys <small>optional, one per line: API_KEY=… for a command, Authorization: Bearer … for an address</small></label>
       <textarea class="desc-f" id="apExtra" spellcheck="false"></textarea>
       <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? 'Adding…' : 'Add'}</button></div></div>`;
+    } else {
+      const key = appsPanel.open, c = d.catalog.find(x => x.key === key), i = conn.get(key), m = appMeta(key, i?.server);
+      const users = (state.skills || []).filter(sk => sk.apps?.some(a => a.key === key)).map(employeeName);
+      const meta = [...(c?.cats || []).map(x => `<span class="apx-tag">${esc(x)}</span>`),
+        c?.how === 'connector' ? '<span class="apx-tag">Through claude.ai</span>' : c?.how === 'stdio' ? '<span class="apx-tag">Runs on this PC</span>' : '',
+        c ? `<span class="apx-tag">${c.signin === false ? 'No sign-in needed' : c.how === 'stdio' ? 'No account' : 'Sign-in required'}</span>` : ''].join('');
+      html += `<div class="apx-hero">${logo(key, m.title)}<div><h4>${esc(m.title)}</h4><p>${esc(c?.desc || i?.detail || '')}</p><div class="apx-meta">${meta}</div></div></div>`;
+      if (i) html += `<div class="apx-h">Status</div><div class="apps-l">${connectedRowHtml(i)}</div>`;
+      else if (c?.how === 'connector') html += `<div class="ap-box apx-go"><b>${esc(m.title)}</b> connects through your claude.ai account, where Anthropic runs it. Turn it on in ${connectors} and sign in; it then shows up here, in every brain, by itself.
+        <div class="bar">${err}<button class="btn" data-ap="refresh">I turned it on</button><a class="btn primary" href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">Open claude.ai connectors</a></div></div>`;
+      else if (c) html += `<div class="ap-box apx-go">${c.how === 'stdio' ? `Runs <code>${esc(c.command.join(' '))}</code> on this PC.` : c.signin === false ? 'Connects straight away; no account needed.' : 'Your browser opens once so you can sign in to your account. Claude only gets what that account can see.'}
+        ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
+        <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? 'Connecting…' : 'Connect'}</button></div>
+        ${c.how === 'stdio' ? '' : `<div class="apx-alt">Sign-in refused? Most apps can also be turned on in ${connectors}.</div>`}</div>`;
+      html += `<div class="apx-h">Details</div><dl class="apx-dl">
+        ${c?.url ? `<dt>Address</dt><dd><code>${esc(c.url)}</code></dd>` : ''}
+        ${i ? `<dt>Name in Claude Code</dt><dd><code>${esc(i.server)}</code></dd>` : ''}
+        <dt>Used by</dt><dd>${users.length ? users.map(esc).join(', ') : 'No employee yet. Name it in a skill, or just ask for it in the chat.'}</dd></dl>`;
+      html += `<p class="apx-fine">Only connect apps you trust. Claude reads what an app sends back, and an app that fetches outside content could carry instructions meant to mislead it.</p>`;
+    }
   }
   el.innerHTML = html;
   if (keep) for (const [id, v] of [['#apName', keep.name], ['#apTarget', keep.target], ['#apExtra', keep.extra]]) if (el.querySelector(id) && v != null) el.querySelector(id).value = v;
   for (const i of el.querySelectorAll('[data-keyin]')) if (keysTyped[i.dataset.keyin]) i.value = keysTyped[i.dataset.keyin];
+  const search = el.querySelector('#apSearch');
+  if (search && searching != null) { search.focus(); search.setSelectionRange(searching, searching); }
 }
 
+document.getElementById('detail').addEventListener('input', e => {
+  if (e.target.id !== 'apSearch') return;
+  appsPanel.q = e.target.value;
+  if (appsPanel.q) appsPanel.cat = 'All';
+  renderDetail();
+});
 document.getElementById('detail').addEventListener('change', e => { if (e.target.id === 'apScope') appsPanel.scope = e.target.value; });
 document.getElementById('detail').addEventListener('click', async e => {
   const fix = e.target.closest('[data-fixapp]');
@@ -1857,7 +1926,10 @@ document.getElementById('detail').addEventListener('click', async e => {
   if (!btn || selected !== APPS_PANEL) return;
   const act = btn.dataset.ap;
   const redraw = () => { appsPanel.drawn = ''; renderDetail(); };
-  if (act === 'open') { appsPanel.open = appsPanel.open === btn.dataset.key ? null : btn.dataset.key; appsPanel.err = ''; return redraw(); }
+  if (act === 'open') { appsPanel.open = btn.dataset.key; appsPanel.err = ''; redraw(); return document.getElementById('detail').scrollTo(0, 0); }
+  if (act === 'back') { appsPanel.open = null; appsPanel.err = ''; return redraw(); }
+  if (act === 'view') { appsPanel.view = btn.dataset.view; appsPanel.open = null; appsPanel.err = ''; return redraw(); }
+  if (act === 'cat') { appsPanel.cat = btn.dataset.cat; appsPanel.q = ''; return redraw(); }
   if (act === 'refresh') return api('/api/integrations/refresh', {});
   if (act === 'plugins') return document.dispatchEvent(new CustomEvent('claudeos:plugins'));
   if (act === 'acct') {
@@ -1921,11 +1993,13 @@ document.getElementById('detail').addEventListener('click', async e => {
     const r = await api('/api/integrations/add', body);
     appsPanel.busy = false;
     if (r.error) { appsPanel.err = r.error; return redraw(); }
-    appsPanel.open = null;
+    // a catalog app stays open on its page, which now shows its status; a custom one goes to Connected
+    if (!c) { appsPanel.open = null; appsPanel.view = 'connected'; }
     redraw();
-    toast(`Added: ${r.name}`, null, null, c && c.how !== 'stdio' ? 'Your browser opens so you can sign in.' : 'Checking that it connects…');
+    const signIn = c && c.how !== 'stdio' && c.signin !== false;
+    toast(`Added: ${c ? appMeta(c.key).title : r.name}`, null, null, signIn ? 'Your browser opens so you can sign in.' : 'Checking that it connects…');
     // a remote app signs in right away, so it's ready for the next message
-    if (c && c.how !== 'stdio') api('/api/integrations/login', { server: r.name });
+    if (signIn) api('/api/integrations/login', { server: r.name });
   }
 });
 

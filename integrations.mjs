@@ -4,22 +4,61 @@
 // "All projects" = user scope.
 import { execFile, spawn } from 'node:child_process';
 
-// Apps with an official MCP address (from the Claude Code docs) and how they connect. `connector`
-// apps come from claude.ai: you turn them on there, then they show up here by themselves.
+// The app directory on the Apps page. Addresses, descriptions and categories come from Anthropic's
+// connector directory (claude.com/connectors, read 2026-12-11). how: 'connector' = turned on in your
+// claude.ai account (Anthropic-hosted apps whose sign-in only works there; they then show up here by
+// themselves); 'http' = added to Claude Code here, signing in once in the browser; 'stdio' = runs on
+// this PC. signin: false = no account needed. featured = shown first.
+const app = (key, how, url, desc, cats, extra = {}) => ({ key, how, name: key, ...(url ? { url } : {}), desc, cats, ...extra });
 export const CATALOG = [
-  { key: 'gmail', how: 'connector' },
-  { key: 'googledrive', how: 'connector' },
-  { key: 'googlecalendar', how: 'connector' },
-  { key: 'canva', how: 'connector' },
-  { key: 'slack', how: 'connector' },
-  { key: 'notion', how: 'http', name: 'notion', url: 'https://mcp.notion.com/mcp' },
-  { key: 'linear', how: 'http', name: 'linear', url: 'https://mcp.linear.app/mcp' },
-  { key: 'asana', how: 'sse', name: 'asana', url: 'https://mcp.asana.com/sse' },
-  { key: 'hubspot', how: 'http', name: 'hubspot', url: 'https://mcp.hubspot.com/anthropic' },
-  { key: 'stripe', how: 'http', name: 'stripe', url: 'https://mcp.stripe.com' },
-  { key: 'sentry', how: 'http', name: 'sentry', url: 'https://mcp.sentry.dev/mcp' },
-  { key: 'blender', how: 'stdio', name: 'blender', command: ['uvx', 'blender-mcp'],
-    note: 'Needs uv (docs.astral.sh/uv) and the Blender MCP add-on (github.com/ahujasid/blender-mcp) running inside Blender.' },
+  app('gmail', 'connector', '', 'Draft replies, summarize threads and search your inbox', ['Communication'], { featured: true }),
+  app('googledrive', 'connector', '', 'Search, read and upload files', ['Productivity', 'Data & analytics'], { featured: true }),
+  app('googlecalendar', 'connector', '', 'Manage your schedule and coordinate meetings', ['Productivity'], { featured: true }),
+  app('slack', 'connector', '', 'Send messages, create canvases and fetch Slack data', ['Communication', 'Productivity'], { featured: true }),
+  app('microsoft365', 'connector', '', 'SharePoint, OneDrive, Outlook and Teams', ['Communication', 'Productivity'], { featured: true }),
+  app('canva', 'connector', '', 'Search, create, autofill and export Canva designs', ['Creative'], { featured: true }),
+  app('dropbox', 'connector', '', 'Search, organize and act on your Dropbox content', ['Productivity']),
+  app('salesforce', 'connector', '', 'Sell, serve and operate at scale with Salesforce', ['Sales & marketing']),
+  app('elevenlabs', 'connector', '', 'Manage your ElevenLabs voice agents', ['Creative']),
+  app('accuweather', 'connector', '', 'Hyper-local forecasts and alerts', ['Travel'], { signin: false }),
+  app('pubmed', 'connector', '', 'Search biomedical literature from PubMed', ['Health & science'], { signin: false }),
+  app('clinicaltrials', 'connector', '', 'Look up ClinicalTrials.gov studies', ['Health & science'], { signin: false }),
+  app('notion', 'http', 'https://mcp.notion.com/mcp', 'Search and update your Notion workspace', ['Productivity'], { featured: true }),
+  app('figma', 'http', 'https://mcp.figma.com/mcp', 'Diagrams and better code from your Figma designs', ['Creative'], { featured: true }),
+  app('atlassian', 'http', 'https://mcp.atlassian.com/v2/mcp', 'Jira, Confluence, Bitbucket and Loom', ['Productivity', 'Developer tools'], { featured: true }),
+  app('linear', 'http', 'https://mcp.linear.app/mcp', 'Manage issues, projects and team workflows', ['Productivity', 'Developer tools'], { featured: true }),
+  app('asana', 'http', 'https://mcp.asana.com/v2/mcp', 'Coordinate tasks, projects and goals', ['Productivity']),
+  app('monday', 'http', 'https://mcp.monday.com/mcp', 'Boards, items and workflows on monday.com', ['Productivity']),
+  app('clickup', 'http', 'https://mcp.clickup.com/mcp', 'Project management and collaboration', ['Productivity']),
+  app('todoist', 'http', 'https://ai.todoist.net/mcp', 'Search, complete and manage your tasks', ['Productivity']),
+  app('airtable', 'http', 'https://mcp.airtable.com/mcp', 'Bring your structured data to Claude', ['Data & analytics']),
+  app('box', 'http', 'https://mcp.box.com/', 'Search, edit and get insights on your Box content', ['Productivity', 'Data & analytics']),
+  app('miro', 'http', 'https://mcp.miro.com/', 'Read and create content on Miro boards', ['Creative', 'Productivity']),
+  app('zoom', 'http', 'https://mcp.zoom.us/mcp/zoom/streamable', 'Search, recap and act on your Zoom meetings', ['Communication', 'Productivity']),
+  app('granola', 'http', 'https://mcp.granola.ai/mcp', 'Your meeting notes, summaries and transcripts', ['Productivity']),
+  app('zapier', 'http', 'https://mcp.zapier.com/api/v1/connect', 'Automate workflows across thousands of apps', ['Productivity'], { featured: true }),
+  app('intercom', 'http', 'https://mcp.intercom.com/mcp', 'Customer conversations and insights', ['Communication', 'Sales & marketing']),
+  app('hubspot', 'http', 'https://mcp.hubspot.com/anthropic', 'CRM context for every answer and action', ['Sales & marketing']),
+  app('adobe', 'http', 'https://adobe-creativity.adobe.io/mcp', 'Design, combine and edit with Adobe tools', ['Creative']),
+  app('webflow', 'http', 'https://mcp.webflow.com/mcp', 'Design pages, manage CMS content and launch sites', ['Creative', 'Developer tools']),
+  app('wix', 'http', 'https://mcp.wix.com/mcp', 'Build and manage a website or online store', ['Creative', 'Commerce & shopping']),
+  app('wordpress', 'http', 'https://public-api.wordpress.com/wpcom/v2/mcp/v1', 'Build and publish with WordPress.com', ['Creative']),
+  app('shopify', 'http', 'https://setup.shopify.com/mcp', 'Build, manage and analyze your Shopify store', ['Commerce & shopping'], { signin: false }),
+  app('stripe', 'http', 'https://mcp.stripe.com', 'Payments and financial infrastructure', ['Financial services']),
+  app('paypal', 'http', 'https://mcp.paypal.com/mcp', 'Your PayPal payments platform', ['Financial services']),
+  app('square', 'http', 'https://mcp.squareup.com/mcp', 'Transactions, merchant and payment data', ['Financial services']),
+  app('supabase', 'http', 'https://mcp.supabase.com/mcp', 'Manage databases, authentication and storage', ['Developer tools', 'Data & analytics']),
+  app('vercel', 'http', 'https://mcp.vercel.com/', 'Analyze, debug and manage deployments', ['Developer tools']),
+  app('netlify', 'http', 'https://mcp.netlify.com/mcp', 'Create, deploy and manage websites', ['Developer tools']),
+  app('cloudflare', 'http', 'https://bindings.mcp.cloudflare.com/mcp', 'Compute, storage and AI on Cloudflare', ['Developer tools']),
+  app('sentry', 'http', 'https://mcp.sentry.dev/mcp', 'Search, query and debug errors', ['Developer tools']),
+  app('huggingface', 'http', 'https://huggingface.co/mcp?login&gradio=none', 'The Hugging Face Hub and Gradio apps', ['Developer tools']),
+  app('mapbox', 'http', 'https://mcp.mapbox.com/mcp', 'Geocoding, place search, routing and maps', ['Travel', 'Developer tools']),
+  app('expedia', 'http', 'https://www.expedia.com/mcp', 'Search flights and hotels with live prices', ['Travel'], { signin: false }),
+  app('strava', 'http', 'https://mcp.strava.com/mcp', 'Analyze and explore your Strava activities', ['Health & science']),
+  app('consensus', 'http', 'https://mcp.consensus.app/mcp', 'Explore scientific research', ['Health & science']),
+  app('blender', 'stdio', '', 'Build and edit 3D scenes in your Blender', ['Creative'], { command: ['uvx', 'blender-mcp'],
+    note: 'Needs uv (docs.astral.sh/uv) and the Blender MCP add-on (github.com/ahujasid/blender-mcp) running inside Blender.' }),
 ];
 export const CONNECTORS_URL = 'https://claude.ai/settings/connectors';
 
