@@ -45,12 +45,12 @@ await build({
 // 2. the page: three.js bundled into app.js, so no import map is needed
 await build({
   entryPoints: [path.join(ROOT, 'public', 'app.js')], outfile: path.join(WORK, 'www', 'app.js'),
-  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['/events.js', '/markdown.js', '/preview.js'], logLevel: 'warning',
+  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['/events.js', '/markdown.js', '/preview.js', '/messenger.js'], logLevel: 'warning',
 });
 // desk.js with xterm.js inside (the Terminal tab), and xterm's stylesheet where the page links it
 await build({
   entryPoints: [path.join(ROOT, 'public', 'desk.js')], outfile: path.join(WORK, 'www', 'desk.js'),
-  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['/events.js'], logLevel: 'warning',
+  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['/events.js', '/preview.js'], logLevel: 'warning',
 });
 const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace(/<script type="importmap">[\s\S]*?<\/script>\s*/, '');
 fs.writeFileSync(path.join(WORK, 'www', 'index.html'), html);

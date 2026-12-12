@@ -9,7 +9,7 @@ import { events } from '/events.js';
 import { SphereStatus } from './sphere-status.js';
 import { APPS, appForServer, normServer } from './apps.js';
 import * as office from './office.js';
-import * as mx from './messenger.js';
+import * as mx from '/messenger.js'; // one shared copy with chat.js (the build leaves it out of app.js)
 import { modelTier, effortLevel, rating, modelFamily, runQuality, needsWork, weakRun } from './minds.js';
 
 const TOKEN = window.CLAUDEOS_TOKEN;
