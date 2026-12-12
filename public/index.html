@@ -43,6 +43,38 @@
     display: flex; flex-direction: column; overflow: hidden; }
   #asideGrip { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
   #asideGrip:hover, #asideGrip.drag { background: linear-gradient(90deg, rgba(217,119,87,0.5), transparent); }
+  #asideGrip::after { content: ''; position: absolute; left: 1px; top: 50%; width: 4px; height: 46px; margin-top: -23px; border-radius: 2px; background: var(--line); }
+  #asideGrip:hover::after, #asideGrip.drag::after { background: #d97757; }
+  /* the bar on top of the chat: drag it (or press Pop out) to float the chat as a window; dock puts it back */
+  #asideBar { flex-shrink: 0; display: flex; align-items: center; justify-content: center; position: relative; height: 18px; cursor: grab; touch-action: none; user-select: none; }
+  #asideBar i { width: 46px; height: 4px; border-radius: 2px; background: var(--line); }
+  #asideBar:hover i { background: #d97757; }
+  #asideBar.drag { cursor: grabbing; }
+  #asidePop { position: absolute; right: 8px; top: 1px; height: 16px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--dim); font: 11px/16px inherit; font-family: inherit; cursor: pointer; }
+  #asidePop:hover { color: var(--text); background: rgba(255,255,255,.08); }
+  .win-edge { display: none; position: absolute; z-index: 6; touch-action: none; }
+  @media (min-width: 761px) {
+    :root.chat-float body > aside { left: var(--win-x) !important; top: var(--win-y) !important; width: var(--win-w) !important; height: var(--win-h) !important;
+      right: auto !important; bottom: auto !important; max-width: none; z-index: 14; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+    :root.chat-float #asideGrip { display: none; }
+    :root.chat-float .win-edge { display: block; }
+    :root.chat-float #asideBar { height: 22px; }
+    :root.chat-float #asidePop { top: 3px; }
+    .win-edge[data-edge="n"] { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+    .win-edge[data-edge="s"] { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+    .win-edge[data-edge="e"] { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+    .win-edge[data-edge="w"] { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+    .win-edge[data-edge="ne"] { right: 0; top: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+    .win-edge[data-edge="sw"] { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+    .win-edge[data-edge="nw"] { left: 0; top: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+    .win-edge[data-edge="se"] { right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize;
+      background: linear-gradient(135deg, transparent 50%, var(--line) 50%, var(--line) 58%, transparent 58%, transparent 70%, var(--line) 70%, var(--line) 78%, transparent 78%); }
+    :root.chat-float[data-view="simple"] .hud { right: 16px; }
+    :root.chat-float[data-view="simple"] #projectBar { max-width: calc(100% - 40px); }
+    :root.chat-float #plugins { right: 16px; width: min(760px, calc(100vw - 32px)); }
+    :root.chat-float #preview { right: 16px; width: min(820px, calc(100vw - 32px)); }
+  }
+  @media (max-width: 760px) { #asidePop { display: none; } #asideBar { cursor: default; } }
   aside.bench-wide { width: max(var(--aside-w, 380px), 760px); }
   aside header { overflow-x: auto; flex-shrink: 0; display: flex; border-bottom: 1px solid var(--line); }
   aside header button { flex: 1; min-width: max-content; padding-left: 8px !important; padding-right: 8px !important; background: none; border: 0; color: var(--dim); padding: 12px 0; font: inherit; cursor: pointer; }
@@ -1023,6 +1055,9 @@
 <section id="opsStream" aria-label="What the team is doing"><div id="opsGrip" title="Drag to make the chat taller or shorter (double-click: back to normal)"></div><h2>What the team is doing <span id="opsStreamState"></span></h2><div id="opsTicker" role="log" aria-live="off">Nothing running right now.</div></section>
 <aside>
   <div id="asideGrip" title="Drag to make the panel wider (double-click: back to normal)"></div>
+  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><i aria-hidden="true"></i><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button></div>
+  <div class="win-edge" data-edge="n"></div><div class="win-edge" data-edge="s"></div><div class="win-edge" data-edge="e"></div><div class="win-edge" data-edge="w"></div>
+  <div class="win-edge" data-edge="ne"></div><div class="win-edge" data-edge="nw"></div><div class="win-edge" data-edge="se"></div><div class="win-edge" data-edge="sw"></div>
   <header>
     <button data-tab="chat" aria-selected="true">Chat</button>
     <button data-tab="memory" aria-selected="false">Memory</button>

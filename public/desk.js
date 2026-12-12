@@ -37,6 +37,93 @@ grip.addEventListener('pointerdown', e => {
 });
 grip.addEventListener('dblclick', () => { setWidth(0); localStorage.removeItem('claudeos.asideWidth'); });
 
+// ---------- Pop-out chat window ----------
+// Press "Pop out" (or drag the bar on top of the panel) and the chat floats like a window: drag the bar to
+// move it, any edge or corner to resize it, "Dock" to put it back. Where and how big is remembered on this PC.
+const aside = grip.parentElement;
+const root = document.documentElement;
+const popBtn = document.getElementById('asidePop');
+const bar = document.getElementById('asideBar');
+const WIN_KEY = 'claudeos.chatWindow';
+const MIN_W = 320, MIN_H = 260;
+let win = null; // { x, y, w, h } while floating
+try { win = JSON.parse(localStorage.getItem(WIN_KEY) || 'null'); } catch { win = null; }
+const narrow = () => innerWidth <= 760;
+function fit(r) {
+  const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16));
+  const h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
+  // keep at least the bar on screen so the window can always be grabbed again
+  const x = Math.max(80 - w, Math.min(r.x, innerWidth - 80));
+  const y = Math.max(0, Math.min(r.y, innerHeight - 30));
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+function applyWin() {
+  const on = !!win;
+  root.classList.toggle('chat-float', on);
+  popBtn.textContent = on ? '⇥ Dock' : '⧉ Pop out';
+  popBtn.title = on ? 'Put the chat back on the side' : 'Pop the chat out into a window you can move and resize';
+  if (!on) return;
+  win = fit(win);
+  for (const k of ['x', 'y', 'w', 'h']) root.style.setProperty(`--win-${k}`, `${win[k]}px`);
+}
+const saveWin = () => { if (win) localStorage.setItem(WIN_KEY, JSON.stringify(win)); else localStorage.removeItem(WIN_KEY); };
+function popOut(at) {
+  const r = aside.getBoundingClientRect();
+  const w = Math.min(r.width || 420, 520), h = Math.min(r.height || 600, Math.max(MIN_H, innerHeight - 160));
+  win = at ? { x: at.x - w / 2, y: at.y - 10, w, h } : { x: (innerWidth - w) / 2, y: Math.max(16, (innerHeight - h) / 2), w, h };
+  applyWin(); saveWin();
+}
+function dock() { win = null; applyWin(); saveWin(); }
+popBtn.addEventListener('click', () => (win ? dock() : popOut()));
+popBtn.addEventListener('pointerdown', e => e.stopPropagation());
+// dragging the bar moves the window; dragging it while docked tears the chat off into a window
+bar.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || narrow()) return;
+  e.preventDefault();
+  bar.setPointerCapture(e.pointerId);
+  const sx = e.clientX, sy = e.clientY;
+  let start = win && { ...win };
+  const move = ev => {
+    if (!start) { // docked: pop out once the pointer has really moved
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      popOut({ x: ev.clientX, y: ev.clientY });
+      start = { ...win, x: win.x - (ev.clientX - sx), y: win.y - (ev.clientY - sy) };
+    }
+    bar.classList.add('drag');
+    win = { ...start, x: start.x + ev.clientX - sx, y: start.y + ev.clientY - sy };
+    applyWin();
+  };
+  const up = () => { bar.classList.remove('drag'); bar.removeEventListener('pointermove', move); saveWin(); };
+  bar.addEventListener('pointermove', move);
+  bar.addEventListener('pointerup', up, { once: true });
+  bar.addEventListener('pointercancel', up, { once: true });
+});
+bar.addEventListener('dblclick', e => { if (e.target !== popBtn && !narrow()) (win ? dock() : popOut()); });
+// edges and corners resize the floating window
+for (const edge of aside.querySelectorAll('.win-edge')) {
+  edge.addEventListener('pointerdown', e => {
+    if (!win || e.button !== 0) return;
+    e.preventDefault();
+    edge.setPointerCapture(e.pointerId);
+    const dir = edge.dataset.edge, sx = e.clientX, sy = e.clientY, s = { ...win };
+    const move = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      const r = { ...s };
+      if (dir.includes('e')) r.w = s.w + dx;
+      if (dir.includes('s')) r.h = s.h + dy;
+      if (dir.includes('w')) { r.w = Math.max(MIN_W, s.w - dx); r.x = s.x + s.w - r.w; }
+      if (dir.includes('n')) { r.h = Math.max(MIN_H, s.h - dy); r.y = s.y + s.h - r.h; }
+      win = r; applyWin();
+    };
+    const up = () => { edge.removeEventListener('pointermove', move); saveWin(); };
+    edge.addEventListener('pointermove', move);
+    edge.addEventListener('pointerup', up, { once: true });
+    edge.addEventListener('pointercancel', up, { once: true });
+  });
+}
+addEventListener('resize', () => { if (win) applyWin(); });
+applyWin();
+
 // ---------- Terminal ----------
 // Each tab is a real console on the server (ConPTY); here xterm.js draws it and sends your keys, so
 // vim, less, htop, colours, Tab completion and Ctrl+C work as in any terminal.

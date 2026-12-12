@@ -42,6 +42,28 @@ try {
  await page.emulateMedia({colorScheme:'dark'}); await page.waitForTimeout(300);
  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
  await page.screenshot({path:path.join(home,'simple-dark.png')});
+ // the chat panel resizes from its left edge, pops out into a window you move by its bar and resize by its edges, and docks back
+ const box=()=>page.locator('aside').boundingBox();
+ let a=await box(); await page.mouse.move(a.x+2,a.y+300); await page.mouse.down(); await page.mouse.move(a.x-150,a.y+300,{steps:5}); await page.mouse.up();
+ assert.ok(Math.abs((await box()).width-(a.width+152))<4,'docked chat widens');
+ await page.locator('#asidePop').click();
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('chat-float')),true);
+ assert.equal(await page.locator('#asidePop').textContent(),'⇥ Dock');
+ a=await box(); await page.mouse.move(a.x+a.width/2,a.y+8); await page.mouse.down(); await page.mouse.move(400,150,{steps:6}); await page.mouse.up();
+ let b=await box(); assert.ok(Math.abs(b.x+b.width/2-400)<4 && Math.abs(b.y+8-150)<4,'window moves with the bar');
+ await page.mouse.move(b.x+b.width-7,b.y+b.height-7); await page.mouse.down(); await page.mouse.move(b.x+b.width+93,b.y+b.height-107,{steps:6}); await page.mouse.up();
+ let c=await box(); assert.ok(Math.abs(c.width-b.width-100)<4 && Math.abs(c.height-b.height+100)<4,'window resizes from the corner');
+ await page.mouse.move(c.x+2,c.y+c.height/2); await page.mouse.down(); await page.mouse.move(c.x-48,c.y+c.height/2,{steps:4}); await page.mouse.up();
+ let d=await box(); assert.ok(Math.abs(d.x-c.x+50)<4 && Math.abs(d.width-c.width-50)<4,'window resizes from the left edge');
+ await page.locator('#input').fill('still typing in a window'); assert.equal(await page.locator('#input').inputValue(),'still typing in a window');
+ await page.screenshot({path:path.join(home,'chat-window.png')});
+ await page.reload(); await page.waitForFunction(()=>document.documentElement.classList.contains('chat-float'));
+ const e=await box(); assert.ok(Math.abs(e.x-d.x)<2 && Math.abs(e.width-d.width)<2,'window remembered after reload');
+ await page.locator('#asidePop').click();
+ assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('chat-float')),false);
+ a=await box(); assert.ok(Math.abs(a.x+a.width-1424)<2,'docked back on the right');
+ await page.locator('#asideGrip').dblclick();
+ await page.locator('#input').fill('');
  // ⚙ → View → Advanced brings the operations layout back
  await page.locator('#settingsBtn').click(); await page.locator('#viewPick').selectOption('advanced');
  await page.keyboard.press('Escape'); await page.locator('h1').click({force:true}); // close the menu without touching the 3D view
