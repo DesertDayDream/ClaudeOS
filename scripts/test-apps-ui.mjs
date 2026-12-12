@@ -20,7 +20,7 @@ const child = spawn(process.execPath, ['server.mjs'], { cwd: root, windowsHide: 
 let logs = ''; child.stdout.on('data', d => logs += d); child.stderr.on('data', d => logs += d);
 let browser;
 try {
-  for (let i = 0; i < 100; i++) { try { const r = await fetch('http://localhost:4800/api/state'); if (r.ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
+  for (let i = 0; i < 100; i++) { try { const r = await fetch('http://localhost:4800/'); if (r.ok) break; } catch {} await new Promise(r => setTimeout(r, 100)); }
   browser = await chromium.launch({ channel: 'msedge', headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), errors = [];
   page.on('pageerror', e => errors.push(e.message));

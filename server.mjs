@@ -1157,12 +1157,19 @@ const server = http.createServer((req, res) => {
     || url.pathname.startsWith('/api/desk/') || url.pathname.startsWith('/api/terminal') || url.pathname === '/api/git' || url.pathname.startsWith('/api/git/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/open-file' || url.pathname === '/api/voice-typing' || url.pathname === '/api/preview' || url.pathname === '/api/settings' || url.pathname === '/api/update' || url.pathname === '/api/limits' || url.pathname.startsWith('/api/codex') || url.pathname.startsWith('/api/schedules') || url.pathname.startsWith('/api/plugins')) {
     return handleApi(req, res, url).catch(err => json(res, 500, { error: err.message }));
   }
+  // the live state names brains, chats and folders, so it needs the page's token like the rest of the API
+  // (EventSource can't send headers, so /api/events takes it as ?token=)
+  const allowed = (req.headers['x-claudeos-token'] || url.searchParams.get('token')) === TOKEN
+    && (!req.headers.origin || LOCAL_HOSTS.has(req.headers.origin.replace(/^https?:\/\//, '')));
   if (url.pathname === '/api/state') {
+    if (!allowed) return json(res, 403, { error: 'forbidden' });
     res.writeHead(200, { 'content-type': 'application/json' });
     return res.end(JSON.stringify(last));
   }
   if (url.pathname === '/api/events') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+    // a page from an earlier start has a stale token: tell it only which start this is, so it reloads
+    if (!allowed) { res.write(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ boot: BOOT })}\n\n`); return res.end(); }
     res.write(`event: hello\ndata: ${JSON.stringify({ boot: BOOT, version: appVersion(), updated: updater.status().last })}\n\n`);
     res.write(`data: ${JSON.stringify(last)}\n\n`);
     clients.add(res);
