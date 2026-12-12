@@ -42,7 +42,7 @@ Everything is included. On first start ClaudeOS offers to install [Claude Code](
 - **Live preview:** links to a local dev server (`http://localhost:…`) open in the panel beside the chat with an address bar (Ctrl+click: your browser). Claude can open it too (`show_preview`) after starting a server in the Terminal tab.
 - **Scheduled tasks** (⏰ in the chat bar, `/schedule`, or ask Claude): a prompt that runs once or every few hours, day, weekday or week, each run as a new chat; you're notified when it answers. ClaudeOS has to be running; a run missed while it was closed happens when it starts.
 - **Plugins:** *Plugins…* in the Apps panel (or `/plugins`) browses every plugin of your Claude Code marketplaces, installs, uninstalls and turns them on and off, and adds marketplaces. A command a marketplace wants to run is shown to you first.
-- **Voice:** 🎤 dictates into the message box (the browser's speech recognition; needs the internet and the microphone).
+- **Voice:** 🎤 dictates into the message box. In the Windows desktop app it opens Windows voice typing (Win + H, free and built in); in a browser it uses the browser's speech recognition (needs the internet and the microphone).
 - **Theme:** ⚙ → Theme: dark, light or the same as your computer. The 3D view stays a night sky.
 - **Fast replies:** each chat keeps its Claude running between messages, so a follow-up starts answering in a second or two instead of relaunching Claude. An idle chat's Claude quits after 20 minutes and starts again (where the chat left off) at your next message.
 - **Attachments:** paste a screenshot (Ctrl+V), drop files on the chat, or click 📎. Files are saved in the brain's `attachments/` folder; images go to Claude directly and show as thumbnails in the chat.

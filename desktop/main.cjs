@@ -305,6 +305,18 @@ function notify(value) {
   notification.on('click', showWindow);
   notification.show();
 }
+// Windows voice typing (Win+H): free, built into Windows 10/11, types into the focused field.
+// Electron's own speech recognition can't reach Google's speech service, so the 🎤 button uses this.
+const VOICE_TYPING = 'Add-Type -Namespace W -Name K -MemberDefinition \'[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);\';'
+  + '[W.K]::keybd_event(0x5B,0,0,[UIntPtr]::Zero);[W.K]::keybd_event(0x48,0,0,[UIntPtr]::Zero);'
+  + '[W.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero);[W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)';
+function voiceTyping() {
+  if (process.platform !== 'win32') return { error: 'Voice typing (Win+H) is a Windows feature.' };
+  if (!win || win.isDestroyed()) return { error: 'The ClaudeOS window is not open.' };
+  win.focus();
+  return new Promise(resolve => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', VOICE_TYPING],
+    { windowsHide: true, timeout: 15000 }, error => resolve(error ? { error: 'Could not start Windows voice typing.' } : { ok: true })));
+}
 async function onMessage(message) {
   if (!message || typeof message.type !== 'string') return;
   const value = message.value || {};
@@ -327,6 +339,7 @@ async function onMessage(message) {
         if (MAC) setMacLogin(!!value.enabled);
         else app.setLoginItemSettings({ openAtLogin: !!value.enabled, name: 'ClaudeOS', path: process.execPath, args: ['--background'] });
         reply({ ok: true }); break;
+      case 'desktop-voice-typing': reply(await voiceTyping()); break;
       case 'desktop-update-check': checkUpdates(); break;
       case 'desktop-update-install':
         if (value.installer) {

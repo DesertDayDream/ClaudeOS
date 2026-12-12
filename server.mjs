@@ -42,7 +42,7 @@ import { IS_EXE, helper, memoryServer, hookCommand, templatesDir, pageFile, load
 import { startTray } from './tray.mjs';
 import { createDesktop, openPage as openWindow, showPage as showWindow } from './desktop.mjs';
 import { createUpdater } from './update.mjs';
-import { IS_DESKTOP, desktopEvent } from './desktop-bridge.mjs';
+import { IS_DESKTOP, desktopEvent, desktopRequest } from './desktop-bridge.mjs';
 
 const HOME = os.homedir();
 const CLAUDE = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude'));
@@ -933,6 +933,8 @@ async function handleApi(req, res, url) {
     if (!file) return json(res, 200, { error: 'No file.' });
     return json(res, 200, previews.ofFile(path.resolve(chat ? chat.chatFolder(chat.currentId()) : HOME, file)));
   }
+  // the 🎤 button in the desktop app on Windows: open the system's voice typing (Win+H)
+  if (url.pathname === '/api/voice-typing') return json(res, 200, IS_DESKTOP ? await desktopRequest('desktop-voice-typing') : { error: 'Not the desktop app.' });
   if (url.pathname === '/api/open-file') return json(res, 200, await openFile(body.path, chat ? chat.chatFolder(chat.currentId()) : HOME));
   if (url.pathname === '/api/artifacts/delete') return json(res, 200, artifacts.remove(String(body.id || '')));
   if (url.pathname.startsWith('/api/brains/')) {
@@ -1149,7 +1151,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/benchmark' || url.pathname.startsWith('/benchmark/')) return benchmark.handle(req, res, url);
   if (url.pathname.startsWith('/api/chat') || url.pathname.startsWith('/api/approval') || url.pathname.startsWith('/api/brains') || url.pathname.startsWith('/api/memory') || url.pathname === '/api/handoff' || url.pathname.startsWith('/api/skill') || url.pathname.startsWith('/api/integrations') || url.pathname === '/api/fs' || url.pathname === '/api/health' || url.pathname === '/api/accounts'
     || url.pathname.startsWith('/api/inbox') || url.pathname === '/api/manager' || url.pathname === '/api/brief' || url.pathname === '/api/org' || url.pathname === '/api/grade' || url.pathname.startsWith('/api/employee')
-    || url.pathname.startsWith('/api/desk/') || url.pathname.startsWith('/api/terminal') || url.pathname === '/api/git' || url.pathname.startsWith('/api/git/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/open-file' || url.pathname === '/api/preview' || url.pathname === '/api/settings' || url.pathname === '/api/update' || url.pathname === '/api/limits' || url.pathname.startsWith('/api/codex') || url.pathname.startsWith('/api/schedules') || url.pathname.startsWith('/api/plugins')) {
+    || url.pathname.startsWith('/api/desk/') || url.pathname.startsWith('/api/terminal') || url.pathname === '/api/git' || url.pathname.startsWith('/api/git/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/open-file' || url.pathname === '/api/voice-typing' || url.pathname === '/api/preview' || url.pathname === '/api/settings' || url.pathname === '/api/update' || url.pathname === '/api/limits' || url.pathname.startsWith('/api/codex') || url.pathname.startsWith('/api/schedules') || url.pathname.startsWith('/api/plugins')) {
     return handleApi(req, res, url).catch(err => json(res, 500, { error: err.message }));
   }
   if (url.pathname === '/api/state') {

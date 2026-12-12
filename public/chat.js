@@ -1197,9 +1197,18 @@ setInterval(() => (isCodex() ? loadLimits() : showLimits()), 60000);
 const micBtn = document.getElementById('micBtn');
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
-if (!Speech) micBtn.hidden = true;
-micBtn.addEventListener('click', () => {
+// The desktop app can't use the browser's speech service (it needs Google's keys), so on Windows
+// the button opens the system's free voice typing (Win+H), which types into the focused message box.
+const WIN_DESKTOP = /Electron\//.test(navigator.userAgent) && /Windows/.test(navigator.userAgent);
+if (!Speech && !WIN_DESKTOP) micBtn.hidden = true;
+micBtn.addEventListener('click', async () => {
   if (rec) { rec.stop(); return; }
+  if (WIN_DESKTOP) {
+    input.focus();
+    const r = await api('/api/voice-typing', {}).catch(() => ({ error: 'offline' }));
+    if (!r.error) return;
+    if (!Speech) return alert('Windows voice typing did not start. Click in the message box and press Win + H.');
+  }
   rec = new Speech();
   rec.continuous = true;
   rec.interimResults = true;
@@ -1217,7 +1226,7 @@ micBtn.addEventListener('click', () => {
   };
   rec.onerror = e => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('ClaudeOS can\'t use the microphone. Allow it for this page (the icon at the right of the address bar, or Windows Settings → Privacy → Microphone).');
-    else if (e.error === 'network') alert('Dictation needs the internet: the browser sends the audio to its speech service.');
+    else if (e.error === 'network') alert('Dictation could not reach the speech service. Use your system\'s dictation instead: Win + H on Windows, or press Fn twice (Edit → Start Dictation) on a Mac.');
   };
   rec.onend = () => { rec = null; micBtn.classList.remove('on'); micBtn.title = 'Dictate (click again to stop)'; input.focus(); };
   rec.start();
