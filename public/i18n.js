@@ -15,14 +15,32 @@
   var dict = lang === 'es' ? (window.I18N_ES || {}) : {};
   var exact = new Map(), patterns = [], cache = new Map();
   var norm = function (s) { return s.replace(/\s+/g, ' ').trim(); };
-  var reEsc = function (s) { return s.replace(/[.*+?^$()|[\]\\]/g, '\\$&'); };
   Object.keys(dict).forEach(function (k) {
     if (k.indexOf('{}') < 0) { exact.set(norm(k), dict[k]); return; }
-    var parts = norm(k).split('{}').map(reEsc);
-    patterns.push({ re: new RegExp('^' + parts.join('(.*?)') + '$'), to: dict[k] });
+    var lits = norm(k).split('{}');
+    patterns.push({ lits: lits, size: lits.join('').length, to: dict[k] });
   });
   // the longest (most specific) pattern first
-  patterns.sort(function (a, b) { return b.re.source.length - a.re.source.length; });
+  patterns.sort(function (a, b) { return b.size - a.size; });
+  // "{} of {} runs" against a text: the parts between the literals, or null. Each literal is found at its first
+  // place after the one before (what a lazy regex would pick), so it is linear: regexes like ^(.*?)(.*?)… · (.*?)$
+  // backtrack for seconds on a long line and froze the page.
+  function match(lits, s) {
+    var first = lits[0], last = lits[lits.length - 1];
+    if (s.length < first.length + last.length || s.lastIndexOf(first, 0) !== 0) return null;
+    var end = s.length - last.length;
+    if (s.indexOf(last, end) !== end) return null;
+    var caps = [], at = first.length;
+    for (var i = 1; i < lits.length - 1; i++) {
+      var j = lits[i] ? s.indexOf(lits[i], at) : at;
+      if (j < 0 || j + lits[i].length > end) return null;
+      caps.push(s.slice(at, j));
+      at = j + lits[i].length;
+    }
+    if (at > end) return null;
+    caps.push(s.slice(at, end));
+    return caps;
+  }
 
   function fill(to, caps) {
     var i = 0;
@@ -31,8 +49,8 @@
   function one(s) {
     if (exact.has(s)) return exact.get(s);
     for (var i = 0; i < patterns.length; i++) {
-      var m = patterns[i].re.exec(s);
-      if (m) return fill(patterns[i].to, m.slice(1));
+      var m = match(patterns[i].lits, s);
+      if (m) return fill(patterns[i].to, m);
     }
     return null;
   }

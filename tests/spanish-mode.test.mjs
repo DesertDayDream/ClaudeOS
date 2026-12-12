@@ -5,6 +5,7 @@ import { PassThrough, Writable } from 'node:stream';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { createChat } from '../chat.mjs';
 import { langOf } from '../desktop.mjs';
 
@@ -38,4 +39,31 @@ test('the system language picks Spanish only for Spanish', () => {
   assert.equal(langOf('en-US'), 'en');
   assert.equal(langOf('pt-BR'), 'en');
   assert.equal(langOf(''), 'en');
+});
+
+// the page's translator (i18n.js) in Spanish, outside a browser
+function spanishT() {
+  const ctx = { window: {}, navigator: { languages: ['es-MX'] }, localStorage: { getItem: () => 'es', setItem() {} },
+    document: { documentElement: {}, body: null, addEventListener() {} }, location: { reload() {} },
+    CanvasRenderingContext2D: { prototype: { fillText() {}, strokeText() {}, measureText() {} } } };
+  ctx.window.alert = ctx.window.confirm = ctx.window.prompt = () => {};
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(new URL('../public/i18n-es.js', import.meta.url), 'utf8'), ctx);
+  vm.runInContext(`(function (window) {${fs.readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8')}})(window)`, ctx);
+  return ctx.window.t;
+}
+
+test('the translator fills patterns and leaves unknown text alone', () => {
+  const t = spanishT();
+  assert.equal(t('5 min ago'), 'hace 5 min');
+  assert.equal(t('3 words · 2 sections · 1 examples · 4 files'), '3 palabras · 2 secciones · 1 ejemplos · 4 archivos');
+  assert.equal(t('zzz qqq'), 'zzz qqq');
+});
+
+test('a long line translates at once (0.3.57 froze the page backtracking through patterns)', () => {
+  const t = spanishT();
+  const line = 'Running tool · done (ok) of 3 runs: '.repeat(600) + 'z';
+  const start = Date.now();
+  t(line);
+  assert.ok(Date.now() - start < 500, `took ${Date.now() - start} ms`);
 });
