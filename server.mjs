@@ -1179,7 +1179,7 @@ const server = http.createServer((req, res) => {
     let content = pageLanguage(macWording(localizeHtml(html.toString('utf8'), messages).replace('__CLAUDEOS_TOKEN__', TOKEN)), lang, messages);
     const headers = { 'content-type': 'text/html', 'cache-control': 'no-store' };
     if (IS_DESKTOP) {
-      content = content.replace('<html lang="en">', '<html lang="en" data-desktop="true">');
+      content = content.replace('<html ', '<html data-desktop="true" ');
       const hashes = [...content.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
         .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes))
         .map(([, , code]) => `'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`);
