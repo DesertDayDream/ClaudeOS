@@ -29,21 +29,21 @@ function render() {
   const waiting = s.inbox.filter(x => x.status === 'new'), sent = s.inbox.filter(x => x.status === 'sent');
   const count = waiting.length + s.files.length;
   queueEl.hidden = !count && !sent.length && !err;
-  let html = `<div class="qh"><span>Queued for the team · ${count}</span>${count ? `<button type="button" class="btn mini primary" data-q="run" ${s.chatting ? 'disabled title="The Manager is answering; wait for it"' : 'title="The Manager briefs everything queued at once and splits the work between the employees"'}>Send to team</button>` : ''}</div>`;
-  for (const x of waiting) html += `<div class="qi"><span>${esc(x.text)}${x.files?.length ? ` <em>· ${x.files.length} file${x.files.length > 1 ? 's' : ''}</em>` : ''}</span><button type="button" class="btn mini" data-q="remove" data-id="${x.id}" title="Remove">×</button></div>`;
-  for (const x of sent) html += `<div class="qi"><span>${esc(x.text)}</span><em>with the Manager</em></div>`;
+  let html = `<div class="qh"><span>${$t.h('Queued for the team · {}', count)}</span>${count ? `<button type="button" class="btn mini primary" data-q="run" ${s.chatting ? 'disabled title="The Manager is answering; wait for it"' : 'title="The Manager briefs everything queued at once and splits the work between the employees"'}>${$t.h('Send to team')}</button>` : ''}</div>`;
+  for (const x of waiting) html += `<div class="qi"><span>${esc(x.text)}${x.files?.length ? ` <em>${$t.h('· {} file{}', x.files.length, x.files.length > 1 ? 's' : '')}</em>` : ''}</span><button type="button" class="btn mini" data-q="remove" data-id="${x.id}" title="${$t.a('Remove')}">×</button></div>`;
+  for (const x of sent) html += `<div class="qi"><span>${esc(x.text)}</span><em>${$t.h('with the Manager')}</em></div>`;
   for (const f of s.files) html += `<div class="qi"><span><code>${esc(f.path)}</code></span><em>${size(f.size)}</em></div>`;
   if (err) html += `<div class="ib-err">${esc(err)}</div>`;
   queueEl.innerHTML = html;
 
   const briefs = [...s.briefs].reverse().slice(0, 5);
-  briefsEl.innerHTML = briefs.length ? `<div class="runs-h">Briefs${s.busy ? ' <button type="button" class="btn mini danger" data-q="stop">Stop the team</button>' : ''}</div>${briefs.map(briefCard).join('')}` : '';
+  briefsEl.innerHTML = briefs.length ? `<div class="runs-h">${$t.h('Briefs{}', s.busy ? (' <button type="button" class="btn mini danger" data-q="stop">' + $t.h('Stop the team') + '</button>') : '')}</div>${briefs.map(briefCard).join('')}` : '';
 }
 
 function briefCard(b) {
   const done = b.tasks.filter(t => t.status === 'done').length;
   const cost = b.tasks.map(t => t.usage).reduce((a, u) => a + (u?.cost || 0), 0);
-  let html = `<div class="brief ${b.status}"><div class="bt"><b>${esc(b.title || 'New brief')}</b><span>${BRIEF[b.status] || b.status}${b.tasks.length ? ` · ${done}/${b.tasks.length} done` : ''}${cost ? ` · ≈$${cost.toFixed(2)}` : ''}</span></div>`;
+  let html = `<div class="brief ${b.status}"><div class="bt"><b>${esc(b.title || $t('New brief'))}</b><span>${BRIEF[b.status] || b.status}${b.tasks.length ? (' ' + $t('· {}/{} done', done, b.tasks.length)) : ''}${cost ? ` · ≈$${cost.toFixed(2)}` : ''}</span></div>`;
   if (b.summary) html += `<div class="bs">${esc(b.summary)}</div>`;
   if (b.error) html += `<div class="ib-err">${esc(b.error)}</div>`;
   for (const t of b.tasks) {

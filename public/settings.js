@@ -30,21 +30,21 @@ function draw() {
   const notifyNote = !s.notify ? 'Off'
     : s.desktop ? 'Native desktop notifications while ClaudeOS is in the background'
     : perm === 'granted' ? 'When an answer lands or Claude needs your OK while you are elsewhere'
-    : perm === 'default' ? `<button type="button" class="btn mini" data-act="allow">Allow in this window</button> (otherwise only the ${tray} shows them)`
+    : perm === 'default' ? `<button type="button" class="btn mini" data-act="allow">${$t.h('Allow in this window')}</button> (otherwise only the ${tray} shows them)`
     : `Blocked by the browser: only the ${tray} shows them`;
   const hk = !s.hotkey ? 'Off'
     : !s.tray ? (mac ? 'Works in the ClaudeOS app (the menu bar icon listens for it)' : 'Works in ClaudeOS.exe (the tray listens for it)')
-    : s.hotkeyOk === false ? `<b class="bad">Another app already uses ${esc(s.hotkey)}.</b> Pick another.`
+    : s.hotkeyOk === false ? `<b class="bad">${$t.h('Another app already uses {}.', esc(s.hotkey))}</b> Pick another.`
     : s.hotkeyOk ? `Press ${esc(s.hotkey)} anywhere to bring ClaudeOS back` : 'Setting up…';
   menu.innerHTML = `
-    ${s.desktop ? `<div class="row"><b>ClaudeOS Desktop</b><span>Dedicated app window · close to ${tray} · Quit from the ${tray} menu${mac ? ' or ⌘Q' : ''}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>Open in its own window</b><span>An app window (${mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome'}) instead of a browser tab</span></label>`}
-    <label><input type="checkbox" data-set="notify" ${s.notify ? 'checked' : ''}> <b>Notifications</b><span>${notifyNote}</span></label>
-    <div class="row"><b>Look</b><select id="themePick" title="Light (Aero) or dark">${['system', 'light', 'dark'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>Light sky and glass, or dark night sky</span></div>
-    <div class="row"><b>Language</b><select id="langPick" title="The interface and Claude's answers">${[['auto', `Same as ${os} (${langName(window.I18N?.system)})`], ['en', 'English'], ['es', 'Español']].map(([v, l]) => `<option value="${v}"${(s.lang || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span>The interface and Claude's answers. Español is Latin American Spanish</span></div>
-    <div class="row"><b>View</b><select id="viewPick" title="Simple: the brain and the chat. Advanced: also the operations panels, live log, Activity, Terminal, Git and Benchmark">${['simple', 'advanced'].map(v => `<option value="${v}"${view() === v ? ' selected' : ''}>${{ simple: 'Simple', advanced: 'Advanced' }[v]}</option>`).join('')}</select><span>${view() === 'simple' ? 'The brain and the chat. Advanced adds the team panels, live log, Terminal and Git' : 'Everything: team panels, live log, Activity, Terminal, Git and Benchmark'}</span></div>
-    <div class="row"><b>Hotkey</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="Off" spellcheck="false" title="Like ${mac ? 'Cmd+Option+O or Cmd+Shift+K' : 'Ctrl+Alt+O or Ctrl+Shift+K'}. Empty turns it off. Click it and press the keys."><span>${hk}</span></div>
+    ${s.desktop ? `<div class="row"><b>ClaudeOS Desktop</b><span>${$t.h('Dedicated app window · close to {} · Quit from the {} menu{}', tray, tray, mac ? ' or ⌘Q' : '')}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>${$t.h('Open in its own window')}</b><span>${$t.h('An app window ({}) instead of a browser tab', mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome')}</span></label>`}
+    <label><input type="checkbox" data-set="notify" ${s.notify ? 'checked' : ''}> <b>${$t.h('Notifications')}</b><span>${notifyNote}</span></label>
+    <div class="row"><b>${$t.h('Look')}</b><select id="themePick" title="${$t.a('Light (Aero) or dark')}">${['system', 'light', 'dark'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>${$t.h('Light sky and glass, or dark night sky')}</span></div>
+    <div class="row"><b>${$t.h('Language')}</b><select id="langPick" title="${$t.a('The interface and Claude\'s answers')}">${[['auto', `Same as ${os} (${langName(window.I18N?.system)})`], ['en', 'English'], ['es', 'Español']].map(([v, l]) => `<option value="${v}"${(s.lang || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span>${$t.h('The interface and Claude\'s answers. Español is Latin American Spanish')}</span></div>
+    <div class="row"><b>${$t.h('View')}</b><select id="viewPick" title="${$t.a('Simple: the brain and the chat. Advanced: also the operations panels, live log, Activity, Terminal, Git and Benchmark')}">${['simple', 'advanced'].map(v => `<option value="${v}"${view() === v ? ' selected' : ''}>${{ simple: 'Simple', advanced: 'Advanced' }[v]}</option>`).join('')}</select><span>${view() === 'simple' ? $t('The brain and the chat. Advanced adds the team panels, live log, Terminal and Git') : $t('Everything: team panels, live log, Activity, Terminal, Git and Benchmark')}</span></div>
+    <div class="row"><b>${$t.h('Hotkey')}</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="${$t.a('Off')}" spellcheck="false" title="${$t.a('Like {}. Empty turns it off. Click it and press the keys.', mac ? 'Cmd+Option+O or Cmd+Shift+K' : 'Ctrl+Alt+O or Ctrl+Shift+K')}"><span>${hk}</span></div>
     ${updateRow()}
-    <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>${mac ? 'Open at login' : 'Start with Windows'}</b><span>${s.canStartAtLogin ? (mac ? 'Starts in the menu bar when you log in (System Settings → General → Login Items)' : 'In the tray when you sign in, no window until you ask') : mac ? 'Works in the ClaudeOS app' : 'Works in ClaudeOS.exe'}</span></label>`;
+    <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>${mac ? $t('Open at login') : $t('Start with Windows')}</b><span>${s.canStartAtLogin ? (mac ? $t('Starts in the menu bar when you log in (System Settings → General → Login Items)') : $t('In the tray when you sign in, no window until you ask')) : mac ? $t('Works in the ClaudeOS app') : $t('Works in ClaudeOS.exe')}</span></label>`;
 }
 
 // a new build beside ClaudeOS.exe (Claude makes it with npm run build:exe -- dist/ClaudeOS.new.exe),
@@ -52,7 +52,7 @@ function draw() {
 function updateRow() {
   const u = update;
   if (!u) return '';
-  if (u.phase === 'disabled' || u.disabled) return `<div class="row"><b>Updates</b><span>${u.version ? `Running ${esc(u.version)}. ` : ''}${esc(u.note || 'In-app updates are off on macOS. To update: git pull in the ClaudeOS folder, then npm run build:desktop and copy the new app to Applications.')}</span></div>`;
+  if (u.phase === 'disabled' || u.disabled) return `<div class="row"><b>${$t.h('Updates')}</b><span>${u.version ? ($t('Running {}.', esc(u.version)) + ' ') : ''}${esc(u.note || $t('In-app updates are off on macOS. To update: git pull in the ClaudeOS folder, then npm run build:desktop and copy the new app to Applications.'))}</span></div>`;
   if (u.desktop) {
     const note = u.pending ? 'Waiting for working chats to finish before restarting…'
       : u.phase === 'checking' ? 'Checking for a new release…'
@@ -64,25 +64,25 @@ function updateRow() {
       : 'Updates come from ClaudeOS releases on GitHub.';
     const busy = ['checking', 'downloading', 'development'].includes(u.phase);
     const pending = u.pending === 'rollback' ? ' Going back as soon as every chat is done…' : u.pending ? ' Installing as soon as every chat is done…' : '';
-    const back = u.previous && !u.pending ? `<div class="row"><b>Roll back</b><span>Go back to ${esc(u.previous.version)}. ${u.version ? `${esc(u.version)} is kept, so updating again brings it back.` : ''} <button type="button" class="btn mini" data-act="rollback">Roll back</button></span></div>` : '';
-    return `<div class="row"><b>Desktop updates</b><span>${u.version ? `Running ${esc(u.version)}. ` : ''}${note}${pending} <button type="button" class="btn mini" data-act="update" ${busy || u.pending ? 'disabled' : ''}>${u.ready ? 'Restart to update' : 'Check for updates'}</button>${u.pending ? ' <button type="button" class="btn mini" data-act="update-cancel">Cancel</button>' : ''}</span></div>${back}`;
+    const back = u.previous && !u.pending ? `<div class="row"><b>${$t.h('Roll back')}</b><span>${$t.h('Go back to {}. {}', esc(u.previous.version), u.version ? $t('{} is kept, so updating again brings it back.', esc(u.version)) : '')} <button type="button" class="btn mini" data-act="rollback">${$t.h('Roll back')}</button></span></div>` : '';
+    return `<div class="row"><b>${$t.h('Desktop updates')}</b><span>${u.version ? ($t('Running {}.', esc(u.version)) + ' ') : ''}${note}${pending} <button type="button" class="btn mini" data-act="update" ${busy || u.pending ? 'disabled' : ''}>${u.ready ? $t('Restart to update') : $t('Check for updates')}</button>${u.pending ? (' <button type="button" class="btn mini" data-act="update-cancel">' + $t.h('Cancel') + '</button>') : ''}</span></div>${back}`;
   }
   const when = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
   const name = f => f.build ? `build ${esc(f.build)}` : `the build from ${when(f.built)}`;
-  if (!u.canUpdate) return `<div class="row"><b>Update</b><span>ClaudeOS.exe installs new builds of itself and can roll back; from the app folder, restart node server.mjs</span></div>`;
+  if (!u.canUpdate) return `<div class="row"><b>${$t.h('Update')}</b><span>${$t.h('ClaudeOS.exe installs new builds of itself and can roll back; from the app folder, restart node server.mjs')}</span></div>`;
   const now = `Running build ${esc(u.build)}.`;
-  const note = u.pending ? `${now} ${u.pending === 'rollback' ? 'Rolling back' : 'Restarting to update'} as soon as every chat is done… <button type="button" class="btn mini" data-act="update-cancel">Cancel</button>`
-    : u.ready ? `${now} A new build is ready (${name(u.ready)}). <button type="button" class="btn mini primary" data-act="update">Restart to update</button>`
-    : `${now} Up to date. <button type="button" class="btn mini" data-act="update" disabled title="No new build beside ClaudeOS.exe yet. Ask Claude to build one.">Restart to update</button>`;
+  const note = u.pending ? `${now} ${u.pending === 'rollback' ? 'Rolling back' : 'Restarting to update'} as soon as every chat is done… <button type="button" class="btn mini" data-act="update-cancel">${$t.h('Cancel')}</button>`
+    : u.ready ? `${now} A new build is ready (${name(u.ready)}). <button type="button" class="btn mini primary" data-act="update">${$t.h('Restart to update')}</button>`
+    : `${now} Up to date. <button type="button" class="btn mini" data-act="update" disabled title="${$t.a('No new build beside ClaudeOS.exe yet. Ask Claude to build one.')}">${$t.h('Restart to update')}</button>`;
   const back = !u.previous || u.pending ? ''
-    : `<div class="row"><b>Roll back</b><span>Go back to ${name(u.previous)}. This build is kept, so Restart to update brings it back. <button type="button" class="btn mini" data-act="rollback" ${u.ready ? 'disabled title="Install or delete the waiting new build first"' : ''}>Roll back</button></span></div>`;
-  return `<div class="row"><b>Update</b><span>${note}</span></div>${back}`;
+    : `<div class="row"><b>${$t.h('Roll back')}</b><span>${$t.h('Go back to {}. This build is kept, so Restart to update brings it back.', name(u.previous))} <button type="button" class="btn mini" data-act="rollback" ${u.ready ? 'disabled title="Install or delete the waiting new build first"' : ''}>${$t.h('Roll back')}</button></span></div>`;
+  return `<div class="row"><b>${$t.h('Update')}</b><span>${note}</span></div>${back}`;
 }
 // the server keeps the language (Claude answers in it too); Auto needs the language this system shows
 function language(s) {
   if (!s || s.error || !window.I18N) return;
   if (s.systemLang !== window.I18N.system) api('/api/settings', { systemLang: window.I18N.system });
-  window.I18N.sync(s.lang);
+  window.I18N.sync(s.language);
 }
 async function load() {
   [settings, update] = await Promise.all([api('/api/settings'), api('/api/update')]);
@@ -110,7 +110,7 @@ menu.addEventListener('change', e => {
 menu.addEventListener('click', e => {
   if (e.target.dataset.act === 'allow') Notification.requestPermission().then(draw);
   if (e.target.dataset.act === 'update') api('/api/update', {}).then(r => { if (r.error) alert(r.error); load(); });
-  if (e.target.dataset.act === 'rollback' && confirm(update?.desktop && update.previous ? `Go back to ClaudeOS ${update.previous.version}? ClaudeOS closes, installs it and opens again. Chats that are working finish their turn first.` : `Restart ClaudeOS into the previous build? Chats that are working finish their turn first.`)) api('/api/update', { rollback: true }).then(r => { if (r.error) alert(r.error); load(); });
+  if (e.target.dataset.act === 'rollback' && confirm(update?.desktop && update.previous ? $t('Go back to ClaudeOS {}? ClaudeOS closes, installs it and opens again. Chats that are working finish their turn first.', update.previous.version) : $t('Restart ClaudeOS into the previous build? Chats that are working finish their turn first.'))) api('/api/update', { rollback: true }).then(r => { if (r.error) alert(r.error); load(); });
   if (e.target.dataset.act === 'update-cancel') api('/api/update', { cancel: true }).then(load);
 });
 // the hotkey box records the keys you press, so you don't have to spell them
@@ -167,9 +167,9 @@ events.addEventListener('hello', e => {
   const t = document.createElement('div');
   t.className = 'toast';
   const back = u.kind === 'rollback';
-  t.textContent = u.ok ? (back ? (u.version ? `ClaudeOS went back to ${u.version} (build ${u.to})` : `ClaudeOS rolled back to build ${u.to} (Restart to update in ⚙ brings ${u.from} back)`) : `ClaudeOS updated to ${u.version ? `${u.version} (build ${u.to})` : `build ${u.to}`}`)
-    : u.kind === 'install' || u.version ? `The installer failed, so ClaudeOS stayed on build ${u.to} (see update.log in your ClaudeOS data folder)`
-    : `The ${back ? 'previous' : 'new'} build didn't start, so ClaudeOS stayed on build ${u.to} (see update.log in your ClaudeOS data folder)`;
+  t.textContent = u.ok ? (back ? (u.version ? $t('ClaudeOS went back to {} (build {})', u.version, u.to) : $t('ClaudeOS rolled back to build {} (Restart to update in ⚙ brings {} back)', u.to, u.from)) : `ClaudeOS updated to ${u.version ? `${u.version} (build ${u.to})` : $t('build {}', u.to)}`)
+    : u.kind === 'install' || u.version ? $t('The installer failed, so ClaudeOS stayed on build {} (see update.log in your ClaudeOS data folder)', u.to)
+    : $t('The {} build didn\'t start, so ClaudeOS stayed on build {} (see update.log in your ClaudeOS data folder)', back ? 'previous' : 'new', u.to);
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 8000);
 });
@@ -204,7 +204,7 @@ function setView(v) {
   // leave the advanced layout's chat overlay, and come back from a tab Simple doesn't show
   document.body.classList.remove('ops-chat');
   const toggle = document.getElementById('opsChatToggle');
-  if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.textContent = 'Open chat'; }
+  if (toggle) { toggle.setAttribute('aria-expanded', 'false'); toggle.textContent = $t('Open chat'); }
   const open = document.querySelector('aside header button[aria-selected="true"]');
   if (v === 'simple' && open && getComputedStyle(open).display === 'none') document.querySelector('aside header [data-tab="chat"]').click();
 }

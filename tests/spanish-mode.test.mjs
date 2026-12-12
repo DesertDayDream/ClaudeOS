@@ -41,29 +41,51 @@ test('the system language picks Spanish only for Spanish', () => {
   assert.equal(langOf(''), 'en');
 });
 
-// the page's translator (i18n.js) in Spanish, outside a browser
-function spanishT() {
-  const ctx = { window: {}, navigator: { languages: ['es-MX'] }, localStorage: { getItem: () => 'es', setItem() {} },
-    document: { documentElement: {}, body: null, addEventListener() {} }, location: { reload() {} },
-    CanvasRenderingContext2D: { prototype: { fillText() {}, strokeText() {}, measureText() {} } } };
-  ctx.window.alert = ctx.window.confirm = ctx.window.prompt = () => {};
+// the page's lookup (i18n.js) with the Spanish catalog, outside a browser
+const messages = JSON.parse(fs.readFileSync(new URL('../public/locales/es-419.json', import.meta.url), 'utf8'));
+function pageT(lang) {
+  const ctx = { window: { I18N_MESSAGES: lang === 'es' ? messages : undefined }, navigator: { languages: ['es-MX'] }, location: { reload() {} },
+    document: { documentElement: { getAttribute: () => lang } } };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(new URL('../public/i18n-es.js', import.meta.url), 'utf8'), ctx);
   vm.runInContext(`(function (window) {${fs.readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8')}})(window)`, ctx);
-  return ctx.window.t;
+  return ctx.window.$t;
 }
 
-test('the translator fills patterns and leaves unknown text alone', () => {
-  const t = spanishT();
-  assert.equal(t('5 min ago'), 'hace 5 min');
-  assert.equal(t('3 words · 2 sections · 1 examples · 4 files'), '3 palabras · 2 secciones · 1 ejemplos · 4 archivos');
-  assert.equal(t('zzz qqq'), 'zzz qqq');
+test('$t looks strings up in the catalog and fills their parts', () => {
+  const $t = pageT('es');
+  assert.equal($t('{} min ago', 5), 'hace 5 min');
+  assert.equal($t('New chat'), 'Nuevo chat');
+  assert.equal($t('zzz qqq'), 'zzz qqq'); // not in the catalog: English
+  assert.equal(pageT('en')('{} min ago', 5), '5 min ago');
+  // HTML: the message is escaped, the parts are not (the code already escaped them)
+  assert.equal(pageT('en').h('{} & more', '<b>x</b>'), '<b>x</b> &amp; more');
 });
 
-test('a long line translates at once (0.3.57 froze the page backtracking through patterns)', () => {
-  const t = spanishT();
-  const line = 'Running tool · done (ok) of 3 runs: '.repeat(600) + 'z';
-  const start = Date.now();
-  t(line);
-  assert.ok(Date.now() - start < 500, `took ${Date.now() - start} ms`);
+test('the page never watches or rewrites itself (the 0.3.57 translator froze the app)', () => {
+  const src = fs.readFileSync(new URL('../public/i18n.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /MutationObserver|prototype\[|TreeWalker/);
+});
+
+test('every $t() string in the page has a Spanish entry', () => {
+  const dir = new URL('../public/', import.meta.url);
+  const missing = [];
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js') && f !== 'i18n.js')) {
+    const src = fs.readFileSync(new URL(f, dir), 'utf8');
+    for (const m of src.matchAll(/\$t(?:\.[ha])?\('((?:[^'\\]|\\.)*)'/g)) {
+      const key = m[1].replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c));
+      if (!(key in messages)) missing.push(`${f}: ${key}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('the server translates the static page once and hands over the catalog', async () => {
+  const { localizeHtml, pageLanguage } = await import('../i18n.mjs');
+  const html = '<html lang="en"><body><button title="Start a fresh conversation">New chat</button><script>var x = "New chat";</script><script src="/i18n.js"></script></body></html>';
+  const out = pageLanguage(localizeHtml(html, messages), 'es', messages);
+  assert.match(out, /<html lang="es-419" data-lang="es">/);
+  assert.match(out, />Nuevo chat<\/button>/);
+  assert.match(out, /var x = "New chat"/); // scripts untouched
+  assert.match(out, /window\.I18N_MESSAGES = \{/);
+  assert.equal(pageLanguage(localizeHtml(html, null), 'en', null), html.replace('lang="en"', 'lang="en" data-lang="en"'));
 });

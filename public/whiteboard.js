@@ -46,16 +46,16 @@ function build() {
       <div class="wb-grp" data-g="colors">${COLORS.map(c => `<button type="button" class="wb-sw" data-c="${c}" title="${c}" style="background:${c}"></button>`).join('')}</div>
       <div class="wb-grp" data-g="sizes"><button type="button" data-s="2">thin</button><button type="button" data-s="4">mid</button><button type="button" data-s="9">thick</button></div>
       <div class="wb-grp">
-        <button type="button" data-a="undo" title="Undo (Ctrl+Z)">↶</button><button type="button" data-a="redo" title="Redo (Ctrl+Y)">↷</button>
-        <button type="button" data-a="clear" title="Clear the board (and the screenshot)">Clear</button>
-        <button type="button" data-a="bg" title="Draw on top of a screenshot (or press Ctrl+V on the board)">🖼 Screenshot</button>
+        <button type="button" data-a="undo" title="${$t.a('Undo (Ctrl+Z)')}">↶</button><button type="button" data-a="redo" title="${$t.a('Redo (Ctrl+Y)')}">↷</button>
+        <button type="button" data-a="clear" title="${$t.a('Clear the board (and the screenshot)')}">${$t.h('Clear')}</button>
+        <button type="button" data-a="bg" title="${$t.a('Draw on top of a screenshot (or press Ctrl+V on the board)')}">${$t.h('🖼 Screenshot')}</button>
         <input type="file" accept="image/*" hidden>
       </div>
       <div class="wb-grp">
-        <button type="button" class="go" data-a="send" title="Attach this drawing to your message">Send to chat</button>
-        <button type="button" data-a="close" title="Close (Esc). The drawing stays for next time.">Close</button>
+        <button type="button" class="go" data-a="send" title="${$t.a('Attach this drawing to your message')}">${$t.h('Send to chat')}</button>
+        <button type="button" data-a="close" title="${$t.a('Close (Esc). The drawing stays for next time.')}">${$t.h('Close')}</button>
       </div>
-      <span class="wb-msg">Draw your idea. Ctrl+V pastes a screenshot to draw on.</span>
+      <span class="wb-msg">${$t.h('Draw your idea. Ctrl+V pastes a screenshot to draw on.')}</span>
     </div>
     <div class="wb-wrap"><canvas></canvas><textarea rows="1"></textarea></div>`;
   document.body.appendChild(root);
@@ -81,7 +81,7 @@ function build() {
   function close() { commitText(); root.hidden = true; }
   function loadBg(src) {
     const img = new Image();
-    img.onload = () => { bgImg = img; shapes = shapes.filter(s => s.t !== 'clear'); fit(); say('Screenshot loaded. Draw on top of it.'); };
+    img.onload = () => { bgImg = img; shapes = shapes.filter(s => s.t !== 'clear'); fit(); say($t('Screenshot loaded. Draw on top of it.')); };
     img.src = src;
   }
 
@@ -94,13 +94,13 @@ function build() {
     const a = b.dataset.a;
     if (a === 'undo') undo();
     else if (a === 'redo') redo();
-    else if (a === 'clear') { commitText(); shapes = []; redoStack = []; bgImg = null; fit(); say('Cleared.'); }
+    else if (a === 'clear') { commitText(); shapes = []; redoStack = []; bgImg = null; fit(); say($t('Cleared.')); }
     else if (a === 'bg') fileIn.click();
     else if (a === 'close') close();
     else if (a === 'send') {
       commitText();
       const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-      if (!blob) return say('Could not make the image.');
+      if (!blob) return say($t('Could not make the image.'));
       const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
       self.onSend?.(new File([blob], `sketch-${stamp}.png`, { type: 'image/png' }));
       close();

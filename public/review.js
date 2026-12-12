@@ -10,15 +10,15 @@ let comments = []; // { file, ln, kind, code, text }
 function drawBar() {
   bar.hidden = !comments.length;
   if (!comments.length) return;
-  bar.innerHTML = `<b>${comments.length} review comment${comments.length === 1 ? '' : 's'}</b>
-    <div class="rv-list">${comments.map((c, n) => `<div class="rv-item"><span title="${esc(c.file)}">${esc(c.file.split(/[\\/]/).pop())}${c.ln ? `:${c.ln}` : ''}</span><em>${esc(c.text)}</em><button type="button" data-rv-del="${n}" title="Remove">×</button></div>`).join('')}</div>
-    <div class="rv-acts"><button type="button" class="btn mini" data-rv-act="clear">Clear</button><button type="button" class="btn mini primary" data-rv-act="send">Send to Claude</button></div>`;
+  bar.innerHTML = `<b>${$t.h('{} review comment{}', comments.length, comments.length === 1 ? '' : 's')}</b>
+    <div class="rv-list">${comments.map((c, n) => `<div class="rv-item"><span title="${esc(c.file)}">${esc(c.file.split(/[\\/]/).pop())}${c.ln ? `:${c.ln}` : ''}</span><em>${esc(c.text)}</em><button type="button" data-rv-del="${n}" title="${$t.a('Remove')}">×</button></div>`).join('')}</div>
+    <div class="rv-acts"><button type="button" class="btn mini" data-rv-act="clear">${$t.h('Clear')}</button><button type="button" class="btn mini primary" data-rv-act="send">${$t.h('Send to Claude')}</button></div>`;
 }
 bar.addEventListener('click', e => {
   const del = e.target.closest('[data-rv-del]')?.dataset.rvDel;
   if (del != null) { comments.splice(Number(del), 1); return drawBar(); }
   const act = e.target.closest('[data-rv-act]')?.dataset.rvAct;
-  if (act === 'clear' && confirm('Drop these review comments?')) { comments = []; drawBar(); }
+  if (act === 'clear' && confirm($t('Drop these review comments?'))) { comments = []; drawBar(); }
   if (act === 'send') {
     const text = 'Please address these review comments on the changes:\n\n' + comments.map((c, n) =>
       `${n + 1}. ${c.file}${c.ln ? ` line ${c.ln}` : ''}${c.kind === 'd' ? ' (a removed line)' : ''}: \`${c.code.trim().slice(0, 200)}\`\n   ${c.text.replace(/\n/g, '\n   ')}`).join('\n\n');
@@ -41,8 +41,8 @@ export function enableReview(root) {
     if (line.nextElementSibling?.classList.contains('rv-box')) { line.nextElementSibling.querySelector('textarea').focus(); return; }
     const box = document.createElement('div');
     box.className = 'rv-box';
-    box.innerHTML = `<textarea placeholder="What should change here? Claude gets the file, line and code with it." rows="2"></textarea>
-      <div><button type="button" class="btn mini" data-b="cancel">Cancel</button> <button type="button" class="btn mini primary" data-b="add">Add comment</button></div>`;
+    box.innerHTML = `<textarea placeholder="${$t.a('What should change here? Claude gets the file, line and code with it.')}" rows="2"></textarea>
+      <div><button type="button" class="btn mini" data-b="cancel">${$t.h('Cancel')}</button> <button type="button" class="btn mini primary" data-b="add">${$t.h('Add comment')}</button></div>`;
     line.after(box);
     const ta = box.querySelector('textarea');
     ta.focus();

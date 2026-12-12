@@ -51,14 +51,14 @@ function renderMenu() {
     <div class="item" data-id="${esc(b.id)}" title="${esc(b.path)}">
       <span class="check">${b.id === current?.id ? '●' : ''}</span>
       <span class="nm">${esc(b.name)}${current?.links?.includes(b.id) ? ' <em class="lk">linked</em>' : ''}</span>
-      ${current?.links?.includes(b.id) ? `<button class="btn mini" data-unlink="${esc(b.id)}" title="Unlink ${esc(b.name)} from ${esc(current.name)}">Unlink</button>` : ''}
-      <button class="rm" data-rm="${esc(b.id)}" title="Remove from this list (the folder stays)">×</button>
+      ${current?.links?.includes(b.id) ? `<button class="btn mini" data-unlink="${esc(b.id)}" title="${$t.a('Unlink {} from {}', esc(b.name), esc(current.name))}">${$t.h('Unlink')}</button>` : ''}
+      <button class="rm" data-rm="${esc(b.id)}" title="${$t.a('Remove from this list (the folder stays)')}">×</button>
       <span class="pt">${esc(b.path)}</span>
     </div>`).join('') + `
     <hr>
-    <button class="act" data-act="new">+ New brain<span>Create a new folder with an empty cloud</span></button>
-    <button class="act" data-act="add">Add existing folder<span>Turn a folder you already have into a brain</span></button>
-    ${list.length > 1 ? `<button class="act" data-act="link">Manage brain links…<span>Link or unlink brains for ${esc(current?.name || 'this brain')}</span></button>` : ''}`;
+    <button class="act" data-act="new">${$t.h('+ New brain')}<span>${$t.h('Create a new folder with an empty cloud')}</span></button>
+    <button class="act" data-act="add">${$t.h('Add existing folder')}<span>${$t.h('Turn a folder you already have into a brain')}</span></button>
+    ${list.length > 1 ? `<button class="act" data-act="link">${$t.h('Manage brain links…')}<span>${$t.h('Link or unlink brains for {}', esc(current?.name || 'this brain'))}</span></button>` : ''}`;
 }
 
 function openMenu(open) {
@@ -83,8 +83,8 @@ menu.addEventListener('click', async e => {
       if (r.error) { alert(r.error); return; }
       if (current?.id === source.id) current.links = r.links;
       renderMenu();
-      toast(`Unlinked ${target.name} from ${source.name}`, 'Both brains and their files stay in place.');
-    } catch (err) { alert(`Could not unlink brain: ${err.message}`); }
+      toast($t('Unlinked {} from {}', target.name, source.name), $t('Both brains and their files stay in place.'));
+    } catch (err) { alert($t('Could not unlink brain: {}', err.message)); }
     finally { unlink.disabled = false; }
     return;
   }
@@ -92,7 +92,7 @@ menu.addEventListener('click', async e => {
   if (rm) {
     e.stopPropagation();
     const b = list.find(x => x.id === rm.dataset.rm);
-    if (!b || !confirm(`Remove "${b.name}" from your brains?\n\nOnly the list changes. The folder and everything in it stay on your PC, and you can add it back any time.`)) return;
+    if (!b || !confirm($t('Remove "{}" from your brains? Only the list changes. The folder and everything in it stay on your PC, and you can add it back any time.', b.name))) return;
     const r = await api('/api/brains/remove', { id: b.id });
     if (r.error) alert(r.error);
     return;
@@ -127,7 +127,7 @@ function showModal(html, kind) {
 
 // A folder browser inside a dialog; calls onChange(dir) whenever the shown folder changes.
 function folderBrowser(host, start, onChange) {
-  host.innerHTML = `<div class="browser"><div class="where"><button type="button" class="btn" data-up>Up</button><code></code></div><div class="list"></div></div>`;
+  host.innerHTML = `<div class="browser"><div class="where"><button type="button" class="btn" data-up>${$t.h('Up')}</button><code></code></div><div class="list"></div></div>`;
   const where = host.querySelector('code');
   const listEl = host.querySelector('.list');
   const up = host.querySelector('[data-up]');
@@ -137,10 +137,10 @@ function folderBrowser(host, start, onChange) {
     if (r.error) { listEl.innerHTML = `<div class="none">${esc(r.error)}</div>`; return; }
     parent = r.parent;
     up.disabled = r.parent === null;
-    where.textContent = r.dir || 'Places';
+    where.textContent = r.dir || $t('Places');
     where.title = r.dir;
     listEl.innerHTML = r.folders.length ? r.folders.map(f => `<div class="f" data-path="${esc(f.path)}">${esc(f.name)}</div>`).join('')
-      : '<div class="none">No folders inside.</div>';
+      : ('<div class="none">' + $t.h('No folders inside.') + '</div>');
     onChange(r.dir, r);
   }
   listEl.addEventListener('click', e => { const f = e.target.closest('.f'); if (f) go(f.dataset.path); });
@@ -159,22 +159,22 @@ const SUGGESTED = 'Brain';
 async function newDialog({ first = false } = {}) {
   const d = showModal(`
     ${first
-      ? `<h2>Welcome to ClaudeOS</h2>
-         <p class="sub">ClaudeOS gives Claude a brain you can see: a cloud that fills with what it remembers, and a team of skills you can watch work. Start by making your first brain, a folder that holds its memory, its team and your chats.</p>
+      ? `<h2>${$t.h('Welcome to ClaudeOS')}</h2>
+         <p class="sub">${$t.h('ClaudeOS gives Claude a brain you can see: a cloud that fills with what it remembers, and a team of skills you can watch work. Start by making your first brain, a folder that holds its memory, its team and your chats.')}</p>
          <div class="note warn" id="nbHealth" hidden></div>`
-      : `<h2>New brain</h2><p class="sub">A new folder with its own empty cloud, team and chat.</p>`}
-    <label for="nbName">Name your ${first ? 'first ' : ''}brain</label>
+      : `<h2>${$t.h('New brain')}</h2><p class="sub">${$t.h('A new folder with its own empty cloud, team and chat.')}</p>`}
+    <label for="nbName">${$t.h('Name your {}brain', first ? 'first ' : '')}</label>
     <input type="text" id="nbName" placeholder="${SUGGESTED}" maxlength="80" autocomplete="off">
-    <label>Start with</label>
-    <label class="choice"><input type="radio" name="tpl" value="blank" checked><div><b>Empty</b><span>A blank cloud and no team of its own yet. Hire employees by asking Claude to write skills.</span></div></label>
-    <label class="choice"><input type="radio" name="tpl" value="creative"><div><b>Creative team</b><span>Six video skills (reel, pixel, quill, radar, relay, pulse) and starter brand rules. Video editing needs ffmpeg and Python.</span></div></label>
-    <label>Create it inside</label>
+    <label>${$t.h('Start with')}</label>
+    <label class="choice"><input type="radio" name="tpl" value="blank" checked><div><b>${$t.h('Empty')}</b><span>${$t.h('A blank cloud and no team of its own yet. Hire employees by asking Claude to write skills.')}</span></div></label>
+    <label class="choice"><input type="radio" name="tpl" value="creative"><div><b>${$t.h('Creative team')}</b><span>${$t.h('Six video skills (reel, pixel, quill, radar, relay, pulse) and starter brand rules. Video editing needs ffmpeg and Python.')}</span></div></label>
+    <label>${$t.h('Create it inside')}</label>
     <div id="nbWhere"></div>
     <div class="note" id="nbPreview"></div>
     <div class="actions">
       <span class="msg-err" id="nbErr"></span>
-      ${first ? '<button class="btn" data-existing>Use a folder I already have</button>' : '<button class="btn" data-cancel>Cancel</button>'}
-      <button class="btn primary" id="nbGo">${first ? 'Create my first brain' : 'Create brain'}</button>
+      ${first ? ('<button class="btn" data-existing>' + $t.h('Use a folder I already have') + '</button>') : ('<button class="btn" data-cancel>' + $t.h('Cancel') + '</button>')}
+      <button class="btn primary" id="nbGo">${first ? $t('Create my first brain') : $t('Create brain')}</button>
     </div>`, first ? 'welcome' : 'new');
   const nameIn = d.querySelector('#nbName');
   const preview = d.querySelector('#nbPreview');
@@ -191,16 +191,16 @@ async function newDialog({ first = false } = {}) {
       if (h.claude) return;
       const w = d.querySelector('#nbHealth');
       w.hidden = false;
-      w.innerHTML = 'Claude Code isn\'t installed or isn\'t on your PATH, so the chat won\'t work yet. Install it from <a href="https://claude.com/claude-code" target="_blank" rel="noopener">claude.com/claude-code</a>, run <code>claude</code> once to log in, then reload this page. You can still set up your brain now.';
+      w.innerHTML = ('Claude Code isn\'t installed or isn\'t on your PATH, so the chat won\'t work yet. Install it from <a href="https://claude.com/claude-code" target="_blank" rel="noopener">claude.com/claude-code</a>' + $t.h(', run') + ' <code>claude</code> once to log in, then reload this page. You can still set up your brain now.');
     });
   }
   d.querySelector('#nbGo').onclick = async () => {
     const err = d.querySelector('#nbErr');
-    if (!parent) { err.textContent = 'Open the folder to create it in first.'; return; }
+    if (!parent) { err.textContent = $t('Open the folder to create it in first.'); return; }
     const r = await api('/api/brains/create', { name: name(), parent, template: d.querySelector('input[name=tpl]:checked').value });
     if (r.error) { err.textContent = r.error; return; }
     modal?.remove(); modal = null;
-    toast(first ? `Your first brain is ready: ${r.brain.name}` : `Switched to ${r.brain.name}`, `Created ${r.brain.path}`);
+    toast(first ? $t('Your first brain is ready: {}', r.brain.name) : $t('Switched to {}', r.brain.name), $t('Created {}', r.brain.path));
   };
 }
 const welcome = () => newDialog({ first: true });
@@ -233,25 +233,25 @@ function agentRow(key) {
   const a = agents?.[key] || { state: 'checking' };
   const info = AGENT_INFO[key], f = a.flow, inst = a.installer || {};
   let status, body = '';
-  if (a.state === 'checking') status = '<em>checking…</em>';
+  if (a.state === 'checking') status = ('<em>' + $t.h('checking…') + '</em>');
   else if (a.state === 'signed-in') status = `<em class="connected">✓ ${esc(a.user)}</em>`;
   else if (a.state === 'missing' && inst.running) {
-    status = '<em>installing…</em>';
+    status = ('<em>' + $t.h('installing…') + '</em>');
     body = `<div class="note">Installing ${esc(info.by)}. This takes a minute or two.${inst.log ? `<pre class="si-log">${esc(inst.log)}</pre>` : ''}</div>`;
   } else if (a.state === 'missing') {
-    status = `<button class="btn primary" data-k="${key}" data-a="install">Install</button>`;
-    body = `<div class="note">Not on this PC yet. Install runs ${esc(info.name)}'s official installer (no admin rights needed):
+    status = `<button class="btn primary" data-k="${key}" data-a="install">${$t.h('Install')}</button>`;
+    body = `<div class="note">${$t.h('Not on this PC yet. Install runs {}\'s official installer (no admin rights needed):', esc(info.name))}
       <code class="si-cmd">${esc(inst.command || '')}</code></div>${inst.error ? `<div class="note warn">${esc(inst.error)}</div>` : ''}`;
   } else if (f) {
-    status = `<button class="btn" data-k="${key}" data-a="cancel">Cancel</button>`;
-    body = f.url ? `<div class="note">Finish signing in in your browser. This moves on by itself once you're in.
-        <div class="code-line"><a class="btn mini" href="${esc(f.url)}" target="_blank" rel="noopener">Open the sign-in page again</a></div></div>
-      ${f.paste ? `<label for="siCode">If the page shows a code instead, paste it here</label>
-      <div class="code-line"><input type="text" id="siCode" placeholder="Code from the sign-in page" autocomplete="off" spellcheck="false"><button class="btn primary" id="siSend" data-k="${key}">Continue</button></div>` : ''}`
-      : `<div class="note">Opening the ${esc(info.name)} sign-in page in your browser…</div>`;
+    status = `<button class="btn" data-k="${key}" data-a="cancel">${$t.h('Cancel')}</button>`;
+    body = f.url ? `<div class="note">${$t.h('Finish signing in in your browser. This moves on by itself once you\'re in.')}
+        <div class="code-line"><a class="btn mini" href="${esc(f.url)}" target="_blank" rel="noopener">${$t.h('Open the sign-in page again')}</a></div></div>
+      ${f.paste ? `<label for="siCode">${$t.h('If the page shows a code instead, paste it here')}</label>
+      <div class="code-line"><input type="text" id="siCode" placeholder="${$t.a('Code from the sign-in page')}" autocomplete="off" spellcheck="false"><button class="btn primary" id="siSend" data-k="${key}">${$t.h('Continue')}</button></div>` : ''}`
+      : `<div class="note">${$t.h('Opening the {} sign-in page in your browser…', esc(info.name))}</div>`;
   } else {
-    status = `<button class="btn primary" data-k="${key}" data-a="login">Sign in</button>`;
-    body = `<div class="note">Installed. Sign in with ${esc(info.plan)}; the page opens in your browser and ClaudeOS never sees your password.</div>`;
+    status = `<button class="btn primary" data-k="${key}" data-a="login">${$t.h('Sign in')}</button>`;
+    body = `<div class="note">${$t.h('Installed. Sign in with {}; the page opens in your browser and ClaudeOS never sees your password.', esc(info.plan))}</div>`;
   }
   return `<div class="si-agent"><div class="si-head"><div><b>${esc(info.name)}</b><span>${esc(info.by)}</span></div><div>${status}</div></div>${body}</div>`;
 }
@@ -262,11 +262,11 @@ function signinDialog() {
   const typed = old?.value || '', focused = old && document.activeElement === old;
   const ready = connected();
   const d = showModal(`
-    <h2>Connect your AI</h2>
-    <p class="sub">ClaudeOS runs on an AI agent on this PC: Claude, Codex, or both. Install and sign in to one to start; your Home brain is made from it.</p>
+    <h2>${$t.h('Connect your AI')}</h2>
+    <p class="sub">${$t.h('ClaudeOS runs on an AI agent on this PC: Claude, Codex, or both. Install and sign in to one to start; your Home brain is made from it.')}</p>
     ${agentRow('claude')}${agentRow('codex')}
-    <div class="actions"><span class="msg-err" id="siErr"></span>${ready ? '' : '<button class="btn" data-skip>Skip for now</button>'}
-      <button class="btn ${ready ? 'primary' : ''}" id="siDone" ${ready ? '' : 'disabled'}>Continue</button></div>`, 'signin');
+    <div class="actions"><span class="msg-err" id="siErr"></span>${ready ? '' : ('<button class="btn" data-skip>' + $t.h('Skip for now') + '</button>')}
+      <button class="btn ${ready ? 'primary' : ''}" id="siDone" ${ready ? '' : 'disabled'}>${$t.h('Continue')}</button></div>`, 'signin');
   const err = d.querySelector('#siErr');
   const act = async (key, what, extra) => {
     err.textContent = '';
@@ -284,7 +284,7 @@ function signinDialog() {
     const send = async () => {
       const b = d.querySelector('#siSend');
       const r = await act(b.dataset.k, 'code', { code: code.value });
-      if (!r.error) { b.textContent = 'Checking…'; b.disabled = true; }
+      if (!r.error) { b.textContent = $t('Checking…'); b.disabled = true; }
     };
     d.querySelector('#siSend').onclick = send;
     code.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
@@ -295,47 +295,46 @@ function signinDialog() {
 function linkDialog() {
   const others = list.filter(b => b.id !== current.id);
   const d = showModal(`
-    <h2>Manage links for ${esc(current.name)}</h2>
-    <p class="sub">Check a brain to link it, or uncheck it to unlink, then save. Unlinking keeps both brains and all their files. Links go one way; any link back from the other brain stays.</p>
-    <p class="sub">A linked brain stays its own folder. ${esc(current.name)} can:</p>
+    <h2>${$t.h('Manage links for {}', esc(current.name))}</h2>
+    <p class="sub">${$t.h('Check a brain to link it, or uncheck it to unlink, then save. Unlinking keeps both brains and all their files. Links go one way; any link back from the other brain stays.')}</p>
+    <p class="sub">${$t.h('A linked brain stays its own folder. {} can:', esc(current.name))}</p>
     <ul class="sub">
-      <li><b>read its memory</b>: Claude here can search it, but never changes it. Its dots float beside this cloud.</li>
-      <li><b>hand its team work</b>: the task runs in that brain, with its memory and skills, and the answer comes back to this chat.</li>
-      <li><b>copy its skills</b>: from the Team tab, to hire the same employee here.</li>
+      <li><b>${$t.h('read its memory')}</b>: Claude here can search it, but never changes it. Its dots float beside this cloud.</li>
+      <li><b>${$t.h('hand its team work')}</b>: the task runs in that brain, with its memory and skills, and the answer comes back to this chat.</li>
+      <li><b>${$t.h('copy its skills')}</b>: from the Team tab, to hire the same employee here.</li>
     </ul>
     ${others.map(b => `<label class="choice"><input type="checkbox" value="${esc(b.id)}" ${current.links.includes(b.id) ? 'checked' : ''}><div><b>${esc(b.name)}</b><span>${esc(b.path)}</span></div></label>`).join('')}
-    <div class="actions"><span class="msg-err" id="lkErr"></span><button class="btn" data-cancel>Cancel</button><button class="btn primary" id="lkGo">Save links</button></div>`, 'link');
+    <div class="actions"><span class="msg-err" id="lkErr"></span><button class="btn" data-cancel>${$t.h('Cancel')}</button><button class="btn primary" id="lkGo">${$t.h('Save links')}</button></div>`, 'link');
   d.querySelector('[data-cancel]').onclick = closeModal;
   d.querySelector('#lkGo').onclick = async () => {
     const links = [...d.querySelectorAll('input:checked')].map(i => i.value);
     const r = await api('/api/brains/links', { id: current.id, links });
     if (r.error) { d.querySelector('#lkErr').textContent = r.error; return; }
     closeModal();
-    toast(links.length ? `${current.name} is linked to ${links.length} brain${links.length > 1 ? 's' : ''}` : `${current.name} has no links now`,
-      links.length ? 'Claude can use them from your next message.' : '');
+    toast(links.length ? $t('{} is linked to {} brain{}', current.name, links.length, links.length > 1 ? 's' : '') : $t('{} has no links now', current.name),
+      links.length ? $t('Claude can use them from your next message.') : '');
   };
 }
 
 async function addDialog({ back = false } = {}) {
   const d = showModal(`
-    <h2>Add existing folder</h2>
-    <p class="sub">Open the folder you want, then press "Use this folder". ClaudeOS adds only what's missing
-      (<code>brain/memory.jsonl</code>, <code>.mcp.json</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code>, hooks in <code>.claude/settings.json</code>) and never overwrites or deletes your files.</p>
+    <h2>${$t.h('Add existing folder')}</h2>
+    <p class="sub">${$t.h('Open the folder you want, then press "Use this folder". ClaudeOS adds only what\'s missing (')}<code>brain/memory.jsonl</code>, <code>.mcp.json</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code>${$t.h(', hooks in')} <code>.claude/settings.json</code>${$t.h(') and never overwrites or deletes your files.')}</p>
     <div id="afWhere"></div>
     <div class="note" id="afNote"></div>
-    <div class="actions"><span class="msg-err" id="afErr"></span><button class="btn" data-cancel>${back ? 'Back' : 'Cancel'}</button><button class="btn primary" id="afGo" disabled>Use this folder</button></div>`, 'add');
+    <div class="actions"><span class="msg-err" id="afErr"></span><button class="btn" data-cancel>${back ? $t('Back') : $t('Cancel')}</button><button class="btn primary" id="afGo" disabled>${$t.h('Use this folder')}</button></div>`, 'add');
   let dir = '';
   const go = d.querySelector('#afGo');
   folderBrowser(d.querySelector('#afWhere'), await desktopPath(), (p, r) => {
     dir = p;
     go.disabled = !p;
-    d.querySelector('#afNote').textContent = !p ? '' : r.isBrain ? 'This folder already has a brain. Adding it keeps its memory as it is.' : 'This folder will become a brain with an empty cloud.';
+    d.querySelector('#afNote').textContent = !p ? '' : r.isBrain ? $t('This folder already has a brain. Adding it keeps its memory as it is.') : $t('This folder will become a brain with an empty cloud.');
   });
   d.querySelector('[data-cancel]').onclick = closeModal;
   go.onclick = async () => {
     const r = await api('/api/brains/add', { folder: dir });
     if (r.error) { d.querySelector('#afErr').textContent = r.error; return; }
     modal?.remove(); modal = null;
-    toast(`Switched to ${r.brain.name}`, r.created?.length ? `Added: ${r.created.join(', ')}` : 'Nothing needed adding.');
+    toast($t('Switched to {}', r.brain.name), r.created?.length ? `Added: ${r.created.join(', ')}` : $t('Nothing needed adding.'));
   };
 }

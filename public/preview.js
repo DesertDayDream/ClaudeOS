@@ -34,7 +34,7 @@ function parseCsv(text, sep) {
 
 function draw(r, keepScroll) {
   const scroll = keepScroll ? bodyEl.scrollTop : 0;
-  nameEl.textContent = r.name || 'Preview';
+  nameEl.textContent = r.name || $t('Preview');
   nameEl.title = r.file || '';
   panel.querySelector('[data-pv-act="editor"]').hidden = !r.file;
   const bust = `${r.url && r.url.includes('?') ? '&' : '?'}t=${Date.now()}`;
@@ -78,7 +78,7 @@ export function previewUrl(url) {
   nameEl.title = url;
   panel.querySelector('[data-pv-act="editor"]').hidden = true;
   bodyEl.classList.add('url');
-  bodyEl.innerHTML = `<form class="pv-url"><input value="${esc(url)}" spellcheck="false" aria-label="Address"><button type="button" class="btn mini" data-pv-act="browser" title="Open it in your browser">Browser</button></form>
+  bodyEl.innerHTML = `<form class="pv-url"><input value="${esc(url)}" spellcheck="false" aria-label="${$t.a('Address')}"><button type="button" class="btn mini" data-pv-act="browser" title="${$t.a('Open it in your browser')}">${$t.h('Browser')}</button></form>
     <iframe src="${esc(url)}" title="${esc(url)}" allow="clipboard-read; clipboard-write; fullscreen; microphone; camera; geolocation"></iframe>`;
   bodyEl.querySelector('form').addEventListener('submit', e => { e.preventDefault(); previewUrl(e.target.querySelector('input').value); });
 }

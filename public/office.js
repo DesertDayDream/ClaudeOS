@@ -25,7 +25,7 @@ let rerender = () => {};
 export function onChange(fn) { rerender = fn; }
 
 // an employee takes over the whole side panel; this goes back to the Manager's (Chat, Memory, Team…)
-export const backBar = () => `<div class="desk-top"><button class="btn mini" data-desk-back title="Back to the Manager's panel (Esc)">← Manager</button></div>`;
+export const backBar = () => `<div class="desk-top"><button class="btn mini" data-desk-back title="${$t.a('Back to the Manager\'s panel (Esc)')}">${$t.h('← Manager')}</button></div>`;
 export function tabs(view, who) {
   return `${backBar()}<div class="desk-tabs">${VIEWS.map(([v, label]) => `<button class="${v === view ? 'on' : ''}" data-desk-view="${v}">${esc(label)}</button>`).join('')}</div>
     ${who ? `<h3>${who}</h3>` : ''}`;
@@ -72,7 +72,7 @@ export function render(el, s, view, who, runs = '') {
   const box = el.querySelector('.desk-body');
   const scroll = box && el.dataset.for === key ? { top: box.scrollTop, bottom: box.scrollHeight - box.scrollTop - box.clientHeight < 30 } : null;
   let body;
-  if (!d) body = `<div class="empty">${esc(desk.err || 'Opening their desk…')}</div>`;
+  if (!d) body = `<div class="empty">${esc(desk.err || $t('Opening their desk…'))}</div>`;
   else if (view === 'cabinet') body = cabinetView(d);
   else body = computerView(d, runs);
   el.innerHTML = `${tabs(view, who)}<div class="desk-body">${body}</div>`;
@@ -82,8 +82,8 @@ export function render(el, s, view, who, runs = '') {
 }
 function cabinetView(d) {
   const files = d.files || [];
-  let html = `<div class="ed-path"><code title="${esc(d.cabinet)}">${esc(d.cabinet)}</code><button class="btn mini" data-ed-open="">Open folder</button></div>`;
-  if (!files.length) return html + `<div class="empty">Empty so far. Each task they do gets its own folder here, filed under its project; chats go in Chats, and every run's log in Logs.</div>`;
+  let html = `<div class="ed-path"><code title="${esc(d.cabinet)}">${esc(d.cabinet)}</code><button class="btn mini" data-ed-open="">${$t.h('Open folder')}</button></div>`;
+  if (!files.length) return html + `<div class="empty">${$t.h('Empty so far. Each task they do gets its own folder here, filed under its project; chats go in Chats, and every run\'s log in Logs.')}</div>`;
   html += '<div class="ed-tree">';
   for (const f of files) {
     const name = f.path.split('/').pop();
@@ -99,16 +99,16 @@ function computerView(d, runs) {
   let html = '';
   const hookBusy = runs.includes('class="nowcard"');
   if (now.length) for (const w of now) html += job(w, true);
-  else if (!hookBusy) html += `<div class="ed-screen idle">Screensaver. Nothing running right now.</div>`;
+  else if (!hookBusy) html += `<div class="ed-screen idle">${$t.h('Screensaver. Nothing running right now.')}</div>`;
   html += runs;
   const before = work.filter(w => w.status !== 'working');
-  if (before.length) { html += `<div class="runs-h">Brief work</div>`; for (const w of before) html += job(w, desk.open.has(w.key)); }
+  if (before.length) { html += `<div class="runs-h">${$t.h('Brief work')}</div>`; for (const w of before) html += job(w, desk.open.has(w.key)); }
   // what they did in their chat box
   const turns = [];
   const msgs = d.chat.messages || [];
   for (let i = 0; i < msgs.length; i++) if (msgs[i].role === 'user') turns.push({ ask: msgs[i], reply: msgs[i + 1] });
   if (turns.length) {
-    html += `<div class="runs-h">Chat work</div>`;
+    html += `<div class="runs-h">${$t.h('Chat work')}</div>`;
     for (const t of turns.slice(-8).reverse()) {
       const tools = (t.reply?.tools || []).map(x => typeof x === 'string' ? x : x.text);
       html += `<div class="ed-job"><div class="top"><b>${esc(t.ask.text.split('\n')[0].slice(0, 120))}</b><em>${ago(t.ask.ts)}</em></div>
@@ -121,11 +121,11 @@ function job(w, open) {
   const log = w.log || [];
   return `<div class="ed-job ${w.status} ${open ? 'open' : ''}" data-ed-job="${esc(w.key)}">
     <div class="top"><i></i><b>${esc(w.task.split('\n')[0].slice(0, 140))}</b><em>${STATUS[w.status] || w.status}${w.start ? ' · ' + ago(w.start) : ''}</em></div>
-    <div class="meta">brief “${esc(w.brief)}”${w.project ? ` · project ${esc(w.project)}` : ''}</div>
+    <div class="meta">${$t.h('brief “{}”{}', esc(w.brief), w.project ? (' ' + $t('· project {}', esc(w.project))) : '')}</div>
     ${open ? `${log.length ? `<div class="ed-log">${log.slice(-80).map(e => `<div class="${e.kind}"><time>${new Date(e.ts).toLocaleTimeString()}</time>${esc(e.text)}</div>`).join('')}</div>`
-      : w.status === 'working' ? '<div class="ed-log"><div class="dim">Starting…</div></div>' : ''}
+      : w.status === 'working' ? ('<div class="ed-log"><div class="dim">' + $t.h('Starting…') + '</div></div>') : ''}
       ${w.result && w.status !== 'working' ? `<div class="res">${esc(w.result)}</div>` : ''}
-      <div class="pacts">${w.folder ? `<button class="btn mini" data-ed-abs="${esc(w.folder)}">Open its folder</button>` : ''}${w.logFile ? `<button class="btn mini" data-ed-abs="${esc(w.logFile)}">Open the log file</button>` : ''}</div>` : ''}
+      <div class="pacts">${w.folder ? `<button class="btn mini" data-ed-abs="${esc(w.folder)}">${$t.h('Open its folder')}</button>` : ''}${w.logFile ? `<button class="btn mini" data-ed-abs="${esc(w.logFile)}">${$t.h('Open the log file')}</button>` : ''}</div>` : ''}
   </div>`;
 }
 

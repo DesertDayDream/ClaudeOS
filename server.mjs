@@ -42,6 +42,7 @@ import { IS_EXE, helper, memoryServer, hookCommand, templatesDir, pageFile, load
 import { startTray } from './tray.mjs';
 import { createDesktop, openPage as openWindow, showPage as showWindow } from './desktop.mjs';
 import { createUpdater } from './update.mjs';
+import { catalog, localizeHtml, pageLanguage } from './i18n.mjs';
 import { IS_DESKTOP, desktopEvent, desktopRequest } from './desktop-bridge.mjs';
 
 const HOME = os.homedir();
@@ -1173,7 +1174,9 @@ const server = http.createServer((req, res) => {
     // hand the page its token
     const html = pageFile('/index.html');
     if (!html) { res.writeHead(500); return res.end(); }
-    let content = macWording(html.toString('utf8').replace('__CLAUDEOS_TOKEN__', TOKEN));
+    // the page in the interface language: static text translated once, the catalog handed to i18n.js
+    const lang = desktop.language(), messages = catalog(lang, pageFile);
+    let content = pageLanguage(macWording(localizeHtml(html.toString('utf8'), messages).replace('__CLAUDEOS_TOKEN__', TOKEN)), lang, messages);
     const headers = { 'content-type': 'text/html', 'cache-control': 'no-store' };
     if (IS_DESKTOP) {
       content = content.replace('<html lang="en">', '<html lang="en" data-desktop="true">');

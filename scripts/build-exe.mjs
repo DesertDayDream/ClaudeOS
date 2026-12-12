@@ -57,6 +57,8 @@ fs.writeFileSync(path.join(WORK, 'www', 'index.html'), html);
 const assets = { 'www/index.html': path.join(WORK, 'www', 'index.html'), 'www/app.js': path.join(WORK, 'www', 'app.js'), 'www/desk.js': path.join(WORK, 'www', 'desk.js'),
   'www/vendor/xterm/xterm/css/xterm.css': path.join(ROOT, 'node_modules', '@xterm', 'xterm', 'css', 'xterm.css') };
 for (const f of fs.readdirSync(path.join(ROOT, 'public'))) if ((f.endsWith('.js') && !assets[`www/${f}`]) || f.endsWith('.png')) assets[`www/${f}`] = path.join(ROOT, 'public', f);
+// the interface languages (i18n.mjs reads them as the page is served)
+for (const f of fs.readdirSync(path.join(ROOT, 'public', 'locales'))) if (f.endsWith('.json')) assets[`www/locales/${f}`] = path.join(ROOT, 'public', 'locales', f);
 
 // node-pty (the Terminal tab's console): its JS and this platform's native parts, unpacked at run time
 const PTY = path.join(ROOT, 'node_modules', 'node-pty');

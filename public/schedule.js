@@ -23,13 +23,13 @@ const when = ts => {
 
 function draw() {
   if (editing) return drawForm();
-  panel.innerHTML = `<div class="sch-h"><b>Scheduled tasks</b><button type="button" class="btn mini primary" data-s="new">+ New</button><button type="button" class="btn mini" data-s="close" title="Close">✕</button></div>
-    <div class="sch-note">Each run starts a new chat in this brain and notifies you when Claude answers. ClaudeOS has to be running; a run missed while it was closed happens when it starts again.</div>
+  panel.innerHTML = `<div class="sch-h"><b>${$t.h('Scheduled tasks')}</b><button type="button" class="btn mini primary" data-s="new">${$t.h('+ New')}</button><button type="button" class="btn mini" data-s="close" title="${$t.a('Close')}">✕</button></div>
+    <div class="sch-note">${$t.h('Each run starts a new chat in this brain and notifies you when Claude answers. ClaudeOS has to be running; a run missed while it was closed happens when it starts again.')}</div>
     ${list.length ? list.map(s => `<div class="sch-row${s.enabled ? '' : ' off'}" data-id="${esc(s.id)}">
-      <div class="sch-t"><b>${esc(s.title)}</b><span>${esc(s.when)}${s.enabled ? (s.nextRun ? ` · next ${esc(when(s.nextRun))}` : '') : ' · paused'}</span>
-        ${s.lastRun ? `<span class="sch-last">Last run ${esc(when(s.lastRun))}${s.lastResult ? ` · ${esc(s.lastResult)}` : ''}${s.lastChat ? ` · <a href="#" data-s="open" data-chat="${esc(s.lastChat)}">open it</a>` : ''}</span>` : ''}</div>
-      <div class="sch-acts"><button type="button" class="btn mini" data-s="run" title="Run it now">Run now</button><button type="button" class="btn mini" data-s="toggle">${s.enabled ? 'Pause' : 'Resume'}</button><button type="button" class="btn mini" data-s="edit">Edit</button><button type="button" class="btn mini danger" data-s="delete" title="Delete">×</button></div>
-    </div>`).join('') : '<div class="empty">No scheduled tasks yet. Make one with + New, type /schedule in the chat, or ask Claude (“every weekday at 9, summarize…”).</div>'}`;
+      <div class="sch-t"><b>${esc(s.title)}</b><span>${esc(s.when)}${s.enabled ? (s.nextRun ? (' ' + $t('· next {}', esc(when(s.nextRun)))) : '') : (' ' + $t('· paused'))}</span>
+        ${s.lastRun ? `<span class="sch-last">Last run ${esc(when(s.lastRun))}${s.lastResult ? ` · ${esc(s.lastResult)}` : ''}${s.lastChat ? ` · <a href="#" data-s="open" data-chat="${esc(s.lastChat)}">${$t.h('open it')}</a>` : ''}</span>` : ''}</div>
+      <div class="sch-acts"><button type="button" class="btn mini" data-s="run" title="${$t.a('Run it now')}">${$t.h('Run now')}</button><button type="button" class="btn mini" data-s="toggle">${s.enabled ? $t('Pause') : $t('Resume')}</button><button type="button" class="btn mini" data-s="edit">${$t.h('Edit')}</button><button type="button" class="btn mini danger" data-s="delete" title="${$t.a('Delete')}">×</button></div>
+    </div>`).join('') : ('<div class="empty">' + $t.h('No scheduled tasks yet. Make one with + New, type /schedule in the chat, or ask Claude (“every weekday at 9, summarize…”).') + '</div>')}`;
 }
 function drawForm() {
   const s = editing;
@@ -37,18 +37,18 @@ function drawForm() {
   const today = new Date(Date.now() + 3600e3);
   const date = s.date || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   panel.innerHTML = `<form class="sch-form">
-    <div class="sch-h"><b>${s.id ? 'Edit scheduled task' : 'New scheduled task'}</b></div>
-    <label>Name<input name="title" value="${esc(s.title || '')}" placeholder="e.g. Morning summary" maxlength="80"></label>
-    <label>What Claude does each time<textarea name="prompt" rows="6" placeholder="Write it so it stands on its own: each run starts a fresh chat.">${esc(s.prompt || '')}</textarea></label>
+    <div class="sch-h"><b>${s.id ? $t('Edit scheduled task') : $t('New scheduled task')}</b></div>
+    <label>${$t.h('Name')}<input name="title" value="${esc(s.title || '')}" placeholder="${$t.a('e.g. Morning summary')}" maxlength="80"></label>
+    <label>${$t.h('What Claude does each time')}<textarea name="prompt" rows="6" placeholder="${$t.a('Write it so it stands on its own: each run starts a fresh chat.')}">${esc(s.prompt || '')}</textarea></label>
     <div class="sch-when">
-      <label>Repeat<select name="repeat">${['once', 'hourly', 'daily', 'weekdays', 'weekly'].map(r => `<option value="${r}"${r === repeat ? ' selected' : ''}>${{ once: 'Once', hourly: 'Every few hours', daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week' }[r]}</option>`).join('')}</select></label>
-      <label data-for="once">Date<input type="date" name="date" value="${esc(date)}"></label>
-      <label data-for="weekly">Day<select name="day">${DAYS.map((d, n) => `<option value="${n}"${n === (Number.isInteger(s.day) ? s.day : 1) ? ' selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
-      <label data-for="hourly">Every<span class="sch-n"><input type="number" name="every" min="1" max="168" value="${esc(s.every || 1)}"> hours</span></label>
-      <label data-for="time">Time<input type="time" name="time" value="${esc(s.time || '09:00')}"></label>
+      <label>${$t.h('Repeat')}<select name="repeat">${['once', 'hourly', 'daily', 'weekdays', 'weekly'].map(r => `<option value="${r}"${r === repeat ? ' selected' : ''}>${{ once: 'Once', hourly: 'Every few hours', daily: 'Every day', weekdays: 'Weekdays', weekly: 'Every week' }[r]}</option>`).join('')}</select></label>
+      <label data-for="once">${$t.h('Date')}<input type="date" name="date" value="${esc(date)}"></label>
+      <label data-for="weekly">${$t.h('Day')}<select name="day">${DAYS.map((d, n) => `<option value="${n}"${n === (Number.isInteger(s.day) ? s.day : 1) ? ' selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+      <label data-for="hourly">${$t.h('Every')}<span class="sch-n"><input type="number" name="every" min="1" max="168" value="${esc(s.every || 1)}"> hours</span></label>
+      <label data-for="time">${$t.h('Time')}<input type="time" name="time" value="${esc(s.time || '09:00')}"></label>
     </div>
-    <label class="sch-folder">Works in<input name="folder" value="${esc(s.id ? s.folder || '' : folder || '')}" placeholder="The brain's folder" spellcheck="false"></label>
-    <div class="sch-acts"><button type="button" class="btn mini" data-s="cancel">Cancel</button><button type="submit" class="btn mini primary">${s.id ? 'Save' : 'Schedule it'}</button></div>
+    <label class="sch-folder">${$t.h('Works in')}<input name="folder" value="${esc(s.id ? s.folder || '' : folder || '')}" placeholder="${$t.a('The brain\'s folder')}" spellcheck="false"></label>
+    <div class="sch-acts"><button type="button" class="btn mini" data-s="cancel">${$t.h('Cancel')}</button><button type="submit" class="btn mini primary">${s.id ? $t('Save') : $t('Schedule it')}</button></div>
   </form>`;
   showFields();
   panel.querySelector(s.prompt ? '[name=title]' : '[name=prompt]').focus();
@@ -96,7 +96,7 @@ panel.addEventListener('click', async e => {
   if (!s) return;
   if (act === 'toggle') { const r = await api('/api/schedules/save', { id, enabled: !s.enabled }); if (r.error) alert(r.error); return load(); }
   if (act === 'run') { b.disabled = true; const r = await api('/api/schedules/run', { id }); if (r.error) alert(r.error); else panel.hidden = true; return load(); }
-  if (act === 'delete' && confirm(`Delete the scheduled task “${s.title}”? Chats it already made stay.`)) { const r = await api('/api/schedules/delete', { id }); if (r.error) alert(r.error); return load(); }
+  if (act === 'delete' && confirm($t('Delete the scheduled task “{}”? Chats it already made stay.', s.title))) { const r = await api('/api/schedules/delete', { id }); if (r.error) alert(r.error); return load(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden && !e.target.closest('textarea')) { if (editing) { editing = null; draw(); } else panel.hidden = true; } });
 events.addEventListener('schedules', () => { if (!panel.hidden && !editing) load(); });

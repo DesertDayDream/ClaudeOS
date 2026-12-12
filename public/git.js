@@ -30,11 +30,11 @@ const runState = r => r.status !== 'completed' ? 'pending' : ['success', 'neutra
 function checksBadge(c) {
   if (!c) return '';
   const total = c.pass + c.fail + c.pending + c.skip;
-  if (!total) return '<span class="gchk none" title="No checks">no checks</span>';
+  if (!total) return ('<span class="gchk none" title="' + $t.a('No checks') + '">' + $t.h('no checks') + '</span>');
   const k = c.fail ? 'fail' : c.pending ? 'pending' : 'pass';
-  return `<span class="gchk ${k}" title="${c.pass} passed, ${c.fail} failed, ${c.pending} running or waiting${c.skip ? `, ${c.skip} skipped` : ''}">${STATE[k]} ${c.fail ? `${c.fail} failing` : c.pending ? `${c.pending} running` : `${c.pass} passed`}</span>`;
+  return `<span class="gchk ${k}" title="${c.pass} passed, ${c.fail} failed, ${c.pending} running or waiting${c.skip ? `, ${c.skip} skipped` : ''}">${STATE[k]} ${c.fail ? $t('{} failing', c.fail) : c.pending ? $t('{} running', c.pending) : $t('{} passed', c.pass)}</span>`;
 }
-const review = d => ({ APPROVED: '<span class="gtag ok">approved</span>', CHANGES_REQUESTED: '<span class="gtag bad">changes requested</span>', REVIEW_REQUIRED: '<span class="gtag">review required</span>' }[d] || '');
+const review = d => ({ APPROVED: '<span class="gtag ok">approved</span>', CHANGES_REQUESTED: ('<span class="gtag bad">' + $t.h('changes requested') + '</span>'), REVIEW_REQUIRED: ('<span class="gtag">' + $t.h('review required') + '</span>') }[d] || '');
 const XY = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', C: 'copied', U: 'conflict', T: 'type changed', '?': 'new' };
 function changeKind(c) {
   if (c.conflict) return ['U', 'conflict'];
@@ -45,8 +45,8 @@ function changeKind(c) {
 }
 // a file's diff, coloured by its language, with line numbers (review comments use them)
 function diffBody(text, file) {
-  if (text == null) return '<div class="gap">Loading…</div>';
-  if (!text.trim()) return '<div class="gap">No changes to show (binary, or only the mode changed).</div>';
+  if (text == null) return ('<div class="gap">' + $t.h('Loading…') + '</div>');
+  if (!text.trim()) return ('<div class="gap">' + $t.h('No changes to show (binary, or only the mode changed).') + '</div>');
   const lang = langOf(file);
   let oldLn = 0, newLn = 0;
   return text.split('\n').filter(l => !/^(diff --git|index |--- |\+\+\+ |new file mode|deleted file mode|similarity|rename (from|to)|\\ No newline)/.test(l)).map(l => {
@@ -64,54 +64,54 @@ const section = (key, title, count, body, extra = '') => `<div class="gsec${fold
   <div class="gsec-b">${body}</div></div>`;
 
 function draw() {
-  if (!data) { el.innerHTML = '<div class="empty">Loading…</div>'; return; }
+  if (!data) { el.innerHTML = ('<div class="empty">' + $t.h('Loading…') + '</div>'); return; }
   const top = `<div class="ghead">
-      <div class="grepo"><b title="${esc(data.root || data.dir)}">${esc(data.name || 'No repository')}</b><span title="${esc(data.root || data.dir)}">${esc(data.root || data.dir)}</span></div>
-      <button type="button" class="btn mini" data-act="pick" title="Show another repository">Change</button>
-      ${dir ? '<button type="button" class="btn mini" data-act="chatdir" title="Back to the open chat\'s folder">Chat\'s</button>' : ''}
-      <button type="button" class="btn mini" data-act="refresh" title="Load everything again (git and GitHub)"${busy ? ' disabled' : ''}>${busy === 'refresh' ? '…' : '↻'}</button>
+      <div class="grepo"><b title="${esc(data.root || data.dir)}">${esc(data.name || $t('No repository'))}</b><span title="${esc(data.root || data.dir)}">${esc(data.root || data.dir)}</span></div>
+      <button type="button" class="btn mini" data-act="pick" title="${$t.a('Show another repository')}">${$t.h('Change')}</button>
+      ${dir ? ('<button type="button" class="btn mini" data-act="chatdir" title="' + $t.a('Back to the open chat\'s folder') + '">' + $t.h('Chat\'s') + '</button>') : ''}
+      <button type="button" class="btn mini" data-act="refresh" title="${$t.a('Load everything again (git and GitHub)')}"${busy ? ' disabled' : ''}>${busy === 'refresh' ? '…' : '↻'}</button>
     </div>`;
-  if (data.error) { el.innerHTML = top + `<div class="empty">${esc(data.error)}<br><br>The Git tab shows the repository of the open chat's folder (pick one with the folder button in the chat), or any repository you choose with Change.</div>`; return; }
+  if (data.error) { el.innerHTML = top + `<div class="empty">${esc(data.error)}<br><br>${$t.h('The Git tab shows the repository of the open chat\'s folder (pick one with the folder button in the chat), or any repository you choose with Change.')}</div>`; return; }
   const sync = data.upstream ? `${data.ahead ? `↑${data.ahead} ` : ''}${data.behind ? `↓${data.behind} ` : ''}${!data.ahead && !data.behind ? 'up to date with ' : 'vs '}${esc(data.upstream)}` : 'not pushed yet';
   const branch = `<div class="gbranch">
-      <span class="gbr" title="Current branch">${BR}${esc(data.branch || `detached at ${data.head}`)}</span><span class="gsync">${sync}</span>
-      <button type="button" class="btn mini" data-act="fetch" title="git fetch --all --prune"${busy ? ' disabled' : ''}>${busy === 'fetch' ? 'Fetching…' : 'Fetch'}</button>
-      <button type="button" class="btn mini" data-act="term" data-path="${esc(data.root)}" title="A terminal in this repository">Terminal</button>
+      <span class="gbr" title="${$t.a('Current branch')}">${BR}${esc(data.branch || $t('detached at {}', data.head))}</span><span class="gsync">${sync}</span>
+      <button type="button" class="btn mini" data-act="fetch" title="git fetch --all --prune"${busy ? ' disabled' : ''}>${busy === 'fetch' ? $t('Fetching…') : 'Fetch'}</button>
+      <button type="button" class="btn mini" data-act="term" data-path="${esc(data.root)}" title="${$t.a('A terminal in this repository')}">Terminal</button>
     </div>${data.last ? `<div class="glast">${esc(data.last.hash)} · ${esc(data.last.subject)} · ${esc(data.last.when)}</div>` : ''}`;
 
   const changes = data.changes.length ? data.changes.slice(0, 300).map(c => {
     const [k, label] = changeKind(c);
     const open = openDiffs.has(c.file);
-    return `<div class="gfile${open ? ' open' : ''}"><button type="button" data-diff="${esc(c.file)}" title="${esc(label)}${c.from ? ` (from ${esc(c.from)})` : ''} · click for the diff"><i class="k k${esc(k)}">${esc(k)}</i><span>${esc(c.file)}</span></button><a href="#" data-open="${esc(c.file)}" title="Open in your editor">Open</a></div>
-      ${open ? `<div class="diff" data-file="${esc(c.file)}" title="Click a line to comment on it for Claude">${diffBody(openDiffs.get(c.file), c.file)}</div>` : ''}`;
-  }).join('') + (data.changes.length > 300 ? `<div class="gmore">… and ${data.changes.length - 300} more</div>` : '') : '<div class="gnone">No changes. The working tree is clean.</div>';
+    return `<div class="gfile${open ? ' open' : ''}"><button type="button" data-diff="${esc(c.file)}" title="${esc(label)}${c.from ? ` (from ${esc(c.from)})` : ''} · click for the diff"><i class="k k${esc(k)}">${esc(k)}</i><span>${esc(c.file)}</span></button><a href="#" data-open="${esc(c.file)}" title="${$t.a('Open in your editor')}">${$t.h('Open')}</a></div>
+      ${open ? `<div class="diff" data-file="${esc(c.file)}" title="${$t.a('Click a line to comment on it for Claude')}">${diffBody(openDiffs.get(c.file), c.file)}</div>` : ''}`;
+  }).join('') + (data.changes.length > 300 ? `<div class="gmore">${$t.h('… and {} more', data.changes.length - 300)}</div>` : '') : ('<div class="gnone">' + $t.h('No changes. The working tree is clean.') + '</div>');
 
   const wts = data.worktrees.map(w => `<div class="gwt${path(w.path) === path(data.root) ? ' here' : ''}">
-      <div class="gwt-t"><b>${BR}${esc(w.branch || (w.detached ? `detached ${w.head}` : w.head || ''))}</b>${w.main ? '<span class="gtag">main</span>' : ''}${w.locked ? '<span class="gtag">locked</span>' : ''}${w.prunable ? '<span class="gtag bad" title="Its folder is gone">missing</span>' : ''}</div>
+      <div class="gwt-t"><b>${BR}${esc(w.branch || (w.detached ? $t('detached {}', w.head) : w.head || ''))}</b>${w.main ? '<span class="gtag">main</span>' : ''}${w.locked ? '<span class="gtag">locked</span>' : ''}${w.prunable ? ('<span class="gtag bad" title="' + $t.a('Its folder is gone') + '">missing</span>') : ''}</div>
       <div class="gwt-p" title="${esc(w.path)}">${esc(w.path)}</div>
       <div class="gacts"><button type="button" class="btn mini" data-act="term" data-path="${esc(w.path)}">Terminal</button>
-        <button type="button" class="btn mini" data-act="chatfolder" data-path="${esc(w.path)}" title="Make this the folder of the open chat (before its first message), so Claude works in this worktree">Use for chat</button>
-        <button type="button" class="btn mini" data-act="show" data-path="${esc(w.path)}" title="Show this worktree's changes here">Show</button>
-        ${w.main ? '' : `<button type="button" class="btn mini danger" data-act="wtrm" data-path="${esc(w.path)}" title="git worktree remove (the branch stays)">Remove</button>`}</div>
-    </div>`).join('') + `<form class="gnew" data-form="wt"><input name="branch" placeholder="New worktree: branch name, e.g. fix/login" autocomplete="off" spellcheck="false"><button class="btn mini" type="submit"${busy ? ' disabled' : ''}>${busy === 'wt' ? 'Creating…' : 'Create'}</button></form>`;
+        <button type="button" class="btn mini" data-act="chatfolder" data-path="${esc(w.path)}" title="${$t.a('Make this the folder of the open chat (before its first message), so Claude works in this worktree')}">${$t.h('Use for chat')}</button>
+        <button type="button" class="btn mini" data-act="show" data-path="${esc(w.path)}" title="${$t.a('Show this worktree\'s changes here')}">${$t.h('Show')}</button>
+        ${w.main ? '' : `<button type="button" class="btn mini danger" data-act="wtrm" data-path="${esc(w.path)}" title="${$t.a('git worktree remove (the branch stays)')}">${$t.h('Remove')}</button>`}</div>
+    </div>`).join('') + `<form class="gnew" data-form="wt"><input name="branch" placeholder="${$t.a('New worktree: branch name, e.g. fix/login')}" autocomplete="off" spellcheck="false"><button class="btn mini" type="submit"${busy ? ' disabled' : ''}>${busy === 'wt' ? $t('Creating…') : $t('Create')}</button></form>`;
 
   let prs, ci;
-  if (!gh) prs = ci = '<div class="gnone">Loading from GitHub…</div>';
-  else if (gh.error) prs = ci = `<div class="gnone">${esc(gh.error)}${gh.signIn ? ' <button type="button" class="btn mini primary" data-act="ghlogin">Sign in to GitHub</button>' : ''}</div>`;
+  if (!gh) prs = ci = ('<div class="gnone">' + $t.h('Loading from GitHub…') + '</div>');
+  else if (gh.error) prs = ci = `<div class="gnone">${esc(gh.error)}${gh.signIn ? (' <button type="button" class="btn mini primary" data-act="ghlogin">' + $t.h('Sign in to GitHub') + '</button>') : ''}</div>`;
   else {
     const cur = gh.current;
     const curHtml = cur ? `<div class="gpr cur"><div class="gpr-t"><a href="${esc(cur.url)}" target="_blank" rel="noopener">#${cur.number} ${esc(cur.title)}</a></div>
         <div class="gpr-m">${cur.isDraft ? '<span class="gtag">draft</span>' : ''}${cur.state !== 'OPEN' ? `<span class="gtag">${esc(cur.state.toLowerCase())}</span>` : ''}${review(cur.reviewDecision)}${checksBadge(cur.checks)}<span>+${cur.additions} −${cur.deletions}</span></div>
         ${cur.checkList?.length ? `<div class="gchecks">${cur.checkList.map(c => `<div class="gck ${c.state}"><i>${STATE[c.state]}</i>${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.name)}</a>` : esc(c.name)}${c.workflow ? `<span>${esc(c.workflow)}</span>` : ''}</div>`).join('')}</div>` : ''}</div>`
-      : data.branch && !data.worktrees.find(w => w.main && w.branch === data.branch && /^(main|master|trunk|develop)$/.test(data.branch)) ? `<div class="gnone">No pull request for ${esc(data.branch)} yet. <button type="button" class="btn mini" data-act="prcreate"${busy ? ' disabled' : ''}>${busy === 'pr' ? 'Creating…' : 'Push and open a draft PR'}</button></div>` : '';
+      : data.branch && !data.worktrees.find(w => w.main && w.branch === data.branch && /^(main|master|trunk|develop)$/.test(data.branch)) ? `<div class="gnone">${$t.h('No pull request for {} yet.', esc(data.branch))} <button type="button" class="btn mini" data-act="prcreate"${busy ? ' disabled' : ''}>${busy === 'pr' ? $t('Creating…') : $t('Push and open a draft PR')}</button></div>` : '';
     const others = gh.prs.filter(p => p.number !== cur?.number);
     prs = curHtml + (others.length ? others.map(p => `<div class="gpr"><div class="gpr-t"><a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number} ${esc(p.title)}</a></div>
         <div class="gpr-m"><span>${esc(p.headRefName)} → ${esc(p.baseRefName)}</span><span>${esc(p.author)}</span>${p.isDraft ? '<span class="gtag">draft</span>' : ''}${review(p.reviewDecision)}${checksBadge(p.checks)}<span>${ago(p.updatedAt)}</span>
-        <button type="button" class="btn mini" data-act="prwt" data-n="${p.number}" title="Check this pull request out in a worktree of its own; your checkout stays as it is">Worktree</button></div></div>`).join('')
-      : `<div class="gnone">No ${cur ? 'other ' : ''}open pull requests.</div>`);
+        <button type="button" class="btn mini" data-act="prwt" data-n="${p.number}" title="${$t.a('Check this pull request out in a worktree of its own; your checkout stays as it is')}">Worktree</button></div></div>`).join('')
+      : `<div class="gnone">${$t.h('No {}open pull requests.', cur ? 'other ' : '')}</div>`);
     ci = gh.runs.length ? gh.runs.map(r => { const s = runState(r); return `<div class="grun ${s}"><i>${STATE[s]}</i><div><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.workflowName)}</a><span>${esc(r.displayTitle)} · ${esc(r.event)} · ${ago(r.createdAt)}${r.status !== 'completed' ? ` · ${esc(r.status.replace('_', ' '))}` : ''}</span></div>
-        ${s === 'fail' ? `<button type="button" class="btn mini" data-act="log" data-id="${r.databaseId}" title="Show the failed steps' logs in a terminal">Log</button><button type="button" class="btn mini" data-act="rerun" data-id="${r.databaseId}" title="Run the failed jobs again">Re-run</button>` : ''}</div>`; }).join('')
-      : `<div class="gnone">${esc(gh.runsError || `No workflow runs for ${data.branch || 'this commit'}.`)}</div>`;
+        ${s === 'fail' ? `<button type="button" class="btn mini" data-act="log" data-id="${r.databaseId}" title="${$t.a('Show the failed steps\' logs in a terminal')}">Log</button><button type="button" class="btn mini" data-act="rerun" data-id="${r.databaseId}" title="${$t.a('Run the failed jobs again')}">${$t.h('Re-run')}</button>` : ''}</div>`; }).join('')
+      : `<div class="gnone">${esc(gh.runsError || $t('No workflow runs for {}.', data.branch || 'this commit'))}</div>`;
   }
   el.innerHTML = top + branch
     + section('changes', 'Changes', data.changes.length, changes)
@@ -189,17 +189,17 @@ el.addEventListener('click', async e => {
   }
   if (a === 'fetch') return act('fetch', {});
   if (a === 'wtrm') {
-    if (!confirm(`Remove the worktree at\n${p}?\n\nIts folder is deleted; the branch stays.`)) return;
+    if (!confirm($t('Remove the worktree at {}? Its folder is deleted; the branch stays.', p))) return;
     busy = 'wtrm'; draw();
     let r = await api('/api/git/worktree-remove', { dir, path: p });
-    if (r.dirty && confirm('It has changes that aren\'t committed. Remove it anyway and lose them?')) r = await api('/api/git/worktree-remove', { dir, path: p, force: true });
+    if (r.dirty && confirm($t('It has changes that aren\'t committed. Remove it anyway and lose them?'))) r = await api('/api/git/worktree-remove', { dir, path: p, force: true });
     busy = '';
     if (r.error && !r.dirty) alert(r.error);
     return load({ github: !!gh });
   }
-  if (a === 'prwt') { const r = await act('pr-worktree', { number: Number(b.dataset.n) }, 'prwt'); if (r.ok && confirm(`Pull request #${b.dataset.n} is checked out in\n${r.path}\n\nOpen a terminal there?`)) openTerminal(r.path); return; }
+  if (a === 'prwt') { const r = await act('pr-worktree', { number: Number(b.dataset.n) }, 'prwt'); if (r.ok && confirm($t('Pull request #{} is checked out in {} Open a terminal there?', b.dataset.n, r.path))) openTerminal(r.path); return; }
   if (a === 'prcreate') {
-    if (!confirm(`Push ${data.branch} to origin and open a draft pull request, titled and described from its commits?`)) return;
+    if (!confirm($t('Push {} to origin and open a draft pull request, titled and described from its commits?', data.branch))) return;
     const r = await act('pr-create', {}, 'pr');
     if (r.url) window.open(r.url, '_blank', 'noopener');
     return;
@@ -216,7 +216,7 @@ el.addEventListener('submit', async e => {
   const branch = e.target.branch?.value.trim();
   if (!branch) return;
   const r = await act('worktree-add', { branch }, 'wt');
-  if (r.ok && confirm(`Worktree for ${r.branch} created at\n${r.path}\n\nOpen a terminal there?`)) openTerminal(r.path);
+  if (r.ok && confirm($t('Worktree for {} created at {} Open a terminal there?', r.branch, r.path))) openTerminal(r.path);
 });
 function setDir(d) {
   dir = d;

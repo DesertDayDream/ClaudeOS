@@ -39,7 +39,7 @@ function usageLine(u) {
   const cost = u.cost != null ? ` · ≈$${u.cost.toFixed(u.cost < 0.1 ? 3 : 2)} at API prices` : '';
   const tip = `${u.engine === 'codex' ? 'Codex' : 'Claude'} read ${u.sent.toLocaleString()} tokens over ${u.calls} step${u.calls === 1 ? '' : 's'}, ${u.cached.toLocaleString()} of them from cache (cheap), and wrote ${u.output.toLocaleString()}.` +
     (u.warm < 0.5 ? ' The cache had expired, so the conversation was sent again at full price.' : '');
-  return `<div class="usage" title="${esc(tip)}">${kTok(u.sent)} read · ${pct}% from cache · ${kTok(u.output)} written${cost}</div>`;
+  return `<div class="usage" title="${esc(tip)}">${$t.h('{} read · {}% from cache · {} written{}', kTok(u.sent), pct, kTok(u.output), cost)}</div>`;
 }
 
 function showContext() {
@@ -48,18 +48,18 @@ function showContext() {
   meter.hidden = false;
   meter.classList.toggle('big', context.tokens >= BIG);
   meter.innerHTML = `<span class="bar"><i style="width:${Math.min(100, (context.tokens / BIG) * 100)}%"></i></span>
-    <span class="txt">Each message resends ${kTok(context.tokens)} tokens · ${warm ? `cache warm for ${mins(left)}` : 'cache expired'}</span>`;
-  meter.title = `This conversation is ${context.tokens.toLocaleString()} tokens. Claude reads all of it again with every message. ` +
-    `Within ${mins(context.ttl)} of the last reply most of it comes from cache, which costs far less; after that it is sent at full price. ` +
-    `A fresh chat in this brain starts at about ${kTok(context.base)}.`;
+    <span class="txt">${$t.h('Each message resends {} tokens · {}', kTok(context.tokens), warm ? $t('cache warm for {}', mins(left)) : $t('cache expired'))}</span>`;
+  meter.title = ($t('This conversation is {} tokens. Claude reads all of it again with every message.', context.tokens.toLocaleString()) + ' ') +
+    ($t('Within {} of the last reply most of it comes from cache, which costs far less; after that it is sent at full price.', mins(context.ttl)) + ' ') +
+    $t('A fresh chat in this brain starts at about {}.', kTok(context.base));
   const kind = context.tokens >= BIG ? 'big' : !warm && context.tokens >= STALE ? 'stale' : null;
   const key = kind && `${kind}:${kind === 'stale' ? context.at : ''}`;
   if (!kind || busy || dismissed.has(key)) { nudge.hidden = true; return; }
   nudge.hidden = false;
   nudge.innerHTML = (kind === 'big'
-    ? `This chat is big: every message resends about <b>${kTok(context.tokens)}</b> tokens. Wrapping up saves what matters to the brain and starts over at about ${kTok(context.base)}.`
-    : `The cache has expired, so your next message resends all <b>${kTok(context.tokens)}</b> tokens at full price. Wrapping up first is cheaper.`) +
-    `<div class="acts"><button type="button" class="btn primary" data-act="wrap">Wrap up &amp; start fresh</button><button type="button" class="btn" data-act="keep">Keep going</button></div>`;
+    ? $t.h('This chat is big: every message resends about {} tokens. Wrapping up saves what matters to the brain and starts over at about {}.', `<b>${kTok(context.tokens)}</b>`, kTok(context.base))
+    : $t.h('The cache has expired, so your next message resends all {} tokens at full price. Wrapping up first is cheaper.', `<b>${kTok(context.tokens)}</b>`)) +
+    `<div class="acts"><button type="button" class="btn primary" data-act="wrap">${$t.h('Wrap up & start fresh')}</button><button type="button" class="btn" data-act="keep">${$t.h('Keep going')}</button></div>`;
   nudge.onclick = e => {
     const act = e.target.closest('button')?.dataset.act;
     if (act === 'wrap') wrap();
@@ -87,13 +87,13 @@ function render(msg) {
     entry.el.textContent = msg.text;
     if (msg.files?.length) entry.el.prepend(sentFiles(msg.files));
     // your own messages can be edited or sent again (rewinding the chat to them)
-    if (!msg.wrap && !msg.from) entry.el.insertAdjacentHTML('beforeend', `<div class="macts"><button type="button" data-mact="edit" title="Edit this message and send it again: the chat goes back to here">Edit</button><button type="button" data-mact="retry" title="Send this message again from here">Retry</button></div>`);
+    if (!msg.wrap && !msg.from) entry.el.insertAdjacentHTML('beforeend', `<div class="macts"><button type="button" data-mact="edit" title="${$t.a('Edit this message and send it again: the chat goes back to here')}">${$t.h('Edit')}</button><button type="button" data-mact="retry" title="${$t.a('Send this message again from here')}">${$t.h('Retry')}</button></div>`);
   } else {
     entry.el.innerHTML =
-      (msg.engine === 'codex' ? '<div class="engine" title="Answered by Codex">Codex</div>' : '') +
-      (msg.carry ? '<div class="head">Fresh start · handover from your last chat (the details are saved in the brain\'s memory)</div>' : '') +
-      (msg.thinking ? `<details class="think" data-k="${esc(msg.id)}:think"><summary>${msg.streaming && !msg.text ? 'Thinking…' : 'Thought'}</summary><div>${markdown(msg.thinking)}</div></details>`
-        : msg.thinkTokens ? `<div class="think"><span title="Claude thought before answering (Claude Code reports its size, not the words)">${msg.streaming && !msg.text ? 'Thinking…' : 'Thought'} · ~${msg.thinkTokens >= 1000 ? (msg.thinkTokens / 1000).toFixed(1) + 'k' : msg.thinkTokens} tokens</span></div>` : '') +
+      (msg.engine === 'codex' ? ('<div class="engine" title="' + $t.a('Answered by Codex') + '">Codex</div>') : '') +
+      (msg.carry ? ('<div class="head">' + $t.h('Fresh start · handover from your last chat (the details are saved in the brain\'s memory)') + '</div>') : '') +
+      (msg.thinking ? `<details class="think" data-k="${esc(msg.id)}:think"><summary>${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')}</summary><div>${markdown(msg.thinking)}</div></details>`
+        : msg.thinkTokens ? `<div class="think"><span title="${$t.a('Claude thought before answering (Claude Code reports its size, not the words)')}">${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')} · ~${msg.thinkTokens >= 1000 ? (msg.thinkTokens / 1000).toFixed(1) + 'k' : msg.thinkTokens} tokens</span></div>` : '') +
       (msg.tools?.length ? `<div class="tools">${msg.tools.map((t, n) => toolRow(t, `${msg.id}:${n}`)).join('')}</div>` : '') +
       `<div class="body">${markdown(msg.text)}</div>` +
       (msg.streaming && !msg.text ? '<span class="typing"></span>' : '') +
@@ -101,7 +101,7 @@ function render(msg) {
       (msg.streaming ? '' : signInFix(msg)) +
       (msg.note ? `<div class="note">${esc(msg.note)}</div>` : '') +
       (msg.usage && !msg.streaming ? usageLine(msg.usage) : '') +
-      (!msg.streaming && msg.text ? `<div class="macts"><button type="button" data-mact="copy" title="Copy this reply (Markdown)">Copy</button>${!msg.carry && askedBefore(msg.id) ? `<button type="button" data-mact="again" title="Ask again: the chat goes back to your message before this reply and sends it again">Retry</button>` : ''}</div>` : '');
+      (!msg.streaming && msg.text ? `<div class="macts"><button type="button" data-mact="copy" title="${$t.a('Copy this reply (Markdown)')}">${$t.h('Copy')}</button>${!msg.carry && askedBefore(msg.id) ? `<button type="button" data-mact="again" title="${$t.a('Ask again: the chat goes back to your message before this reply and sends it again')}">${$t.h('Retry')}</button>` : ''}</div>` : '');
     if (!msg.streaming) loadLocalImages(entry.el);
     // details you opened stay open while the reply streams in
     for (const d of entry.el.querySelectorAll('details[data-k]')) if (openDetails.has(d.dataset.k)) d.open = true;
@@ -124,8 +124,8 @@ function showCrew() {
   }
   if (!seen.size) { crewEl.hidden = true; return; }
   crewEl.hidden = false;
-  crewEl.innerHTML = `<span title="Employees and skills that worked in this chat">Working here:</span>` + [...seen].map(([k, s]) =>
-    `<span class="who${s.who ? '' : ' sk'}${busy && k === last ? ' now' : ''}" title="${s.who ? `${esc(s.who)}, the ${esc(s.role)} employee` : `The ${esc(s.name)} skill`}">${esc(s.who || s.name)}</span>`).join('');
+  crewEl.innerHTML = `<span title="${$t.a('Employees and skills that worked in this chat')}">${$t.h('Working here:')}</span>` + [...seen].map(([k, s]) =>
+    `<span class="who${s.who ? '' : ' sk'}${busy && k === last ? ' now' : ''}" title="${s.who ? $t('{}, the {} employee', esc(s.who), esc(s.role)) : $t('The {} skill', esc(s.name))}">${esc(s.who || s.name)}</span>`).join('');
 }
 const openDetails = new Set();
 log.addEventListener('toggle', e => {
@@ -170,7 +170,7 @@ function diffHtml(rows, lang = '') {
       const run = e - k, head = k === 0 ? 0 : 3, tail = e === rows.length ? 0 : 3;
       if (run > head + tail + 1) {
         for (let q = k; q < k + head; q++) html += `<div class="l">${code(rows[q][1])}</div>`;
-        html += `<div class="gap">… ${run - head - tail} unchanged line${run - head - tail === 1 ? '' : 's'}</div>`;
+        html += `<div class="gap">${$t.h('… {} unchanged line{}', run - head - tail, run - head - tail === 1 ? '' : 's')}</div>`;
         for (let q = e - tail; q < e; q++) html += `<div class="l">${code(rows[q][1])}</div>`;
         k = e - 1;
         continue;
@@ -189,7 +189,7 @@ const SIGN_IN = [
   { key: 'claude', title: 'Claude', engine: 'claude', re: /Failed to authenticate|OAuth (?:session|token)\b.*(?:expired|revoked|refreshed)|authentication_error|Invalid API key|invalid x-api-key|Please run \/login|Not logged in\b.*\/login|claude auth login/i },
   { key: 'codex', title: 'Codex', engine: 'codex', re: /401 Unauthorized|unauthori[sz]ed|(?:access|refresh) token\b.*(?:expired|refreshed|invalid|used)|not (?:logged|signed) in|(?:log|sign) ?(?:in|out) (?:again|and sign in)|codex login/i },
   { key: 'github', title: 'GitHub', re: /Authentication failed for '?https:\/\/github\.com|gh auth login|gh auth status|GH_TOKEN|github\.com.*(?:Bad credentials|401)|token.*github.*(?:expired|invalid)|could not read Username for 'https:\/\/github\.com/i, anyLength: true },
-  { key: 'apps', title: 'the app', re: /(?:MCP server|connector|integration)\b.*(?:needs?|requires?) (?:authentication|sign-?in|re-?auth)|needs-auth|(?:authentication|sign-?in) (?:required|expired)\b.*(?:MCP|connector)/i },
+  { key: 'apps', title: $t('the app'), re: /(?:MCP server|connector|integration)\b.*(?:needs?|requires?) (?:authentication|sign-?in|re-?auth)|needs-auth|(?:authentication|sign-?in) (?:required|expired)\b.*(?:MCP|connector)/i },
 ];
 function signInFix(msg) {
   if (msg.role === 'user' || msg.carry) return '';
@@ -200,7 +200,7 @@ function signInFix(msg) {
     const hay = (msg.error || '') + '\n' + (s.anyLength ? msg.text || '' : short);
     if (!s.re.test(hay)) continue;
     const label = s.key === 'apps' ? 'Open Apps to sign in again' : `Sign in to ${s.title} again`;
-    return `<div class="signin-fix"><button type="button" class="btn mini primary" data-signin="${s.key}" title="${s.key === 'apps' ? 'Apps → Connected to Claude: press Sign in on the app that stopped working' : `Starts the ${s.title} sign-in: your browser opens, and Apps → Accounts shows how it goes`}">${label}</button>${s.key === 'apps' ? '' : '<span>then send your message again</span>'}</div>`;
+    return `<div class="signin-fix"><button type="button" class="btn mini primary" data-signin="${s.key}" title="${s.key === 'apps' ? $t('Apps → Connected to Claude: press Sign in on the app that stopped working') : $t('Starts the {} sign-in: your browser opens, and Apps → Accounts shows how it goes', s.title)}">${label}</button>${s.key === 'apps' ? '' : ('<span>' + $t.h('then send your message again') + '</span>')}</div>`;
   }
   return '';
 }
@@ -211,15 +211,15 @@ function toolRow(t, key) {
   if (t.skill) {
     const s = t.skill;
     return s.who
-      ? `<div class="skill" title="${esc(s.who)} works here, in this chat, using the ${esc(s.name)} skill">${esc(s.who)} <span>· ${esc(s.role)} is working on this</span></div>`
-      : `<div class="skill plain" title="${esc(t.text || '')}">Using the ${esc(s.name)} skill</div>`;
+      ? `<div class="skill" title="${$t.a('{} works here, in this chat, using the {} skill', esc(s.who), esc(s.name))}">${esc(s.who)} <span>${$t.h('· {} is working on this', esc(s.role))}</span></div>`
+      : `<div class="skill plain" title="${esc(t.text || '')}">${$t.h('Using the {} skill', esc(s.name))}</div>`;
   }
   // a subagent, with the steps it took folded under it
   if (t.agent) {
     const a = t.agent;
     const label = a.state === 'running' ? (a.background ? 'working in the background' : 'working') : a.state;
-    return `<details class="agent ${esc(a.state)}" data-k="${esc(key)}"><summary title="${esc(a.text)}"><i class="ag">${AGENT_STATE[a.state] || '◐'}</i>Agent · ${esc(a.type)}: ${esc(a.text)}<span class="n">${a.count || 0} step${a.count === 1 ? '' : 's'} · ${esc(label)}</span></summary>
-      <div class="ag-steps">${a.steps?.length ? a.steps.map(s => `<div title="${esc(s)}">${esc(s)}</div>`).join('') : '<div>No steps yet.</div>'}${a.count > (a.steps?.length || 0) ? `<div class="more">… ${a.count - a.steps.length} earlier steps not shown</div>` : ''}</div></details>`;
+    return `<details class="agent ${esc(a.state)}" data-k="${esc(key)}"><summary title="${esc(a.text)}"><i class="ag">${AGENT_STATE[a.state] || '◐'}</i>Agent · ${esc(a.type)}: ${esc(a.text)}<span class="n">${$t.h('{} step{} · {}', a.count || 0, a.count === 1 ? '' : 's', esc(label))}</span></summary>
+      <div class="ag-steps">${a.steps?.length ? a.steps.map(s => `<div title="${esc(s)}">${esc(s)}</div>`).join('') : ('<div>' + $t.h('No steps yet.') + '</div>')}${a.count > (a.steps?.length || 0) ? `<div class="more">${$t.h('… {} earlier steps not shown', a.count - a.steps.length)}</div>` : ''}</div></details>`;
   }
   const rows = t.write != null ? diffLines('', t.write) : t.edits.flatMap((e, n) => [...(n ? [['gap', '']] : []), ...diffLines(e.old, e.new)]);
   const add = rows.filter(r => r[0] === 'a').length, del = rows.filter(r => r[0] === 'd').length;
@@ -227,7 +227,7 @@ function toolRow(t, key) {
     .map(part => diffHtml(part, langOf(t.file))).join('<div class="gap">⋯</div>');
   const name = t.file.split(/[\\/]/).pop();
   return `<details data-k="${esc(key)}"><summary title="${esc(t.text)}">${esc(t.text.replace(t.file, name))}<span class="n"><span class="a">+${add}</span> <span class="d">-${del}</span></span></summary>
-    <div class="diff" data-file="${esc(t.file)}" title="Click a line to comment on it for Claude"><div class="hd"><span>${esc(t.file)}</span><a class="file" href="#" data-edit="${esc(t.file)}">Open</a></div>${body}</div></details>`;
+    <div class="diff" data-file="${esc(t.file)}" title="${$t.a('Click a line to comment on it for Claude')}"><div class="hd"><span>${esc(t.file)}</span><a class="file" href="#" data-edit="${esc(t.file)}">${$t.h('Open')}</a></div>${body}</div></details>`;
 }
 // Copy and Preview on code blocks; file links open the preview panel, diff headers the editor
 log.addEventListener('click', async e => {
@@ -237,10 +237,10 @@ log.addEventListener('click', async e => {
     document.dispatchEvent(new CustomEvent('claudeos:open-apps'));
     if (key === 'apps') return;
     signin.disabled = true;
-    signin.textContent = 'Opening the sign-in…';
+    signin.textContent = $t('Opening the sign-in…');
     const r = await api('/api/integrations/account', { key, act: 'login' });
-    if (r.error) { alert(r.error); signin.disabled = false; signin.textContent = 'Try signing in again'; }
-    else signin.textContent = 'Finish in your browser (Apps → Accounts)';
+    if (r.error) { alert(r.error); signin.disabled = false; signin.textContent = $t('Try signing in again'); }
+    else signin.textContent = $t('Finish in your browser (Apps → Accounts)');
     return;
   }
   const mact = e.target.closest('[data-mact]');
@@ -250,7 +250,7 @@ log.addEventListener('click', async e => {
     if (mact.dataset.mact === 'edit') return editMessage(id);
     if (mact.dataset.mact === 'copy') {
       await navigator.clipboard.writeText(messages.get(id)?.msg.text || '').catch(() => {});
-      mact.textContent = 'Copied'; setTimeout(() => { mact.textContent = 'Copy'; }, 1200);
+      mact.textContent = $t('Copied'); setTimeout(() => { mact.textContent = $t('Copy'); }, 1200);
       return;
     }
     const asked = mact.dataset.mact === 'again' ? askedBefore(id) : messages.get(id)?.msg;
@@ -268,8 +268,8 @@ log.addEventListener('click', async e => {
   const copy = e.target.closest('.code .copy');
   if (copy) {
     await navigator.clipboard.writeText(copy.parentElement.querySelector('code').textContent).catch(() => {});
-    copy.textContent = 'Copied'; copy.classList.add('done');
-    setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('done'); }, 1200);
+    copy.textContent = $t('Copied'); copy.classList.add('done');
+    setTimeout(() => { copy.textContent = $t('Copy'); copy.classList.remove('done'); }, 1200);
     return;
   }
   const file = e.target.closest('a[data-file]');
@@ -299,32 +299,32 @@ function askFiles(el, verb) {
   return new Promise(resolve => {
     const bar = document.createElement('div');
     bar.className = 'rw-ask';
-    bar.innerHTML = `<span>Claude changed files after this message.</span><button type="button" class="btn mini" data-r="keep">${verb}, keep files</button><button type="button" class="btn mini primary" data-r="undo">${verb} and undo file changes</button><button type="button" class="btn mini" data-r="cancel">Cancel</button>`;
+    bar.innerHTML = `<span>${$t.h('Claude changed files after this message.')}</span><button type="button" class="btn mini" data-r="keep">${$t.h('{}, keep files', verb)}</button><button type="button" class="btn mini primary" data-r="undo">${$t.h('{} and undo file changes', verb)}</button><button type="button" class="btn mini" data-r="cancel">${$t.h('Cancel')}</button>`;
     el.after(bar);
     bar.addEventListener('click', e => { const r = e.target.closest('[data-r]')?.dataset.r; if (!r) return; bar.remove(); resolve(r); });
   });
 }
 async function retry(id) {
-  if (busy) return alert('Claude is still answering. Wait for it, or press Stop.');
+  if (busy) return alert($t('Claude is still answering. Wait for it, or press Stop.'));
   const el = messages.get(id)?.el;
   let restore = false;
   if (editsAfter(id)) {
     const r = await askFiles(el, 'Retry');
     if (r === 'cancel') return;
     restore = r === 'undo';
-  } else if (!confirm('Send this message again? The replies after it are replaced.')) return;
+  } else if (!confirm($t('Send this message again? The replies after it are replaced.'))) return;
   rewind(id, null, restore);
 }
 function editMessage(id) {
-  if (busy) return alert('Claude is still answering. Wait for it, or press Stop.');
+  if (busy) return alert($t('Claude is still answering. Wait for it, or press Stop.'));
   const entry = messages.get(id);
   if (!entry || entry.editing) return;
   entry.editing = true;
   const edits = editsAfter(id);
   entry.el.classList.add('editing');
   entry.el.innerHTML = `<textarea class="rw-text"></textarea>
-    ${edits ? '<label class="rw-files"><input type="checkbox"> Also undo the file changes Claude made after this message</label>' : ''}
-    <div class="rw-acts"><span>The chat goes back to here; the replies after it are replaced.</span><button type="button" class="btn mini" data-rw="cancel">Cancel</button><button type="button" class="btn mini primary" data-rw="send">Send</button></div>`;
+    ${edits ? ('<label class="rw-files"><input type="checkbox"> ' + $t.h('Also undo the file changes Claude made after this message') + '</label>') : ''}
+    <div class="rw-acts"><span>${$t.h('The chat goes back to here; the replies after it are replaced.')}</span><button type="button" class="btn mini" data-rw="cancel">${$t.h('Cancel')}</button><button type="button" class="btn mini primary" data-rw="send">${$t.h('Send')}</button></div>`;
   const ta = entry.el.querySelector('textarea');
   ta.value = entry.msg.text;
   ta.style.height = Math.min(ta.scrollHeight + 4, 260) + 'px';
@@ -357,10 +357,10 @@ function renderApproval(card) {
   el.className = 'approve';
   el.id = 'ap-' + card.id;
   // a chat you left can still ask; its card shows here, saying which chat it's from
-  const elsewhere = card.chat && card.chat !== currentId ? `<span class="in">From the chat “${esc(chatList.find(c => c.id === card.chat)?.title || 'another chat')}”</span>` : '';
-  el.innerHTML = `${elsewhere}<b>${esc(card.who || (card.engine === 'codex' ? 'Codex' : 'Claude'))} wants to: ${esc(card.summary)}</b>
+  const elsewhere = card.chat && card.chat !== currentId ? `<span class="in">${$t.h('From the chat “{}”', esc(chatList.find(c => c.id === card.chat)?.title || 'another chat'))}</span>` : '';
+  el.innerHTML = `${elsewhere}<b>${$t.h('{} wants to: {}', esc(card.who || (card.engine === 'codex' ? 'Codex' : 'Claude')), esc(card.summary))}</b>
     <div class="what">${esc(JSON.stringify(card.input))}</div>
-    ${card.engine === 'codex' ? (card.choices || []).map(choice => `<button class="btn ${choice === 'accept' ? 'primary' : ''}" data-decision="${esc(choice)}">${esc({ accept: 'Allow once', acceptForSession: 'Allow for session', decline: 'Deny', cancel: 'Cancel turn' }[choice] || choice)}</button>`).join(' ') : '<button class="btn primary" data-allow="1">Allow</button> <button class="btn" data-allow="0">Deny</button>'}`;
+    ${card.engine === 'codex' ? (card.choices || []).map(choice => `<button class="btn ${choice === 'accept' ? 'primary' : ''}" data-decision="${esc(choice)}">${esc({ accept: 'Allow once', acceptForSession: 'Allow for session', decline: 'Deny', cancel: 'Cancel turn' }[choice] || choice)}</button>`).join(' ') : ('<button class="btn primary" data-allow="1">' + $t.h('Allow') + '</button> <button class="btn" data-allow="0">' + $t.h('Deny') + '</button>')}`;
   el.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -382,12 +382,12 @@ function renderQuestion(card) {
   const el = document.createElement('div');
   el.className = 'approve ask';
   el.id = 'ap-' + card.id;
-  const elsewhere = card.chat && card.chat !== currentId ? `<span class="in">From the chat “${esc(chatList.find(c => c.id === card.chat)?.title || 'another chat')}”</span>` : '';
-  el.innerHTML = `${elsewhere}<b>${esc(card.who || 'Claude')} asks:</b>` + card.questions.map((q, i) => `
+  const elsewhere = card.chat && card.chat !== currentId ? `<span class="in">${$t.h('From the chat “{}”', esc(chatList.find(c => c.id === card.chat)?.title || 'another chat'))}</span>` : '';
+  el.innerHTML = `${elsewhere}<b>${$t.h('{} asks:', esc(card.who || 'Claude'))}</b>` + card.questions.map((q, i) => `
     <fieldset class="ask-q" data-q="${i}"><legend>${q.header ? `<span class="ask-h">${esc(q.header)}</span> ` : ''}${esc(q.question)}</legend>
       ${q.options.map(o => `<label class="ask-o"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${card.id}-${i}" value="${esc(o.label)}"><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ''}</span></label>`).join('')}
-      <label class="ask-o"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${card.id}-${i}" value="" data-other><span><b>Other</b><input type="text" class="ask-other" placeholder="Your own answer"></span></label>
-    </fieldset>`).join('') + '<div class="ask-acts"><button class="btn primary" data-ask="send">Send answers</button> <button class="btn" data-ask="skip">Skip</button></div>';
+      <label class="ask-o"><input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q${card.id}-${i}" value="" data-other><span><b>${$t.h('Other')}</b><input type="text" class="ask-other" placeholder="${$t.a('Your own answer')}"></span></label>
+    </fieldset>`).join('') + ('<div class="ask-acts"><button class="btn primary" data-ask="send">' + $t.h('Send answers') + '</button> <button class="btn" data-ask="skip">' + $t.h('Skip') + '</button></div>');
   // typing an answer of your own picks Other
   el.addEventListener('input', e => {
     if (!e.target.matches('.ask-other')) return;
@@ -427,19 +427,19 @@ function approvalDone(id, allowed, answers) {
     el.classList.add('done');
     el.querySelector('.ask-acts')?.remove();
     for (const x of el.querySelectorAll('input')) x.disabled = true;
-    el.insertAdjacentHTML('beforeend', `<span class="note">${answers ? 'Answered: ' + esc(Object.values(answers).join(' · ')) : 'Skipped'}</span>`);
+    el.insertAdjacentHTML('beforeend', `<span class="note">${answers ? ($t('Answered:') + ' ') + esc(Object.values(answers).join(' · ')) : $t('Skipped')}</span>`);
     return;
   }
   el.classList.add('done');
   for (const x of el.querySelectorAll('button')) x.remove();
-  el.insertAdjacentHTML('beforeend', `<span class="note">${allowed ? 'Allowed' : 'Denied'}</span>`);
+  el.insertAdjacentHTML('beforeend', `<span class="note">${allowed ? $t('Allowed') : $t('Denied')}</span>`);
 }
 
 function setBusy(b) {
   busy = b;
   // while Claude answers, Send queues the message (it goes next; Send now interrupts for it)
-  sendBtn.textContent = b ? 'Send next' : 'Send';
-  sendBtn.title = b ? 'Claude is still answering: this message goes right after. Press Send now on it to interrupt instead.' : 'Enter to send · Shift+Enter for a new line';
+  sendBtn.textContent = b ? $t('Send next') : $t('Send');
+  sendBtn.title = b ? $t('Claude is still answering: this message goes right after. Press Send now on it to interrupt instead.') : $t('Enter to send · Shift+Enter for a new line');
   stopBtn.hidden = !b;
   wrapBtn.disabled = b; // New chat stays: the busy one keeps working in the list
   showContext();
@@ -452,9 +452,8 @@ const MANAGER_HINT = input.placeholder;
 let employee = null;
 function showEmpty() {
   if (log.children.length) return;
-  if (employee) { log.innerHTML = `<div class="empty">Talk to ${esc(employee.name)} directly. They work as the ${esc(employee.skill)} employee and file what they make in their file cabinet.</div>`; return; }
-  log.innerHTML = `<div class="empty">Ask anything. Claude works in this brain's folder with its shared brain and team,
-    and you can watch the employees it hands work to. Anything not already allowed asks you first, right here.</div>`;
+  if (employee) { log.innerHTML = `<div class="empty">${$t.h('Talk to {} directly. They work as the {} employee and file what they make in their file cabinet.', esc(employee.name), esc(employee.skill))}</div>`; return; }
+  log.innerHTML = `<div class="empty">${$t.h('Ask anything. Claude works in this brain\'s folder with its shared brain and team, and you can watch the employees it hands work to. Anything not already allowed asks you first, right here.')}</div>`;
 }
 
 async function api(path, body) {
@@ -472,8 +471,8 @@ async function load() {
   currentId = s.id || null;
   employee = s.employee || null;
   document.getElementById('chat').classList.toggle('employee', !!employee);
-  input.placeholder = employee ? `Message ${employee.name} directly…` : MANAGER_HINT;
-  titleEl.textContent = employee ? `${employee.name} · ${employee.skill}` : s.title || 'New chat';
+  input.placeholder = employee ? $t('Message {} directly…', employee.name) : MANAGER_HINT;
+  titleEl.textContent = employee ? `${employee.name} · ${employee.skill}` : s.title || $t('New chat');
   log.innerHTML = '';
   messages.clear();
   dismissed.clear();
@@ -536,9 +535,9 @@ function showWaiting(list = [], held = false) {
   if (!list.length) { waitingEl.innerHTML = ''; return; }
   const head = held ? `Stopped · ${list.length} waiting: press Send now to go on` : `Up next · ${list.length} waiting`;
   waitingEl.innerHTML = `<div class="wh">${head}</div>` + list.map(q => `<div class="wi" data-q="${esc(q.id)}"><span>${esc(q.text)}${q.files?.length ? ` <em>+ ${esc(q.files.join(', '))}</em>` : ''}</span>`
-    + `<button type="button" class="btn mini primary" data-wq="now" title="Interrupt the answer in progress and send this now">Send now</button>`
-    + `<button type="button" class="btn mini" data-wq="edit" title="Take it back into the message box">Edit</button>`
-    + `<button type="button" class="btn mini" data-wq="drop" title="Remove it">✕</button></div>`).join('');
+    + `<button type="button" class="btn mini primary" data-wq="now" title="${$t.a('Interrupt the answer in progress and send this now')}">${$t.h('Send now')}</button>`
+    + `<button type="button" class="btn mini" data-wq="edit" title="${$t.a('Take it back into the message box')}">${$t.h('Edit')}</button>`
+    + `<button type="button" class="btn mini" data-wq="drop" title="${$t.a('Remove it')}">✕</button></div>`).join('');
 }
 waitingEl.addEventListener('click', async e => {
   const b = e.target.closest('[data-wq]'), row = e.target.closest('[data-q]');
@@ -581,10 +580,10 @@ function showList(l) {
 function drawRows(rows) {
   const mark = s => query ? esc(s).replace(new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), 'gi'), m => `<mark>${m}</mark>`) : esc(s);
   rowsEl.innerHTML = rows.length ? rows.map(c => `<div class="crow ${c.id === currentId ? 'on' : ''}" data-id="${c.id}">
-      <div class="ct"><b>${mark(c.title)}</b><span>${c.project ? `<span class="sub">🎮 ${esc(c.project)} · </span>` : ''}${c.parent ? '<span class="sub">↳ side session · </span>' : ''}${c.schedule ? '<span class="sched">⏰ scheduled · </span>' : ''}${c.busy ? '<span class="busy">● working · </span>' : ''}${ago(c.updated)} · ${c.count} messages</span>${c.snippet ? `<em>${mark(c.snippet)}</em>` : ''}</div>
-      <div class="acts"><button type="button" class="btn mini" data-act="rename" title="Rename">✎</button><button type="button" class="btn mini" data-act="delete" title="Delete">×</button></div>
+      <div class="ct"><b>${mark(c.title)}</b><span>${c.project ? `<span class="sub">🎮 ${esc(c.project)} · </span>` : ''}${c.parent ? ('<span class="sub">' + $t.h('↳ side session ·') + ' </span>') : ''}${c.schedule ? ('<span class="sched">' + $t.h('⏰ scheduled ·') + ' </span>') : ''}${c.busy ? ('<span class="busy">' + $t.h('● working ·') + ' </span>') : ''}${ago(c.updated)} · ${c.count} messages</span>${c.snippet ? `<em>${mark(c.snippet)}</em>` : ''}</div>
+      <div class="acts"><button type="button" class="btn mini" data-act="rename" title="${$t.a('Rename')}">✎</button><button type="button" class="btn mini" data-act="delete" title="${$t.a('Delete')}">×</button></div>
     </div>`).join('')
-    : `<div class="empty">${query ? 'No chat mentions that.' : 'No saved chats yet. Your chats show up here once you send a message.'}</div>`;
+    : `<div class="empty">${query ? $t('No chat mentions that.') : $t('No saved chats yet. Your chats show up here once you send a message.')}</div>`;
 }
 async function search() {
   query = searchEl.value.trim();
@@ -600,7 +599,7 @@ document.getElementById('chatsBtn').addEventListener('click', () => {
 searchEl.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 200); });
 searchEl.addEventListener('keydown', e => { if (e.key === 'Escape') listEl.hidden = true; });
 async function rename(id, now) {
-  const title = prompt('Name this chat', now);
+  const title = prompt($t('Name this chat'), now);
   if (title === null || !title.trim() || title === now) return;
   const r = await api('/api/chats/rename', { id, title });
   if (r.error) alert(r.error); else if (!listEl.hidden) search();
@@ -612,7 +611,7 @@ rowsEl.addEventListener('click', async e => {
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'rename') return rename(c.id, c.title);
   if (act === 'delete') {
-    if (!confirm(`Delete “${c.title}”? It goes to the brain's chat trash (~/.claudeos/chats). What Claude saved to the shared brain stays.`)) return;
+    if (!confirm($t('Delete “{}”? It goes to the brain\'s chat trash (~/.claudeos/chats). What Claude saved to the shared brain stays.', c.title))) return;
     const r = await api('/api/chats/delete', { id: c.id });
     if (r.error) alert(r.error); else search();
     return;
@@ -636,7 +635,7 @@ async function codexInfo(fresh = false) {
   return codex;
 }
 function fill(sel, first, list, value) {
-  sel.innerHTML = `<option value="">${first}</option>` + list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  sel.innerHTML = `<option value="">${esc($t(first))}</option>` + list.map(([v, t]) => `<option value="${esc(v)}">${esc($t(t))}</option>`).join('');
   if (value && ![...sel.options].some(o => o.value === value)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(value)}">${esc(value)}</option>`);
   sel.value = value || '';
   sel.classList.toggle('set', !!value);
@@ -648,7 +647,7 @@ function showOptions(o = {}) {
   engineSel.classList.toggle('set', cx);
   advisorSel.hidden = cx; // Codex has no advisor
   const fb = document.getElementById('fastBtn');
-  if (fb) { fb.hidden = cx; fb.classList.toggle('on', !!opts.fast); fb.title = opts.fast ? 'Fast mode is on: faster replies on models that offer it, at a higher price. Click to turn it off.' : 'Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.'; }
+  if (fb) { fb.hidden = cx; fb.classList.toggle('on', !!opts.fast); fb.title = opts.fast ? $t('Fast mode is on: faster replies on models that offer it, at a higher price. Click to turn it off.') : $t('Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.'); }
   if (!cx) {
     fill(modelSel, 'Default model', CLAUDE_MODELS, opts.model);
     fill(effortSel, 'Default effort', CLAUDE_EFFORTS, opts.effort);
@@ -662,7 +661,7 @@ function showOptions(o = {}) {
     if (!codex) codexInfo().then(() => { if (opts.engine === 'codex') showOptions(opts); });
   }
   modeSel.title = cx
-    ? "Codex permissions: Ask first reviews untrusted commands; Accept edits and Auto ask when Codex requests approval; Plan only is read-only; Don't ask requests full access. Managed policy may still restrict actions."
+    ? $t('Codex permissions: Ask first reviews untrusted commands; Accept edits and Auto ask when Codex requests approval; Plan only is read-only; Don\'t ask requests full access. Managed policy may still restrict actions.')
     : modeSel.dataset.claudeTitle || modeSel.title;
   if (typeof showLimits === 'function') try { showLimits(); } catch { /* meters not set up yet */ }
 }
@@ -676,18 +675,18 @@ engineSel.addEventListener('change', async () => {
   if (engineSel.value === 'codex') {
     const c = await codexInfo(true);
     if (!c.installed) {
-      if (confirm("Codex isn't installed on this PC yet. Install it now? This runs OpenAI's official installer and takes a minute or two; Apps → Accounts shows how it goes, and you sign in there next.")) {
+      if (confirm($t('Codex isn\'t installed on this PC yet. Install it now? This runs OpenAI\'s official installer and takes a minute or two; Apps → Accounts shows how it goes, and you sign in there next.'))) {
         const r = await api('/api/accounts', { key: 'codex', act: 'install' });
         if (r.error) alert(r.error); else document.dispatchEvent(new CustomEvent('claudeos:open-apps'));
       }
       return showOptions(opts);
     }
     if (!c.signedIn) {
-      if (!confirm("Codex isn't signed in yet. Sign in with your ChatGPT account now? A sign-in page opens in your browser.")) return showOptions(opts);
+      if (!confirm($t('Codex isn\'t signed in yet. Sign in with your ChatGPT account now? A sign-in page opens in your browser.'))) return showOptions(opts);
       const r = await api('/api/codex/login', {});
       if (r.error) { alert(r.error); return showOptions(opts); }
-      alert('Finish signing in on the page that opened, then press OK.');
-      if (!(await codexInfo(true)).signedIn) { alert("Codex still isn't signed in. Try again once the sign-in page says you're done."); return showOptions(opts); }
+      alert($t('Finish signing in on the page that opened, then press OK.'));
+      if (!(await codexInfo(true)).signedIn) { alert($t('Codex still isn\'t signed in. Try again once the sign-in page says you\'re done.')); return showOptions(opts); }
     }
   }
   saveOptions({ engine: engineSel.value });
@@ -705,7 +704,7 @@ function showMode(m = '') {
   modeSel.classList.toggle('set', !!m);
 }
 modeSel.addEventListener('change', async () => {
-  if (modeSel.value === 'bypassPermissions' && !confirm('Don\'t ask: Claude runs every command and edits every file in this chat without asking first, including ones that can\'t be undone. Turn it on for this chat?')) return load();
+  if (modeSel.value === 'bypassPermissions' && !confirm($t('Don\'t ask: Claude runs every command and edits every file in this chat without asking first, including ones that can\'t be undone. Turn it on for this chat?'))) return load();
   const r = await api('/api/chat/mode', { mode: modeSel.value });
   if (r.error) { alert(r.error); return load(); }
   showMode(r.mode);
@@ -759,8 +758,8 @@ function sentFiles(files) {
   return box;
 }
 function drawPending() {
-  attachEl.innerHTML = pending.map(p => `<div class="att${p.file ? '' : p.error ? ' bad' : ' up'}" data-key="${p.key}" title="${esc(p.error || `${p.name} · ${kb(p.size)}${p.file ? '' : ' · uploading…'}`)}">
-      ${p.url ? `<img src="${p.url}" alt="">` : `<span class="ic">${esc(extOf(p.name))}</span>`}<span>${esc(p.error || p.name)}</span><button type="button" title="Remove">×</button></div>`).join('');
+  attachEl.innerHTML = pending.map(p => `<div class="att${p.file ? '' : p.error ? ' bad' : ' up'}" data-key="${p.key}" title="${esc(p.error || `${p.name} · ${kb(p.size)}${p.file ? '' : (' ' + $t('· uploading…'))}`)}">
+      ${p.url ? `<img src="${p.url}" alt="">` : `<span class="ic">${esc(extOf(p.name))}</span>`}<span>${esc(p.error || p.name)}</span><button type="button" title="${$t.a('Remove')}">×</button></div>`).join('');
 }
 attachEl.addEventListener('click', e => {
   const key = e.target.closest('button') && e.target.closest('.att')?.dataset.key;
@@ -815,17 +814,17 @@ function showFolder() {
   if (project) {
     folderBtn.textContent = `🎮 ${project}`;
     folderBtn.classList.remove('set');
-    folderBtn.title = `This chat works on the ${project} project: its project sheet and folder are part of the chat. Use a project button beside the team to start another project's chat.`;
+    folderBtn.title = $t('This chat works on the {} project: its project sheet and folder are part of the chat. Use a project button beside the team to start another project\'s chat.', project);
     return;
   }
-  folderBtn.textContent = folder ? `📁 ${folder.split(/[\\/]/).filter(Boolean).pop()}` : 'Brain folder';
+  folderBtn.textContent = folder ? `📁 ${folder.split(/[\\/]/).filter(Boolean).pop()}` : $t('Brain folder');
   folderBtn.classList.toggle('set', !!folder);
-  folderBtn.title = (folder ? `This chat works in ${folder}, like a Claude Desktop session there.` : 'This chat works in the brain\'s own folder.') +
-    (started ? ' Start a new chat to work in another folder.' : ' Click to pick a project folder (its CLAUDE.md, settings, MCP servers and Claude Code memory apply). Set it before the first message.');
+  folderBtn.title = (folder ? $t('This chat works in {}, like a Claude Desktop session there.', folder) : $t('This chat works in the brain\'s own folder.')) +
+    (started ? (' ' + $t('Start a new chat to work in another folder.')) : (' ' + $t('Click to pick a project folder (its CLAUDE.md, settings, MCP servers and Claude Code memory apply). Set it before the first message.')));
 }
 folderBtn.addEventListener('click', async () => {
-  if (project) return alert(`This chat works on ${project}. Pick another project from the Projects buttons beside the team.`);
-  if (started) return alert(`This chat works in ${folder || 'the brain folder'}. Start a new chat to work in another folder.`);
+  if (project) return alert($t('This chat works on {}. Pick another project from the Projects buttons beside the team.', project));
+  if (started) return alert($t('This chat works in {}. Start a new chat to work in another folder.', folder || 'the brain folder'));
   let recent = [];
   try { recent = JSON.parse(localStorage.getItem('claudeos.folders') || '[]'); } catch { /* none yet */ }
   const pick = prompt(`Folder for this chat (full path). Leave empty for the brain's own folder.${recent.length ? `\n\nRecent:\n${recent.join('\n')}` : ''}`, folder || recent[0] || '');
@@ -845,7 +844,7 @@ const TOOL_LABEL = { browser: 'Browser', chrome: 'Chrome', computer: 'Computer' 
 let tools = {};
 function showTools() {
   const on = Object.keys(TOOL_LABEL).filter(t => tools[t]);
-  toolsBtn.textContent = on.length ? `Tools: ${on.map(t => TOOL_LABEL[t]).join(', ')}` : 'Tools';
+  toolsBtn.textContent = on.length ? `Tools: ${on.map(t => TOOL_LABEL[t]).join(', ')}` : $t('Tools');
   toolsBtn.classList.toggle('set', on.length > 0);
   for (const box of toolsMenu.querySelectorAll('input')) box.checked = !!tools[box.dataset.tool];
 }
@@ -960,7 +959,7 @@ function showTodos(list) {
   todosEl.hidden = false;
   todosEl.classList.toggle('open', open);
   todosEl.classList.toggle('finished', finished);
-  todosEl.innerHTML = `<button type="button" class="td-h" title="Claude's plan for this task">${open ? '▾' : '▸'} ${finished ? `✓ Plan · all ${todos.length} done` : `Plan · ${done} of ${todos.length} done`}${now ? ` · <span>${esc(now.active || now.text)}</span>` : ''}</button>
+  todosEl.innerHTML = `<button type="button" class="td-h" title="${$t.a('Claude\'s plan for this task')}">${open ? '▾' : '▸'} ${finished ? $t('✓ Plan · all {} done', todos.length) : $t('Plan · {} of {} done', done, todos.length)}${now ? ` · <span>${esc(now.active || now.text)}</span>` : ''}</button>
     <ul>${todos.map(t => `<li class="${esc(t.status)}"><i>${TODO_ICON[t.status] || '○'}</i>${esc(t.status === 'in_progress' && t.active ? t.active : t.text)}</li>`).join('')}</ul>`;
 }
 todosEl.addEventListener('click', e => {
@@ -980,36 +979,36 @@ const MODE_WORDS = { ask: '', 'ask-first': '', edits: 'acceptEdits', accept: 'ac
 function pick(sel, word, map) {
   word = String(word || '').toLowerCase().trim();
   const value = map ? map[word] : [...sel.options].find(o => o.value && (o.value === word || o.textContent.toLowerCase().startsWith(word)))?.value;
-  if (value === undefined || (!word && !map)) { alert(`Pick one of: ${[...sel.options].map(o => o.textContent).join(', ')}`); return; }
+  if (value === undefined || (!word && !map)) { alert($t('Pick one of: {}', [...sel.options].map(o => o.textContent).join(', '))); return; }
   sel.value = value;
   sel.dispatchEvent(new Event('change'));
 }
 const BUILTIN = [
-  { name: 'new', hint: 'Start a new chat', run: () => newBtn.click() },
-  { name: 'clear', hint: 'Start a new chat (this one stays in Chats)', run: () => newBtn.click() },
-  { name: 'wrap', hint: 'Save what matters to the brain and start fresh', run: () => wrap() },
-  { name: 'engine', arg: 'claude · codex', hint: 'Who answers: Claude or Codex', run: a => pick(engineSel, a, { claude: '', codex: 'codex' }) },
-  { name: 'model', arg: 'fable · opus · sonnet · haiku (or a Codex model)', hint: 'Model for the next replies', run: a => pick(modelSel, a) },
-  { name: 'effort', arg: 'low · medium · high · xhigh · max', hint: 'Effort for the next replies', run: a => pick(effortSel, a) },
-  { name: 'mode', arg: 'ask · edits · auto · plan · dontask', hint: 'How much Claude asks first', run: a => pick(modeSel, a, MODE_WORDS) },
-  { name: 'usage', hint: 'Your plan usage: the 5-hour and weekly limits', run: () => showUsage() },
-  { name: 'schedule', hint: 'Run a prompt on a schedule', run: a => document.dispatchEvent(new CustomEvent('claudeos:schedule', { detail: { prompt: a } })) },
-  { name: 'plugins', hint: 'Browse and install Claude Code plugins', run: () => document.dispatchEvent(new CustomEvent('claudeos:plugins')) },
-  { name: 'fast', arg: 'on · off', hint: 'Fast mode: faster replies on models that offer it, at a higher price', run: a => saveOptions({ fast: a ? /^(on|1|yes|true)$/i.test(a) : !opts.fast }) },
-  { name: 'btw', arg: 'question', hint: 'A quick side question, even while Claude works; not kept in the chat', run: a => sideQuestion(a) },
-  { name: 'fork', hint: 'Carry on from here in a new chat (this one stays as it is)', run: () => forkChat() },
-  { name: 'branch', hint: 'Same as /fork', run: () => forkChat() },
-  { name: 'export', hint: 'Save this chat as a Markdown file', run: () => exportChat() },
-  { name: 'rename', arg: 'name', hint: 'Name this chat', run: a => a ? api('/api/chats/rename', { id: currentId, title: a }).then(r => r.error ? alert(r.error) : (titleEl.textContent = a)) : rename(currentId, titleEl.textContent) },
-  { name: 'memory', hint: "Open this folder's CLAUDE.md (Claude Code's project instructions)", run: () => api('/api/open-file', { path: 'CLAUDE.md' }).then(r => r.error && alert(r.error)) },
-  { name: 'add-dir', arg: 'folder · clear', hint: 'Let Claude work in another folder too, in this chat', run: a => addDir(a) },
+  { name: 'new', hint: $t('Start a new chat'), run: () => newBtn.click() },
+  { name: 'clear', hint: $t('Start a new chat (this one stays in Chats)'), run: () => newBtn.click() },
+  { name: 'wrap', hint: $t('Save what matters to the brain and start fresh'), run: () => wrap() },
+  { name: 'engine', arg: 'claude · codex', hint: $t('Who answers: Claude or Codex'), run: a => pick(engineSel, a, { claude: '', codex: 'codex' }) },
+  { name: 'model', arg: 'fable · opus · sonnet · haiku (or a Codex model)', hint: $t('Model for the next replies'), run: a => pick(modelSel, a) },
+  { name: 'effort', arg: 'low · medium · high · xhigh · max', hint: $t('Effort for the next replies'), run: a => pick(effortSel, a) },
+  { name: 'mode', arg: 'ask · edits · auto · plan · dontask', hint: $t('How much Claude asks first'), run: a => pick(modeSel, a, MODE_WORDS) },
+  { name: 'usage', hint: $t('Your plan usage: the 5-hour and weekly limits'), run: () => showUsage() },
+  { name: 'schedule', hint: $t('Run a prompt on a schedule'), run: a => document.dispatchEvent(new CustomEvent('claudeos:schedule', { detail: { prompt: a } })) },
+  { name: 'plugins', hint: $t('Browse and install Claude Code plugins'), run: () => document.dispatchEvent(new CustomEvent('claudeos:plugins')) },
+  { name: 'fast', arg: 'on · off', hint: $t('Fast mode: faster replies on models that offer it, at a higher price'), run: a => saveOptions({ fast: a ? /^(on|1|yes|true)$/i.test(a) : !opts.fast }) },
+  { name: 'btw', arg: 'question', hint: $t('A quick side question, even while Claude works; not kept in the chat'), run: a => sideQuestion(a) },
+  { name: 'fork', hint: $t('Carry on from here in a new chat (this one stays as it is)'), run: () => forkChat() },
+  { name: 'branch', hint: $t('Same as /fork'), run: () => forkChat() },
+  { name: 'export', hint: $t('Save this chat as a Markdown file'), run: () => exportChat() },
+  { name: 'rename', arg: 'name', hint: $t('Name this chat'), run: a => a ? api('/api/chats/rename', { id: currentId, title: a }).then(r => r.error ? alert(r.error) : (titleEl.textContent = a)) : rename(currentId, titleEl.textContent) },
+  { name: 'memory', hint: $t('Open this folder\'s CLAUDE.md (Claude Code\'s project instructions)'), run: () => api('/api/open-file', { path: 'CLAUDE.md' }).then(r => r.error && alert(r.error)) },
+  { name: 'add-dir', arg: 'folder · clear', hint: $t('Let Claude work in another folder too, in this chat'), run: a => addDir(a) },
 ];
 // /btw: the answer shows in a card that goes away when closed; it never enters the conversation
 async function sideQuestion(q) {
-  if (!q) return alert('Type your side question after /btw, for example: /btw what did we name that file?');
+  if (!q) return alert($t('Type your side question after /btw, for example: /btw what did we name that file?'));
   const card = document.createElement('div');
   card.className = 'btw';
-  card.innerHTML = `<div class="bq"><b>Side question</b> ${esc(q)}<button type="button" class="x" title="Close">✕</button></div><div class="ba"><span class="typing"></span></div>`;
+  card.innerHTML = `<div class="bq"><b>${$t.h('Side question')}</b> ${esc(q)}<button type="button" class="x" title="${$t.a('Close')}">✕</button></div><div class="ba"><span class="typing"></span></div>`;
   card.querySelector('.x').onclick = () => card.remove();
   log.querySelector('.empty')?.remove();
   log.appendChild(card);
@@ -1021,13 +1020,13 @@ async function sideQuestion(q) {
   scrollDown();
 }
 async function forkChat() {
-  if (busy) return alert('Claude is still answering. Wait for it, or press Stop.');
+  if (busy) return alert($t('Claude is still answering. Wait for it, or press Stop.'));
   const r = await api('/api/chat/fork', {});
   if (r.error) alert(r.error);
 }
 function exportChat() {
   const list = [...messages.values()].map(x => x.msg).filter(m => (m.text || '').trim());
-  if (!list.length) return alert('Nothing to export yet.');
+  if (!list.length) return alert($t('Nothing to export yet.'));
   const title = titleEl.textContent || 'Chat';
   const who = m => m.role === 'user' ? (m.from ? m.from[0].toUpperCase() + m.from.slice(1) : 'You') : m.engine === 'codex' ? 'Codex' : 'Claude';
   const md = [`# ${title}`, `_Exported from ClaudeOS ${new Date().toLocaleString()}_`, ...list.map(m => `## ${who(m)}\n\n${m.text.trim()}`)].join('\n\n') + '\n';
@@ -1040,11 +1039,11 @@ function exportChat() {
 async function addDir(a) {
   if (!a) {
     const s = await api('/api/chat');
-    return alert(s.addDirs?.length ? `Extra folders in this chat:\n${s.addDirs.join('\n')}\n\n/add-dir clear removes them.` : 'No extra folders yet. Type /add-dir followed by a folder path.');
+    return alert(s.addDirs?.length ? $t('Extra folders in this chat: {} /add-dir clear removes them.', s.addDirs.join('\n')) : $t('No extra folders yet. Type /add-dir followed by a folder path.'));
   }
   const r = await api('/api/chat/add-dir', a === 'clear' ? { clear: true } : { dir: a.replace(/^"|"$/g, '') });
   if (r.error) return alert(r.error);
-  alert(a === 'clear' ? 'Extra folders removed from this chat.' : `Claude can now work in ${a} too, from your next message.`);
+  alert(a === 'clear' ? $t('Extra folders removed from this chat.') : $t('Claude can now work in {} too, from your next message.', a));
 }
 async function builtin(text) {
   const m = text.match(/^\/([\w:-]+)(?:\s+([\s\S]*))?$/);
@@ -1067,7 +1066,7 @@ function token() {
 function hideSuggest() { suggestEl.hidden = true; sug = { items: [], i: 0, t: null }; }
 function drawSuggest() {
   if (!sug.items.length) {
-    if (sug.t?.kind === 'file') { suggestEl.hidden = false; suggestEl.innerHTML = `<div class="sg-none">${sug.loading ? 'Looking…' : 'No file matches.'}</div>`; return; }
+    if (sug.t?.kind === 'file') { suggestEl.hidden = false; suggestEl.innerHTML = `<div class="sg-none">${sug.loading ? $t('Looking…') : $t('No file matches.')}</div>`; return; }
     return hideSuggest();
   }
   suggestEl.hidden = false;
@@ -1083,7 +1082,7 @@ function updateSuggest() {
   if (t.kind === 'cmd') {
     const q = t.q.toLowerCase(), seen = new Set();
     const all = [...BUILTIN.map(b => ({ name: b.name, hint: b.hint, arg: b.arg, tag: 'ClaudeOS' })),
-      ...commands.map(c => ({ name: c.name, hint: c.kind === 'skill' ? 'Use this skill' : 'Claude Code command', tag: c.kind }))]
+      ...commands.map(c => ({ name: c.name, hint: c.kind === 'skill' ? $t('Use this skill') : $t('Claude Code command'), tag: c.kind }))]
       .filter(x => !seen.has(x.name) && seen.add(x.name) && x.name.toLowerCase().includes(q));
     sug.items = all.sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))).slice(0, 14);
     sug.i = Math.min(sug.i, Math.max(0, sug.items.length - 1));
@@ -1145,10 +1144,10 @@ function resetText(sec) {
   return `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
 }
 function codexWindowName(min) {
-  if (!min) return 'Limit';
-  if (min === 300) return '5-hour';
-  if (min === 10080) return 'Week';
-  return min % 1440 === 0 ? `${min / 1440}-day` : min % 60 === 0 ? `${min / 60}-hour` : `${min}-min`;
+  if (!min) return $t('Limit');
+  if (min === 300) return $t('5-hour');
+  if (min === 10080) return $t('Week');
+  return min % 1440 === 0 ? $t('{}-day', min / 1440) : min % 60 === 0 ? $t('{}-hour', min / 60) : $t('{}-min', min);
 }
 function windows() {
   if (isCodex()) {
@@ -1163,28 +1162,28 @@ function windows() {
   const w = limits.unifiedWindows || (limits.rateLimitType ? { [limits.rateLimitType]: { utilization: limits.utilization, resetsAt: limits.resetsAt, status: limits.status } } : {});
   return Object.entries(w).filter(([, v]) => v && v.utilization != null).map(([k, v]) => {
     const over = v.resetsAt && Date.now() > v.resetsAt * 1000; // that window has started over since
-    return { name: WINDOW_NAME[k] || k.replace(/_/g, ' '), pct: over ? 0 : Math.round(v.utilization * 100), resets: v.resetsAt, over, status: v.status };
+    return { name: WINDOW_NAME[k] ? $t(WINDOW_NAME[k]) : k.replace(/_/g, ' '), pct: over ? 0 : Math.round(v.utilization * 100), resets: v.resetsAt, over, status: v.status };
   });
 }
 function showLimits() {
   const ws = windows(), who = isCodex() ? 'Codex' : 'Claude', src = isCodex() ? codexLim : limits;
   limitsEl.hidden = false;
-  limitsEl.title = `Your ${who} plan usage (click for details)`;
-  if (!ws.length) { limitsEl.innerHTML = `<span class="lim na">${who} usage unavailable</span>`; return; }
+  limitsEl.title = $t('Your {} plan usage (click for details)', who);
+  if (!ws.length) { limitsEl.innerHTML = `<span class="lim na">${$t.h('{} usage unavailable', who)}</span>`; return; }
   const old = Date.now() - src.at > 3 * 3600e3;
   limitsEl.innerHTML = `<span class="lim who">${who}</span>` + ws.map(w => `<span class="lim${w.pct >= 90 || w.status === 'rejected' ? ' hot' : w.pct >= 75 ? ' warm' : ''}" title="${who} ${esc(w.name)} limit: ${w.over ? 'has reset since the last reply' : `${w.pct}% used, resets ${resetText(w.resets)}`}${old ? ` (as of ${new Date(src.at).toLocaleString()})` : ''}">
     <b>${esc(w.name)}</b><span class="bar"><i style="width:${w.pct}%"></i></span>${w.over ? 'reset' : `${w.pct}%`}</span>`).join('') +
-    (!isCodex() && limits.status === 'rejected' ? `<span class="lim hot">Limit reached${limits.resetsAt ? ` · back ${resetText(limits.resetsAt)}` : ''}</span>` : '') +
-    (isCodex() && ws.some(w => w.status === 'rejected') ? '<span class="lim hot">Limit reached</span>' : '');
+    (!isCodex() && limits.status === 'rejected' ? `<span class="lim hot">${$t.h('Limit reached{}', limits.resetsAt ? (' ' + $t('· back {}', resetText(limits.resetsAt))) : '')}</span>` : '') +
+    (isCodex() && ws.some(w => w.status === 'rejected') ? ('<span class="lim hot">' + $t.h('Limit reached') + '</span>') : '');
 }
 function showUsage() {
   const ws = windows(), who = isCodex() ? 'Codex' : 'Claude', src = isCodex() ? codexLim : limits;
   if (!ws.length) return alert(isCodex()
-    ? "Codex usage is unavailable: no Codex session has logged its limits yet (they're read from ~/.codex/sessions). Send Codex a message first."
-    : 'Claude usage is unavailable: Claude Code reports it with each reply, so send a message first.');
-  alert(`Your ${who} plan usage${isCodex() && codexLim.plan ? ` (${codexLim.plan})` : ''}${Date.now() - src.at > 600e3 ? ` as of ${new Date(src.at).toLocaleString()}` : ''}:\n\n` +
+    ? $t('Codex usage is unavailable: no Codex session has logged its limits yet (they\'re read from ~/.codex/sessions). Send Codex a message first.')
+    : $t('Claude usage is unavailable: Claude Code reports it with each reply, so send a message first.'));
+  alert(`Your ${who} plan usage${isCodex() && codexLim.plan ? ` (${codexLim.plan})` : ''}${Date.now() - src.at > 600e3 ? (' ' + $t('as of {}', new Date(src.at).toLocaleString())) : ''}:\n\n` +
     ws.map(w => `${w.name}: ${w.over ? 'reset since then' : `${w.pct}% used · resets ${resetText(w.resets)}`}`).join('\n') +
-    (!isCodex() && limits.isUsingOverage ? '\n\nYou are using extra usage now.' : ''));
+    (!isCodex() && limits.isUsingOverage ? ('\n\n' + $t('You are using extra usage now.')) : ''));
 }
 limitsEl.addEventListener('click', showUsage);
 const loadLimits = () => api('/api/limits').then(r => { limits = r.limits || null; codexLim = r.codex || null; showLimits(); }).catch(() => showLimits());
@@ -1207,7 +1206,7 @@ micBtn.addEventListener('click', async () => {
     input.focus();
     const r = await api('/api/voice-typing', {}).catch(() => ({ error: 'offline' }));
     if (!r.error) return;
-    if (!Speech) return alert('Windows voice typing did not start. Click in the message box and press Win + H.');
+    if (!Speech) return alert($t('Windows voice typing did not start. Click in the message box and press Win + H.'));
   }
   rec = new Speech();
   rec.continuous = true;
@@ -1225,13 +1224,13 @@ micBtn.addEventListener('click', async () => {
     autosize();
   };
   rec.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('ClaudeOS can\'t use the microphone. Allow it for this page (the icon at the right of the address bar, or Windows Settings → Privacy → Microphone).');
-    else if (e.error === 'network') alert('Dictation could not reach the speech service. Use your system\'s dictation instead: Win + H on Windows, or press Fn twice (Edit → Start Dictation) on a Mac.');
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert($t('ClaudeOS can\'t use the microphone. Allow it for this page (the icon at the right of the address bar, or Windows Settings → Privacy → Microphone).'));
+    else if (e.error === 'network') alert($t('Dictation could not reach the speech service. Use your system\'s dictation instead: Win + H on Windows, or press Fn twice (Edit → Start Dictation) on a Mac.'));
   };
-  rec.onend = () => { rec = null; micBtn.classList.remove('on'); micBtn.title = 'Dictate (click again to stop)'; input.focus(); };
+  rec.onend = () => { rec = null; micBtn.classList.remove('on'); micBtn.title = $t('Dictate (click again to stop)'); input.focus(); };
   rec.start();
   micBtn.classList.add('on');
-  micBtn.title = 'Listening… click to stop';
+  micBtn.title = $t('Listening… click to stop');
   input.focus();
 });
 

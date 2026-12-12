@@ -60,8 +60,8 @@ function fit(r) {
 function applyWin() {
   const on = !!win;
   root.classList.toggle('chat-float', on);
-  popBtn.textContent = on ? '⇥ Dock' : '⧉ Pop out';
-  popBtn.title = on ? 'Put the chat back on the side' : 'Pop the chat out into a window you can move and resize';
+  popBtn.textContent = on ? $t('⇥ Dock') : $t('⧉ Pop out');
+  popBtn.title = on ? $t('Put the chat back on the side') : $t('Pop the chat out into a window you can move and resize');
   if (!on) return;
   win = fit(win);
   for (const k of ['x', 'y', 'w', 'h']) root.style.setProperty(`--win-${k}`, `${win[k]}px`);
@@ -190,8 +190,8 @@ function drawTabs() {
   if (shown && !tabs.some(t => t.id === shown)) shown = null;
   shown ||= tabs.at(-1)?.id || null;
   for (const id of [...terms.keys()]) if (!tabs.some(t => t.id === id)) dropTerm(id);
-  tabsEl.innerHTML = tabs.map(t => `<button type="button" data-id="${t.id}" class="${t.id === shown ? 'on' : ''}" title="${esc(`${t.cwd}${t.command ? `\n${t.running ? 'Running' : 'Last'}: ${t.command}` : ''}${t.code ? `\nExited with code ${t.code}` : ''}${t.by === 'Claude' ? '\nStarted by Claude' : ''}`)}">
-    <i class="${t.running ? 'busy' : t.code ? 'fail' : ''}"></i>${esc(t.title)}<em data-close="${t.id}" title="Close">×</em></button>`).join('');
+  tabsEl.innerHTML = tabs.map(t => `<button type="button" data-id="${t.id}" class="${t.id === shown ? 'on' : ''}" title="${esc(`${t.cwd}${t.command ? `\n${t.running ? $t('Running') : $t('Last')}: ${t.command}` : ''}${t.code ? ('\n' + $t('Exited with code {}', t.code)) : ''}${t.by === 'Claude' ? ('\n' + $t('Started by Claude')) : ''}`)}">
+    <i class="${t.running ? 'busy' : t.code ? 'fail' : ''}"></i>${esc(t.title)}<em data-close="${t.id}" title="${$t.a('Close')}">×</em></button>`).join('');
   screensEl.classList.toggle('none', !tabs.length);
   for (const [id, x] of terms) x.el.hidden = id !== shown;
   stopEl.disabled = !tabs.find(x => x.id === shown)?.running;
@@ -260,9 +260,9 @@ function drawArts() {
   artsEl.innerHTML = arts.length ? arts.map(a => `<div class="art">
       <iframe src="${esc(a.url)}" title="${esc(a.title)}"></iframe>
       <div class="meta"><div><b>${esc(a.title)}</b><span>${esc(a.description || '')}${a.description ? ' · ' : ''}${ago(a.updated)}${a.version > 1 ? ` · v${a.version}` : ''}</span></div>
-        <a class="btn mini" href="${esc(a.url)}" target="_blank" rel="noopener">Open</a><button type="button" class="btn mini" data-del="${a.id}" title="Delete (goes to ~/.claudeos/artifacts/trash)">×</button></div>
+        <a class="btn mini" href="${esc(a.url)}" target="_blank" rel="noopener">${$t.h('Open')}</a><button type="button" class="btn mini" data-del="${a.id}" title="${$t.a('Delete (goes to ~/.claudeos/artifacts/trash)')}">×</button></div>
     </div>`).join('')
-    : '<div class="empty">No artifacts yet. When a page is clearer than chat text (a report, a dashboard, a mock-up, a small tool), Claude publishes it here. You can also just ask: “make that an artifact”.</div>';
+    : ('<div class="empty">' + $t.h('No artifacts yet. When a page is clearer than chat text (a report, a dashboard, a mock-up, a small tool), Claude publishes it here. You can also just ask: “make that an artifact”.') + '</div>');
 }
 async function loadArts() {
   const r = await api('/api/artifacts');
@@ -272,7 +272,7 @@ async function loadArts() {
 }
 artsEl.addEventListener('click', async e => {
   const id = e.target.closest('[data-del]')?.dataset.del;
-  if (!id || !confirm(`Delete “${arts.find(a => a.id === id)?.title}”?`)) return;
+  if (!id || !confirm($t('Delete “{}”?', arts.find(a => a.id === id)?.title))) return;
   const r = await api('/api/artifacts/delete', { id });
   if (r.error) alert(r.error);
 });

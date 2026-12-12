@@ -22,14 +22,14 @@ function ago(t) {
 function render() {
   bar.hidden = !list.length;
   if (!list.length) return;
-  bar.innerHTML = `<div class="pj-h">Projects</div>` + list.map(p => `
+  bar.innerHTML = `<div class="pj-h">${$t.h('Projects')}</div>` + list.map(p => `
     <div class="pj ${p.busy ? 'busy' : ''}" data-id="${esc(p.id)}" style="--h:${hue(p.id)}">
       <button type="button" class="pj-go" title="Work on ${esc(p.name)}: a chat with its project sheet${p.folder ? ` and its folder (${esc(p.folder)})` : ''}">
-        <i></i><b>${esc(p.name)}</b><small>${esc(p.status || 'Project')}${p.count ? ` · ${p.count} chat${p.count > 1 ? 's' : ''}` : ''}</small>
+        <i></i><b>${esc(p.name)}</b><small>${esc(p.status || $t('Project'))}${p.count ? ` · ${p.count} chat${p.count > 1 ? 's' : ''}` : ''}</small>
       </button>
       ${p.count ? `<button type="button" class="pj-more" title="${esc(p.name)} chats" aria-expanded="${openMenu === p.id}">▾</button>` : ''}
       ${openMenu === p.id ? `<div class="pj-menu">${p.chats.map(c => `<button type="button" data-chat="${esc(c.id)}">${c.busy ? '● ' : ''}${esc(c.title)}<small>${ago(c.updated)}</small></button>`).join('')}
-        <button type="button" data-new="1">+ New ${esc(p.name)} chat</button></div>` : ''}
+        <button type="button" data-new="1">${$t.h('+ New {} chat', esc(p.name))}</button></div>` : ''}
     </div>`).join('');
 }
 
@@ -45,7 +45,7 @@ const soon = () => { clearTimeout(timer); timer = setTimeout(refresh, 400); };
 function showChat() {
   document.body.classList.add('ops-chat');
   const t = document.getElementById('opsChatToggle');
-  if (t) { t.setAttribute('aria-expanded', 'true'); t.textContent = 'Back to overview'; }
+  if (t) { t.setAttribute('aria-expanded', 'true'); t.textContent = $t('Back to overview'); }
   document.getElementById('input')?.focus();
 }
 

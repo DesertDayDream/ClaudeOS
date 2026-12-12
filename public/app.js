@@ -674,7 +674,7 @@ function mindOf(s) {
 }
 const ratingColor = n => n == null ? '#9aa3c7' : n >= 75 ? '#7ee0a8' : n >= 50 ? '#f2c14e' : '#f08a7e';
 const ratingText = n => n == null ? 'new' : String(n);
-const NEEDS_BADGE = '<span class="needs" title="Their graded work keeps coming back weak. The coach rewrites their instructions automatically (within a minute, when no chat is working).">needs work</span>';
+const NEEDS_BADGE = ('<span class="needs" title="' + $t.a('Their graded work keeps coming back weak. The coach rewrites their instructions automatically (within a minute, when no chat is working).') + '">' + $t.h('needs work') + '</span>');
 // how many of their finished runs since the last coaching are graded weak (what the coach learns from)
 const weakCount = s => { const since = state.coaching?.[s.id]?.at || 0; return (work.runs.get(s.id) || []).filter(r => r.status === 'done' && r.end > since && weakRun(r.grade)).length; };
 function skillText(c) {
@@ -1083,8 +1083,8 @@ function roomSign(p) {
   g.font = '28px system-ui, Segoe UI, sans-serif';
   g.fillStyle = '#8c93b8';
   const n = p.members.length;
-  g.fillText(p.d.builtin ? `${n} built-in skill${n === 1 ? '' : 's'}`
-    : `${n} ${n === 1 ? 'person' : 'people'} · ${projects.length} project${projects.length === 1 ? '' : 's'}`, 256, 98);
+  g.fillText(p.d.builtin ? $t('{} built-in skill{}', n, n === 1 ? '' : 's')
+    : $t('{} {} · {} project{}', n, n === 1 ? 'person' : 'people', projects.length, projects.length === 1 ? '' : 's'), 256, 98);
   g.font = '500 30px system-ui, Segoe UI, sans-serif';
   g.fillStyle = '#e9ecff';
   projects.slice(0, 3).forEach((x, i) => g.fillText('▸ ' + (x.name.length > 26 ? x.name.slice(0, 25) + '…' : x.name), 256, 142 + i * 36));
@@ -1175,7 +1175,7 @@ function deriveWork(activity, skills, grades = {}) {
       if (!sk) {
         const id = 'contractor:' + ev.skill;
         sk = contractors.get(id) || { id, name: ev.skill.split(':').pop(), invokeAs: ev.skill, source: 'contractor',
-          description: 'Built-in skill with no SKILL.md on this PC. Shows up when Claude calls it.' };
+          description: $t('Built-in skill with no SKILL.md on this PC. Shows up when Claude calls it.') };
         contractors.set(id, sk);
       }
       if (!task.skills.includes(sk.id)) task.skills.push(sk.id);
@@ -1252,7 +1252,7 @@ function apply(next) {
   for (const s of allSkills) {
     if (employees.has(s.id)) { employees.get(s.id).data = s; prevEmp.delete(s.id); continue; }
     addEmployee(s, firstLoad ? 600 + j++ * 90 : 0);
-    if (!firstLoad && s.source !== 'contractor') pushFeed({ type: 'skill', text: `New hire: ${employeeName(s)} (${s.name})`, ts: Date.now() });
+    if (!firstLoad && s.source !== 'contractor') pushFeed({ type: 'skill', text: $t('New hire: {} ({})', employeeName(s), s.name), ts: Date.now() });
   }
   for (const id of prevEmp) removeEmployee(id);
   layoutEmployees(next.org);
@@ -1277,19 +1277,19 @@ function renderPanel() {
 
   const team = document.getElementById('teamList'); // the briefs (queue.js) are on the Activity tab
   const groups = ['project', 'personal', 'plugin', 'contractor'];
-  let html = state.brain ? `<div class="team-acts"><button class="btn" data-hire title="Write a new SKILL.md in ${esc(state.brain.name)}/.claude/skills">+ Hire</button><button class="btn" data-hirelink title="Hire an employee a friend shared with you: paste their link">+ From link</button><button class="btn" data-newdept title="A room in the building for a group of employees and their projects">+ Department</button></div>` : '';
+  let html = state.brain ? `<div class="team-acts"><button class="btn" data-hire title="${$t.a('Write a new SKILL.md in {}/.claude/skills', esc(state.brain.name))}">${$t.h('+ Hire')}</button><button class="btn" data-hirelink title="${$t.a('Hire an employee a friend shared with you: paste their link')}">${$t.h('+ From link')}</button><button class="btn" data-newdept title="${$t.a('A room in the building for a group of employees and their projects')}">${$t.h('+ Department')}</button></div>` : '';
   html += learningHtml();
   const byWork = (a, b) => (work.busy.has(b.id) - work.busy.has(a.id)) || ((work.load.get(b.id) || 0) - (work.load.get(a.id) || 0)) || a.name.localeCompare(b.name);
   const row = s => {
     const n = work.load.get(s.id) || 0;
     const busy = work.busy.get(s.id);
     const lastRun = work.runs.get(s.id)?.[0];
-    const now = busy ? `<div class="now working">${esc(busy.prompt || 'working')}</div>`
-      : lastRun ? `<div class="now ${lastRun.status}">${esc(lastRun.prompt || 'a task')} · ${ago(lastRun.end || lastRun.last)}</div>` : '';
+    const now = busy ? `<div class="now working">${esc(busy.prompt || $t('working'))}</div>`
+      : lastRun ? `<div class="now ${lastRun.status}">${esc(lastRun.prompt || $t('a task'))} · ${ago(lastRun.end || lastRun.last)}</div>` : '';
     return `<div class="emp ${busy ? 'busy' : ''} ${selected === s.id ? 'sel' : ''}" data-id="${esc(s.id)}"${s.source !== 'contractor' ? ' draggable="true"' : ''}>
       <div class="dot" style="background:${hex(SOURCE_COLORS[s.source] ?? SOURCE_COLORS.plugin)}"></div>
       <div class="who">${esc(employeeName(s))}<span class="iq" title="${esc(mindTip(s))}" style="color:${ratingColor(mindOf(s).rating)}">🧠${ratingText(mindOf(s).rating)}</span>${needsWork(mindOf(s).fresh) ? NEEDS_BADGE : ''}${appsOf(s).slice(0, 5).map(appBadge).join('')}</div>
-      <div class="load">${busy ? 'working' : n ? `${n} job${n > 1 ? 's' : ''}` : 'idle'}</div>
+      <div class="load">${busy ? $t('working') : n ? $t('{} job{}', n, n > 1 ? 's' : '') : 'idle'}</div>
       <div class="role">${esc(s.name)}</div>${now}</div>`;
   };
   // the building: each department with its people, then the Lobby (everyone else, by where their skill lives)
@@ -1298,15 +1298,15 @@ function renderPanel() {
   for (const d of depts) {
     const list = state.skills.filter(s => d.employees.includes(s.id)).sort(byWork);
     const projects = d.projects.filter(p => p.status === 'active').length;
-    html += `<div class="group dept ${selected === 'dept:' + d.id ? 'sel' : ''}" data-dept="${esc(d.id)}" data-drop="${esc(d.id)}" title="Open the ${esc(d.name)} department">
-      <i style="background:${esc(d.color)}"></i>${esc(d.name)} · ${list.length}${projects ? ` · ${projects} project${projects > 1 ? 's' : ''}` : ''}</div>`;
-    if (!list.length) html += `<div class="empty drop" data-drop="${esc(d.id)}">Drag people here, or pick this department on their board.</div>`;
+    html += `<div class="group dept ${selected === 'dept:' + d.id ? 'sel' : ''}" data-dept="${esc(d.id)}" data-drop="${esc(d.id)}" title="${$t.a('Open the {} department', esc(d.name))}">
+      <i style="background:${esc(d.color)}"></i>${esc(d.name)} · ${list.length}${projects ? (' ' + $t('· {} project{}', projects, projects > 1 ? 's' : '')) : ''}</div>`;
+    if (!list.length) html += `<div class="empty drop" data-drop="${esc(d.id)}">${$t.h('Drag people here, or pick this department on their board.')}</div>`;
     html += list.map(row).join('');
   }
   for (const g of groups) {
     const list = state.skills.filter(s => s.source === g && !placed.has(s.id)).sort(byWork);
     if (!list.length) continue;
-    html += `<div class="group" data-drop="">${depts.length ? 'Lobby · ' : ''}${SOURCE_TITLES[g]} · ${list.length}</div>`;
+    html += `<div class="group" data-drop="">${depts.length ? ($t('Lobby ·') + ' ') : ''}${SOURCE_TITLES[g]} · ${list.length}</div>`;
     html += list.map(row).join('');
   }
   // the teams of linked brains: copy a skill over to hire the same employee here
@@ -1314,34 +1314,34 @@ function renderPanel() {
   // Home (the user's own skills) comes first: a clean brain hires from it
   const sources = [...(state.home ? [state.home] : []), ...(state.linked || []).filter(b => b.id !== state.home?.id)];
   for (const b of sources) {
-    html += `<div class="group">From ${esc(b.name)} · ${b.skills.length}</div>`;
-    if (!b.skills.length) html += `<div class="empty">${esc(b.name)} has no team of its own yet.</div>`;
+    html += `<div class="group">${$t.h('From {} · {}', esc(b.name), b.skills.length)}</div>`;
+    if (!b.skills.length) html += `<div class="empty">${$t.h('{} has no team of its own yet.', esc(b.name))}</div>`;
     for (const s of [...b.skills].sort((x, y) => x.name.localeCompare(y.name))) {
       html += `<div class="lskill"><div class="dot" style="background:${hex(SOURCE_COLORS.project)}"></div>
         <div><b>${esc(s.name)}</b><span>${esc(s.description)}</span></div>
-        ${have.has(s.name) ? '<em>on your team</em>' : `<button class="btn" data-copy="${esc(s.name)}" data-from="${esc(b.id)}" title="Copy .claude/skills/${esc(s.folder)} into ${esc(state.brain?.name || 'this brain')}">Copy</button>`}</div>`;
+        ${have.has(s.name) ? ('<em>' + $t.h('on your team') + '</em>') : `<button class="btn" data-copy="${esc(s.name)}" data-from="${esc(b.id)}" title="${$t.a('Copy .claude/skills/{} into {}', esc(s.folder), esc(state.brain?.name || 'this brain'))}">${$t.h('Copy')}</button>`}</div>`;
     }
   }
   renderMemList();
-  if (!state.skills.length && !state.linked?.length) html += '<div class="empty">No SKILL.md files found yet. Hire someone above, or ask Claude to write a skill. Every skill appears here as a new employee.</div>';
+  if (!state.skills.length && !state.linked?.length) html += ('<div class="empty">' + $t.h('No SKILL.md files found yet. Hire someone above, or ask Claude to write a skill. Every skill appears here as a new employee.') + '</div>');
   team.innerHTML = html;
 
   const feed = document.getElementById('feedList');
   const evs = [
     ...state.activity.map(ev => {
-      if (ev.type === 'task') return { type: 'task', text: ev.prompt ? `Task: ${ev.prompt}` : 'New task', ts: ev.ts };
+      if (ev.type === 'task') return { type: 'task', text: ev.prompt ? `Task: ${ev.prompt}` : $t('New task'), ts: ev.ts };
       if (ev.type === 'skill') {
         const sk = matchSkill(ev.skill, state.skills);
-        return { type: 'skill', text: `${sk ? employeeName(sk) : ev.skill} picked up work (${ev.skill})`, ts: ev.ts };
+        return { type: 'skill', text: $t('{} picked up work ({})', sk ? employeeName(sk) : ev.skill, ev.skill), ts: ev.ts };
       }
-      if (ev.type === 'stop') return { type: 'stop', text: ev.outcome === 'stopped' ? 'Task stopped' : ev.outcome === 'error' ? 'Task failed' : 'Task finished', ts: ev.ts };
+      if (ev.type === 'stop') return { type: 'stop', text: ev.outcome === 'stopped' ? $t('Task stopped') : ev.outcome === 'error' ? $t('Task failed') : $t('Task finished'), ts: ev.ts };
       return null;
     }).filter(Boolean),
     ...liveFeed,
   ].sort((a, b) => b.ts - a.ts).slice(0, 120);
   feed.innerHTML = evs.length
     ? evs.map(e => `<div class="ev ${e.type}"><time>${ago(e.ts)}</time>${esc(e.text)}</div>`).join('')
-    : `<div class="empty">No work logged yet. Turn on the activity hook (see <code>README.md</code>) and every task Claude runs shows up here, with the skills it hands work to.</div>`;
+    : `<div class="empty">${$t.h('No work logged yet. Turn on the activity hook (see')} <code>README.md</code>${$t.h(') and every task Claude runs shows up here, with the skills it hands work to.')}</div>`;
   renderDetail();
 }
 
@@ -1385,8 +1385,8 @@ function renderDetail() {
     const { brain, memory: m } = ld.userData;
     el.classList.remove('board', 'editing');
     delete el.dataset.mode;
-    el.innerHTML = `<h3>${esc(m.name)}</h3><div class="k">shared brain of ${esc(brain.name)} · linked, read-only here</div>
-      <div class="full">${esc(m.description)}</div><div class="file">Switch to ${esc(brain.name)} to edit it.</div>`;
+    el.innerHTML = `<h3>${esc(m.name)}</h3><div class="k">${$t.h('shared brain of {} · linked, read-only here', esc(brain.name))}</div>
+      <div class="full">${esc(m.description)}</div><div class="file">${$t.h('Switch to {} to edit it.', esc(brain.name))}</div>`;
   } else if (emp && skillForm.id === selected && skillForm.mode !== 'board') {
     el.classList.remove('board');
     renderSkillForm(el, emp.data);
@@ -1411,24 +1411,24 @@ function renderDetail() {
 const openRuns = new Set(); // runs whose full answer is showing
 function renderBoard(el, s) {
   let html = `${s.source === 'contractor' ? office.backBar() : office.tabs('profile')}<h3>${esc(employeeName(s))} · ${esc(s.name)}</h3>
-    <div class="k">${esc(SOURCE_TITLES[s.source] || s.source)}${s.owner ? ' · ' + esc(s.owner) : ''} · ${work.load.get(s.id) || 0} jobs</div>
+    <div class="k">${$t.h('{}{} · {} jobs', esc(SOURCE_TITLES[s.source] || s.source), s.owner ? ' · ' + esc(s.owner) : '', work.load.get(s.id) || 0)}</div>
     <div class="desc">${esc(s.description)}</div>${mindHtml(s)}${coachedHtml(s)}`;
   const apps = appsOf(s);
   if (s.source === 'project' && s.owner === brainFolder()) {
     const assigned = new Set((s.apps || []).map(a => a.key));
     const choices = Object.entries(APPS).filter(([key]) => !assigned.has(key)).sort((a, b) => a[1].title.localeCompare(b[1].title));
-    html += `<div class="runs-h">Assign an app</div><div class="deptpick"><select data-employee-app aria-label="App to assign"><option value="">Choose an app…</option>${choices.map(([key, a]) => `<option value="${esc(key)}">${esc(a.title)}${(state.integrations || []).some(i => i.key === key && i.status === 'connected') ? ' · connected' : ''}</option>`).join('')}</select><button class="btn mini" data-add-employee-app>Add app</button></div><div class="k">Saved in their instructions. Apps that need setup will show a connect button below.</div>`;
+    html += `<div class="runs-h">${$t.h('Assign an app')}</div><div class="deptpick"><select data-employee-app aria-label="${$t.a('App to assign')}"><option value="">${$t.h('Choose an app…')}</option>${choices.map(([key, a]) => `<option value="${esc(key)}">${esc(a.title)}${(state.integrations || []).some(i => i.key === key && i.status === 'connected') ? (' ' + $t('· connected')) : ''}</option>`).join('')}</select><button class="btn mini" data-add-employee-app>${$t.h('Add app')}</button></div><div class="k">${$t.h('Saved in their instructions. Apps that need setup will show a connect button below.')}</div>`;
   }
   if (apps.length) {
     html += `<div class="runs-h">Apps</div><div class="apps-l">${apps.map(a => `<div class="row">${appBadge(a)}
-      <div><b>${esc(a.title)}</b><span>${a.runs ? `used in ${a.runs} run${a.runs > 1 ? 's' : ''}` : a.why === 'tools' ? 'its SKILL.md calls it' : 'named in its SKILL.md'}</span></div>
+      <div><b>${esc(a.title)}</b><span>${a.runs ? $t('used in {} run{}', a.runs, a.runs > 1 ? 's' : '') : a.why === 'tools' ? $t('its SKILL.md calls it') : $t('named in its SKILL.md')}</span></div>
       ${a.status === 'connected' ? `<em class="connected" title="${esc(`integration: ${a.server}`)}">connected</em>`
-        : `<button class="btn mini" data-fixapp="${esc(a.key)}" title="${esc(a.server ? `integration: ${a.server}` : 'No integration for this app in Claude yet')}">${a.status === 'needs sign-in' ? 'Sign in' : a.status === 'not set up' ? 'Add' : 'Fix'}</button>`}</div>`).join('')}</div>`;
+        : `<button class="btn mini" data-fixapp="${esc(a.key)}" title="${esc(a.server ? `integration: ${a.server}` : $t('No integration for this app in Claude yet'))}">${a.status === 'needs sign-in' ? $t('Sign in') : a.status === 'not set up' ? $t('Add') : $t('Fix')}</button>`}</div>`).join('')}</div>`;
   }
   if (s.source !== 'contractor' && state.brain) {
     const depts = state.org?.departments || [], mine = depts.find(d => d.employees.includes(s.id));
-    html += `<div class="deptpick"><span>Department</span><select data-assign="${esc(s.id)}"><option value="">Lobby (no department)</option>${depts.map(d =>
-      `<option value="${esc(d.id)}" ${mine === d ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${mine ? `<button class="btn mini" data-opendept="${esc(mine.id)}">Open</button>` : ''}</div>`;
+    html += `<div class="deptpick"><span>${$t.h('Department')}</span><select data-assign="${esc(s.id)}"><option value="">${$t.h('Lobby (no department)')}</option>${depts.map(d =>
+      `<option value="${esc(d.id)}" ${mine === d ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>${mine ? `<button class="btn mini" data-opendept="${esc(mine.id)}">${$t.h('Open')}</button>` : ''}</div>`;
   }
   // their runs are on their computer; a contractor has no desk, so theirs stay here
   if (s.source === 'contractor') html += runsHtml(s);
@@ -1436,8 +1436,8 @@ function renderBoard(el, s) {
     const editable = s.source === 'project' && s.owner === brainFolder();
     html += shareHtml(s);
     html += `<div class="bar"><span class="msg-err"></span>${editable
-      ? `<button class="btn danger" data-skill="ask">Fire</button>${coachButton(s)}<button class="btn" data-skill="share">Share</button><button class="btn" data-skill="edit">Edit SKILL.md</button>`
-      : `<button class="btn" data-skill="share">Share</button><button class="btn" data-skill="view">View SKILL.md</button>`}</div>`;
+      ? `<button class="btn danger" data-skill="ask">${$t.h('Fire')}</button>${coachButton(s)}<button class="btn" data-skill="share">${$t.h('Share')}</button><button class="btn" data-skill="edit">${$t.h('Edit SKILL.md')}</button>`
+      : `<button class="btn" data-skill="share">${$t.h('Share')}</button><button class="btn" data-skill="view">${$t.h('View SKILL.md')}</button>`}</div>`;
   }
   el.innerHTML = html;
   el.classList.add('board');
@@ -1447,28 +1447,28 @@ function renderBoard(el, s) {
 let coachingId = null;
 function coachButton(s) {
   const n = weakCount(s);
-  if (coachingId === s.id) return '<button class="btn" disabled>Coaching…</button>';
+  if (coachingId === s.id) return ('<button class="btn" disabled>' + $t.h('Coaching…') + '</button>');
   return `<button class="btn" data-skill="coach" ${n ? '' : 'disabled'} title="${n
-    ? `Claude Sonnet reads their ${n} weak run${n > 1 ? 's' : ''} since the last coaching (and their best ones) and rewrites their SKILL.md instructions. Saved right away; Undo puts the old ones back.`
-    : 'Nothing new to learn from: the coach needs a run graded 3/5 or lower, or one you gave 👎, since the last coaching.'}">Coach now</button>`;
+    ? $t('Claude Sonnet reads their {} weak run{} since the last coaching (and their best ones) and rewrites their SKILL.md instructions. Saved right away; Undo puts the old ones back.', n, n > 1 ? 's' : '')
+    : $t('Nothing new to learn from: the coach needs a run graded 3/5 or lower, or one you gave 👎, since the last coaching.')}">${$t.h('Coach now')}</button>`;
 }
 function coachedHtml(s) {
   const c = state.coaching?.[s.id];
   if (!c) return '';
   const exam = c.exam?.tasks ? ` Practice exam: ${Math.round(c.exam.score * 100)}/100 against the old instructions (${c.exam.wins} better, ${c.exam.ties} even, ${c.exam.losses} worse).` : c.untested ? ' No practice tasks yet, so it went in untested.' : '';
-  if (c.rejected) return `<div class="coached undone"><b>Coaching not used</b> ${ago(c.at)}: the new instructions did worse on the practice exam, so they kept their current ones.${esc(exam)}</div>`;
-  if (c.rolledBack) return `<div class="coached undone"><b>Coaching rolled back</b> ${ago(c.at)}: their real work got worse after it, so the old instructions are back.</div>`;
-  return `<div class="coached ${c.undone ? 'undone' : ''}"><b>${c.undone ? 'Coaching undone' : c.settled ? 'Coached, and it held up' : 'Coached'}</b> ${ago(c.at)}${c.why === 'auto' ? ' (automatically)' : ''}${c.weak ? ` from ${c.weak} weak run${c.weak > 1 ? 's' : ''}` : ''}: ${esc(c.summary)}${esc(exam)}${c.undone ? '' : ' <button class="btn mini" data-skill="uncoach">Undo</button>'}</div>`;
+  if (c.rejected) return `<div class="coached undone"><b>${$t.h('Coaching not used')}</b> ${$t.h('{}: the new instructions did worse on the practice exam, so they kept their current ones.{}', ago(c.at), esc(exam))}</div>`;
+  if (c.rolledBack) return `<div class="coached undone"><b>${$t.h('Coaching rolled back')}</b> ${$t.h('{}: their real work got worse after it, so the old instructions are back.', ago(c.at))}</div>`;
+  return `<div class="coached ${c.undone ? 'undone' : ''}"><b>${c.undone ? $t('Coaching undone') : c.settled ? $t('Coached, and it held up') : $t('Coached')}</b> ${ago(c.at)}${c.why === 'auto' ? (' ' + $t('(automatically)')) : ''}${c.weak ? (' ' + $t('from {} weak run{}', c.weak, c.weak > 1 ? 's' : '')) : ''}: ${esc(c.summary)}${esc(exam)}${c.undone ? '' : (' <button class="btn mini" data-skill="uncoach">' + $t.h('Undo') + '</button>')}</div>`;
 }
 async function uncoach(id) {
   const r = await api('/api/skills/uncoach', { id });
-  toast(r.error || 'Their old instructions are back.');
+  toast(r.error || $t('Their old instructions are back.'));
 }
 events.addEventListener('coached', e => {
   const c = JSON.parse(e.data);
-  if (c.outcome === 'rejected') return toast(`${c.employee}'s new instructions failed the practice exam, so they weren't used.`);
-  if (c.outcome === 'rolledBack') return toast(`${c.employee}'s last coaching made real work worse, so it was rolled back.`);
-  toast(`Coached ${c.employee}: ${c.summary}`, 'Undo', () => uncoach(c.id));
+  if (c.outcome === 'rejected') return toast($t('{}\'s new instructions failed the practice exam, so they weren\'t used.', c.employee));
+  if (c.outcome === 'rolledBack') return toast($t('{}\'s last coaching made real work worse, so it was rolled back.', c.employee));
+  toast(`Coached ${c.employee}: ${c.summary}`, $t('Undo'), () => uncoach(c.id));
 });
 // The CEO report (learning.mjs): one plain line per employee on how they're doing and learning
 const LEARN_ICONS = { good: '🟢', improving: '📈', steady: '🟡', slipping: '📉', attention: '🔴', new: '⚪' };
@@ -1482,28 +1482,28 @@ function learningHtml() {
     : `The AI grader agrees with you only ${g.agree} of ${g.n} times, so the coach learns only from jobs you rated yourself.`;
   // each job: what was asked, what they delivered, then when, the AI grade and your thumbs
   const job = j => `<div class="lr-job" data-job="${esc(j.key)}">
-    ${j.asked ? `<div><em>Asked</em> ${esc(j.asked)}</div>` : ''}<div><em>Delivered</em> ${esc(j.delivered || 'No reply was saved for this job.')}</div>
-    <div class="lr-meta">${ago(j.end)}${j.ai ? ` · <span title="${esc(j.why || '')}">AI grade ${j.ai}/5</span>` : ''}
-      <button class="vote ${j.user === 'up' ? 'on' : ''}" data-lr-vote="up" title="Good work">👍</button><button class="vote ${j.user === 'down' ? 'on' : ''}" data-lr-vote="down" title="Poor work">👎</button></div></div>`;
+    ${j.asked ? `<div><em>${$t.h('Asked')}</em> ${esc(j.asked)}</div>` : ''}<div><em>${$t.h('Delivered')}</em> ${esc(j.delivered || $t('No reply was saved for this job.'))}</div>
+    <div class="lr-meta">${ago(j.end)}${j.ai ? ` · <span title="${esc(j.why || '')}">${$t.h('AI grade {}/5', j.ai)}</span>` : ''}
+      <button class="vote ${j.user === 'up' ? 'on' : ''}" data-lr-vote="up" title="${$t.a('Good work')}">👍</button><button class="vote ${j.user === 'down' ? 'on' : ''}" data-lr-vote="down" title="${$t.a('Poor work')}">👎</button></div></div>`;
   const working = L.people.filter(p => p.recentJobs?.length), idle = L.people.filter(p => !p.recentJobs?.length);
-  const rows = working.map(p => `<div class="lr-person"><div class="lr-row" data-id="${esc(p.id)}"><span>${LEARN_ICONS[p.status] || '⚪'}</span><b>${esc(p.name)}</b> ${esc(p.says)}${p.lesson ? `<small>Last lesson ${ago(p.lesson.at)}: ${esc(p.lesson.outcome)}.${p.rules ? ` ${p.rules} learned rule${p.rules > 1 ? 's' : ''}.` : ''}</small>` : p.rules ? `<small>${p.rules} learned rule${p.rules > 1 ? 's' : ''}.</small>` : ''}</div>
+  const rows = working.map(p => `<div class="lr-person"><div class="lr-row" data-id="${esc(p.id)}"><span>${LEARN_ICONS[p.status] || '⚪'}</span><b>${esc(p.name)}</b> ${esc(p.says)}${p.lesson ? `<small>${$t.h('Last lesson {}: {}.{}', ago(p.lesson.at), esc(p.lesson.outcome), p.rules ? (' ' + $t('{} learned rule{}.', p.rules, p.rules > 1 ? 's' : '')) : '')}</small>` : p.rules ? `<small>${$t.h('{} learned rule{}.', p.rules, p.rules > 1 ? 's' : '')}</small>` : ''}</div>
     ${p.recentJobs.map(job).join('')}</div>`).join('')
-    + (idle.length ? `<div class="lr-note">No jobs yet: ${idle.map(p => esc(p.name)).join(', ')}.</div>` : '');
-  return `<div class="learning ${learningOpen ? '' : 'closed'}"><div class="lr-h" data-learning-toggle>Learning report <em>${learningOpen ? '▾' : '▸'}</em></div>${learningOpen ? `${rows}
-    <div class="lr-note">${L.toRate ? `<b>Your part:</b> ${L.toRate} recent job${L.toRate > 1 ? 's are' : ' is'} waiting for your 👍/👎. Rate them right here; your ratings teach them fastest.` : '<b>Your part:</b> nothing to rate right now.'}</div>
+    + (idle.length ? `<div class="lr-note">${$t.h('No jobs yet: {}.', idle.map(p => esc(p.name)).join(', '))}</div>` : '');
+  return `<div class="learning ${learningOpen ? '' : 'closed'}"><div class="lr-h" data-learning-toggle>${$t.h('Learning report')} <em>${learningOpen ? '▾' : '▸'}</em></div>${learningOpen ? `${rows}
+    <div class="lr-note">${L.toRate ? `<b>${$t.h('Your part:')}</b> ${L.toRate} recent job${L.toRate > 1 ? 's are' : ' is'} waiting for your 👍/👎. Rate them right here; your ratings teach them fastest.` : ('<b>' + $t.h('Your part:') + '</b> nothing to rate right now.')}</div>
     <div class="lr-note">${esc(grader)}</div>` : ''}</div>`;
 }
 // Their brain explained: what each part of it shows, and what would raise it
 function mindHtml(s) {
   const i = mindOf(s), r = i.record;
   const bar = (label, v, detail, tip) => `<div class="mbar" title="${esc(tip)}"><span>${label}</span><i><b style="width:${Math.round((v ?? 0) * 100)}%"></b></i><em>${v == null ? '–' : Math.round(v * 100)}</em><small>${esc(detail)}</small></div>`;
-  return `<div class="runs-h">Intelligence <b class="iqbig" style="color:${ratingColor(i.rating)}">🧠 ${i.rating == null ? 'new' : `rated ${i.rating}`}</b></div><div class="mind">
+  return `<div class="runs-h">${$t.h('Intelligence')} <b class="iqbig" style="color:${ratingColor(i.rating)}">🧠 ${i.rating == null ? 'new' : $t('rated {}', i.rating)}</b></div><div class="mind">
     ${bar('Model', i.size, `${i.modelText} · the brain's size`, "A stronger model makes a bigger brain. Pick it in their own chat box (their desk).")}
     ${bar('Effort', i.brightness, `${i.effortText} · how bright it is`, 'More effort makes a brighter brain; high and up glow. Pick it in their own chat box.')}
     ${bar('SKILL.md', i.meter, `${skillText(s.craft)} · how full it is`, 'Clear instructions, a description that says when to use it, sections, steps, examples and bundled scripts fill the brain.')}
     ${bar('Finishing', r.runs ? r.finish : null, r.runs ? `${r.done} of ${r.runs} runs done${r.failed ? `, ${r.failed} failed` : ''}` : 'no runs yet', 'How often their runs finish. 40% of the rating once their work is graded.')}
     ${bar('Quality', r.quality, r.graded ? `${r.graded} run${r.graded > 1 ? 's' : ''} graded (the AI grader's 1–5, or your 👍/👎)` : 'not graded yet: Claude Sonnet grades each finished run', "How good the finished work was. 60% of the rating. Your 👍/👎 on a run replaces the AI grade.")}
-    ${needsWork(i.fresh) ? `<div class="needs-note">${NEEDS_BADGE}Quality ${Math.round(i.fresh.quality * 100)}/100 over ${i.fresh.graded} graded runs${state.coaching?.[s.id] ? ' since the last coaching' : ''}. The coach rewrites their instructions automatically within a minute, once no chat is working.</div>` : ''}
+    ${needsWork(i.fresh) ? `<div class="needs-note">${$t.h('{}Quality {}/100 over {} graded runs{}. The coach rewrites their instructions automatically within a minute, once no chat is working.', NEEDS_BADGE, Math.round(i.fresh.quality * 100), i.fresh.graded, state.coaching?.[s.id] ? ' since the last coaching' : '')}</div>` : ''}
     ${bar('Rating', r.runs ? r.score : null, r.runs ? 'finishing and quality, counting more the more runs there are · the number' : 'no runs yet: shows "new" until they finish work', 'Good, finished work raises their rating; it counts more the more runs there are.')}
   </div>`;
 }
@@ -1514,26 +1514,26 @@ function gradeHtml(r) {
     : g.ai ? `AI grade: ${g.ai}/5${g.why ? ` · ${g.why}` : ''}` : 'Waiting for a grade…';
   const color = q == null ? '#9aa3c7' : q >= 0.75 ? '#7ee0a8' : q >= 0.5 ? '#f2c14e' : '#f08a7e';
   return `<div class="grade"><span style="color:${color}" title="${esc(g.why || '')}">${esc(label)}</span>
-    <button class="vote ${g.user === 'up' ? 'on' : ''}" data-vote="up" title="Good work">👍</button><button class="vote ${g.user === 'down' ? 'on' : ''}" data-vote="down" title="Poor work">👎</button></div>`;
+    <button class="vote ${g.user === 'up' ? 'on' : ''}" data-vote="up" title="${$t.a('Good work')}">👍</button><button class="vote ${g.user === 'down' ? 'on' : ''}" data-vote="down" title="${$t.a('Poor work')}">👎</button></div>`;
 }
 // What the employee is on now, then the runs Claude handed them (from the activity hook)
 function runsHtml(s) {
   const busy = work.busy.get(s.id);
   const runs = (work.runs.get(s.id) || []).slice(0, 20);
   let html = '';
-  if (busy) html += `<div class="nowcard"><b>Working on</b>${esc(busy.prompt || 'a task')}<span>started ${ago(busy.start)}</span></div>`;
-  html += `<div class="runs-h">Recent runs</div>`;
-  if (!runs.length) html += `<div class="empty">No runs yet. When Claude hands ${esc(employeeName(s))} work, each task shows up here with how it went.</div>`;
+  if (busy) html += `<div class="nowcard"><b>${$t.h('Working on')}</b>${esc(busy.prompt || $t('a task'))}<span>${$t.h('started {}', ago(busy.start))}</span></div>`;
+  html += `<div class="runs-h">${$t.h('Recent runs')}</div>`;
+  if (!runs.length) html += `<div class="empty">${$t.h('No runs yet. When Claude hands {} work, each task shows up here with how it went.', esc(employeeName(s)))}</div>`;
   for (const r of runs) {
     const mine = r.bySkill[r.calledAs[s.id]] || {};
     const others = r.skills.filter(id => id !== s.id).map(id => employees.get(id)).filter(Boolean).map(e => employeeName(e.data));
     const took = r.end ? ` · took ${duration(r.end - r.start)}` : r.status === 'working' ? ` · ${duration(Date.now() - r.start)} so far` : '';
     html += `<div class="run ${r.status} ${openRuns.has(r.key) ? 'open' : ''}" data-run="${esc(r.key)}">
-      <div class="top"><i></i><b>${esc(r.prompt || 'A task')}</b></div>
-      <div class="meta">${STATUS_TEXT[r.status] || r.status} · ${ago(r.start)}${took}${mine.tools ? ` · ${mine.tools} tool${mine.tools > 1 ? 's' : ''}` : ''}</div>
+      <div class="top"><i></i><b>${esc(r.prompt || $t('A task'))}</b></div>
+      <div class="meta">${STATUS_TEXT[r.status] || r.status} · ${ago(r.start)}${took}${mine.tools ? (' ' + $t('· {} tool{}', mine.tools, mine.tools > 1 ? 's' : '')) : ''}</div>
       ${r.result ? `<div class="res">${esc(r.result)}</div>` : ''}
-      ${mine.files?.length ? `<div class="files">${mine.files.slice(0, 8).map(f => `<code title="${esc(f)}">${esc(f.split(/[\\/]/).pop())}</code>`).join('')}${mine.files.length > 8 ? `<span>+${mine.files.length - 8} more</span>` : ''}</div>` : ''}
-      ${others.length ? `<div class="with">with ${esc(others.join(', '))}</div>` : ''}
+      ${mine.files?.length ? `<div class="files">${mine.files.slice(0, 8).map(f => `<code title="${esc(f)}">${esc(f.split(/[\\/]/).pop())}</code>`).join('')}${mine.files.length > 8 ? `<span>${$t.h('+{} more', mine.files.length - 8)}</span>` : ''}</div>` : ''}
+      ${others.length ? `<div class="with">${$t.h('with {}', esc(others.join(', ')))}</div>` : ''}
       ${r.status === 'done' ? gradeHtml(r) : ''}
     </div>`;
   }
@@ -1555,11 +1555,11 @@ document.getElementById('detail').addEventListener('click', async e => {
   const addApp = e.target.closest('[data-add-employee-app]');
   if (addApp) {
     const key = document.querySelector('[data-employee-app]')?.value;
-    if (!key) return toast('Choose an app first.');
+    if (!key) return toast($t('Choose an app first.'));
     addApp.disabled = true;
     try {
       const r = await api('/api/skills/app', { id: selected, key });
-      toast(r.error || `${APPS[key].title} added to their instructions.`);
+      toast(r.error || $t('{} added to their instructions.', APPS[key].title));
     } finally { addApp.disabled = false; }
     return;
   }
@@ -1588,10 +1588,10 @@ function renderDeptPanel(el) {
   delete el.dataset.mode;
   const err = `<span class="msg-err">${esc(deptForm.err)}</span>`;
   if (selected === NEW_DEPT) {
-    el.innerHTML = `<h3>New department</h3><div class="k">A room in the building for a group of employees and their projects. People in the same department work together more: the Manager pairs them up, and they see each other's reports.</div>
-      <label for="dpName">Name</label><input class="f" id="dpName" placeholder="Design" maxlength="60">
-      <label for="dpAbout">What it does <small>optional</small></label><input class="f" id="dpAbout" placeholder="Brand, layouts and video" maxlength="300">
-      <div class="bar">${err}<button class="btn" data-d="cancel">Cancel</button><button class="btn primary" data-d="create">Create</button></div>`;
+    el.innerHTML = `<h3>${$t.h('New department')}</h3><div class="k">${$t.h('A room in the building for a group of employees and their projects. People in the same department work together more: the Manager pairs them up, and they see each other\'s reports.')}</div>
+      <label for="dpName">${$t.h('Name')}</label><input class="f" id="dpName" placeholder="${$t.a('Design')}" maxlength="60">
+      <label for="dpAbout">${$t.h('What it does')} <small>optional</small></label><input class="f" id="dpAbout" placeholder="${$t.a('Brand, layouts and video')}" maxlength="300">
+      <div class="bar">${err}<button class="btn" data-d="cancel">${$t.h('Cancel')}</button><button class="btn primary" data-d="create">${$t.h('Create')}</button></div>`;
     el.querySelector('#dpName').focus();
     return true;
   }
@@ -1600,51 +1600,51 @@ function renderDeptPanel(el) {
   const people = state.skills.filter(s => d.employees.includes(s.id));
   const active = d.projects.filter(p => p.status === 'active');
   let html = `<h3><i class="ddot" style="background:${esc(d.color)}"></i>${esc(d.name)}</h3>
-    <div class="k">${people.length} ${people.length === 1 ? 'person' : 'people'} · ${active.length} active project${active.length === 1 ? '' : 's'}${d.projects.length > active.length ? ` · ${d.projects.length - active.length} done` : ''}</div>`;
+    <div class="k">${$t.h('{} {} · {} active project{}{}', people.length, people.length === 1 ? $t('person') : $t('people'), active.length, active.length === 1 ? '' : 's', d.projects.length > active.length ? (' ' + $t('· {} done', d.projects.length - active.length)) : '')}</div>`;
   if (deptForm.mode === 'edit') {
-    el.innerHTML = html + `<label for="dpName">Name</label><input class="f" id="dpName" maxlength="60">
-      <label for="dpAbout">What it does</label><input class="f" id="dpAbout" maxlength="300">
-      <label for="dpColor">Colour</label><input type="color" id="dpColor" value="${esc(d.color)}">
-      <div class="bar">${err}<button class="btn" data-d="view">Cancel</button><button class="btn primary" data-d="save">Save</button></div>`;
+    el.innerHTML = html + `<label for="dpName">${$t.h('Name')}</label><input class="f" id="dpName" maxlength="60">
+      <label for="dpAbout">${$t.h('What it does')}</label><input class="f" id="dpAbout" maxlength="300">
+      <label for="dpColor">${$t.h('Colour')}</label><input type="color" id="dpColor" value="${esc(d.color)}">
+      <div class="bar">${err}<button class="btn" data-d="view">${$t.h('Cancel')}</button><button class="btn primary" data-d="save">${$t.h('Save')}</button></div>`;
     el.querySelector('#dpName').value = d.name;
     el.querySelector('#dpAbout').value = d.about || '';
     return true;
   }
   if (d.about) html += `<div class="desc">${esc(d.about)}</div>`;
-  html += `<div class="runs-h">People</div>`;
-  if (!people.length) html += `<div class="empty">Nobody works here yet. Add someone below, or drag them onto ${esc(d.name)} in the list.</div>`;
+  html += `<div class="runs-h">${$t.h('People')}</div>`;
+  if (!people.length) html += `<div class="empty">${$t.h('Nobody works here yet. Add someone below, or drag them onto {} in the list.', esc(d.name))}</div>`;
   for (const s of people) {
     const busy = work.busy.get(s.id);
     html += `<div class="dperson" data-pick="${esc(s.id)}"><div class="dot" style="background:${hex(SOURCE_COLORS[s.source] ?? SOURCE_COLORS.plugin)}"></div>
-      <div><b>${esc(employeeName(s))}</b><span>${esc(busy ? 'working: ' + (busy.prompt || 'a task') : s.name)}</span></div>
-      <button class="btn mini" data-d="unassign" data-skill="${esc(s.id)}" title="Back to the Lobby">×</button></div>`;
+      <div><b>${esc(employeeName(s))}</b><span>${esc(busy ? ($t('working:') + ' ') + (busy.prompt || $t('a task')) : s.name)}</span></div>
+      <button class="btn mini" data-d="unassign" data-skill="${esc(s.id)}" title="${$t.a('Back to the Lobby')}">×</button></div>`;
   }
   const others = state.skills.filter(s => s.source !== 'contractor' && !d.employees.includes(s.id)).sort((x, y) => employeeName(x).localeCompare(employeeName(y)));
-  if (others.length) html += `<select data-add="${esc(d.id)}" class="dadd"><option value="">+ Add someone…</option>${others.map(s => {
+  if (others.length) html += `<select data-add="${esc(d.id)}" class="dadd"><option value="">${$t.h('+ Add someone…')}</option>${others.map(s => {
     const in_ = (state.org?.departments || []).find(x => x.employees.includes(s.id));
-    return `<option value="${esc(s.id)}">${esc(employeeName(s))} · ${esc(s.name)}${in_ ? ` (from ${esc(in_.name)})` : ''}</option>`;
+    return `<option value="${esc(s.id)}">${esc(employeeName(s))} · ${esc(s.name)}${in_ ? (' ' + $t('(from {})', esc(in_.name))) : ''}</option>`;
   }).join('')}</select>`;
-  html += `<div class="runs-h">Projects</div>`;
-  if (!d.projects.length && deptForm.mode !== 'project') html += `<div class="empty">No projects yet. A project gives the team a goal and a folder; the Manager puts its tasks on it, and everyone's reports collect here.</div>`;
+  html += `<div class="runs-h">${$t.h('Projects')}</div>`;
+  if (!d.projects.length && deptForm.mode !== 'project') html += `<div class="empty">${$t.h('No projects yet. A project gives the team a goal and a folder; the Manager puts its tasks on it, and everyone\'s reports collect here.')}</div>`;
   for (const p of [...active, ...d.projects.filter(x => x.status !== 'active')]) {
     const open = openProjects.has(p.id), log = [...p.log].reverse();
     html += `<div class="proj ${p.status} ${open ? 'open' : ''}" data-proj="${esc(p.id)}">
-      <div class="top"><b>${esc(p.name)}</b><em>${p.status === 'done' ? 'done' : log.length ? `${log.length} report${log.length > 1 ? 's' : ''}` : 'new'}</em></div>
+      <div class="top"><b>${esc(p.name)}</b><em>${p.status === 'done' ? 'done' : log.length ? $t('{} report{}', log.length, log.length > 1 ? 's' : '') : 'new'}</em></div>
       ${p.goal ? `<div class="goal">${esc(p.goal)}</div>` : ''}
       ${p.folder ? `<div class="file" data-file="${esc(p.folder)}">${esc(p.folder)}</div>` : ''}
       ${log.slice(0, open ? 20 : 2).map(l => `<div class="plog ${l.status}"><i></i><b>${esc(l.name)}</b> ${esc(l.task)} · ${ago(l.ts)}${open ? `<div class="res">${esc(l.result)}</div>` : ''}</div>`).join('')}
-      <div class="pacts">${p.status === 'active' ? `<button class="btn mini" data-d="brief" data-p="${esc(p.id)}" title="Ask the Manager in Chat to put the team on it">Brief the team</button><button class="btn mini" data-d="done" data-p="${esc(p.id)}">Mark done</button>`
-        : `<button class="btn mini" data-d="reopen" data-p="${esc(p.id)}">Reopen</button>`}<button class="btn mini danger" data-d="rmproj" data-p="${esc(p.id)}">Remove</button></div></div>`;
+      <div class="pacts">${p.status === 'active' ? `<button class="btn mini" data-d="brief" data-p="${esc(p.id)}" title="${$t.a('Ask the Manager in Chat to put the team on it')}">${$t.h('Brief the team')}</button><button class="btn mini" data-d="done" data-p="${esc(p.id)}">${$t.h('Mark done')}</button>`
+        : `<button class="btn mini" data-d="reopen" data-p="${esc(p.id)}">${$t.h('Reopen')}</button>`}<button class="btn mini danger" data-d="rmproj" data-p="${esc(p.id)}">${$t.h('Remove')}</button></div></div>`;
   }
   if (deptForm.mode === 'project') {
-    html += `<div class="pform"><label for="pjName">Project name</label><input class="f" id="pjName" placeholder="Spring launch video" maxlength="60">
-      <label for="pjGoal">Goal <small>what done looks like</small></label><textarea class="desc-f" id="pjGoal" maxlength="1000" placeholder="A 30-second launch video and three stills for socials, in our brand style."></textarea>
-      <label for="pjFolder">Folder <small>optional, full path to where its files live</small></label><input class="f" id="pjFolder" spellcheck="false" placeholder="C:\\Users\\you\\Projects\\launch">
-      <div class="bar">${err}<button class="btn" data-d="view">Cancel</button><button class="btn primary" data-d="addproj">Add project</button></div></div>`;
+    html += `<div class="pform"><label for="pjName">${$t.h('Project name')}</label><input class="f" id="pjName" placeholder="${$t.a('Spring launch video')}" maxlength="60">
+      <label for="pjGoal">${$t.h('Goal')} <small>${$t.h('what done looks like')}</small></label><textarea class="desc-f" id="pjGoal" maxlength="1000" placeholder="${$t.a('A 30-second launch video and three stills for socials, in our brand style.')}"></textarea>
+      <label for="pjFolder">${$t.h('Folder')} <small>${$t.h('optional, full path to where its files live')}</small></label><input class="f" id="pjFolder" spellcheck="false" placeholder="${$t.a('C:\\Users\\you\\Projects\\launch')}">
+      <div class="bar">${err}<button class="btn" data-d="view">${$t.h('Cancel')}</button><button class="btn primary" data-d="addproj">${$t.h('Add project')}</button></div></div>`;
   }
   html += deptForm.mode === 'confirm'
-    ? `<div class="bar"><span class="ask">Remove ${esc(d.name)}? Its people go back to the Lobby and its projects are deleted.</span><button class="btn" data-d="view">Cancel</button><button class="btn danger primary" data-d="remove">Remove</button></div>`
-    : `<div class="bar">${deptForm.mode === 'project' ? '' : err}<button class="btn danger" data-d="ask">Remove</button><button class="btn" data-d="edit">Edit</button>${deptForm.mode === 'project' ? '' : '<button class="btn primary" data-d="project">+ Project</button>'}</div>`;
+    ? `<div class="bar"><span class="ask">${$t.h('Remove {}? Its people go back to the Lobby and its projects are deleted.', esc(d.name))}</span><button class="btn" data-d="view">${$t.h('Cancel')}</button><button class="btn danger primary" data-d="remove">${$t.h('Remove')}</button></div>`
+    : `<div class="bar">${deptForm.mode === 'project' ? '' : err}<button class="btn danger" data-d="ask">${$t.h('Remove')}</button><button class="btn" data-d="edit">${$t.h('Edit')}</button>${deptForm.mode === 'project' ? '' : ('<button class="btn primary" data-d="project">' + $t.h('+ Project') + '</button>')}</div>`;
   el.innerHTML = html;
   if (deptForm.mode === 'project') el.querySelector('#pjName').focus();
   return true;
@@ -1672,7 +1672,7 @@ document.getElementById('detail').addEventListener('click', async e => {
     return;
   }
   if (act === 'save') { const r = await orgApi({ op: 'editDept', id, name: val('dpName'), about: val('dpAbout'), color: val('dpColor') }); if (r.ok) { deptForm.mode = 'view'; renderDetail(); } return; }
-  if (act === 'remove') { const r = await orgApi({ op: 'removeDept', id }); if (r.ok) { selected = null; deptForm.mode = 'view'; toast(`Removed the ${r.removed.name} department`); } return; }
+  if (act === 'remove') { const r = await orgApi({ op: 'removeDept', id }); if (r.ok) { selected = null; deptForm.mode = 'view'; toast($t('Removed the {} department', r.removed.name)); } return; }
   if (act === 'unassign') return orgApi({ op: 'assign', skill: b.dataset.skill, dept: '' });
   if (act === 'addproj') { const r = await orgApi({ op: 'addProject', dept: id, name: val('pjName'), goal: val('pjGoal'), folder: val('pjFolder') }); if (r.ok) { deptForm.mode = 'view'; renderDetail(); } return; }
   if (act === 'done' || act === 'reopen') return orgApi({ op: 'editProject', id: b.dataset.p, status: act === 'done' ? 'done' : 'active' });
@@ -1730,12 +1730,10 @@ let shareState = null; // { id, step: 'ask' | 'busy' | 'done', url, err }
 function shareHtml(s) {
   if (shareState?.id !== s.id) return '';
   const st = shareState;
-  if (st.step === 'done') return `<div class="share-box"><b>Share link</b><div class="k">Send this to your friend. In ClaudeOS they press <b>+ From link</b> and paste it.</div>
-    <div class="row"><input class="f" readonly value="${esc(st.url)}" onclick="this.select()"><button class="btn" data-skill="sharecopy">Copy</button><button class="btn" data-skill="unshare">Done</button></div></div>`;
-  return `<div class="share-box"><b>Share ${esc(employeeName(s))}?</b><div class="k">Their skill folder (${esc(s.name)}: SKILL.md and any scripts in it) goes into a <b>secret gist</b> on your GitHub account.
-    Secret gists aren't listed or searchable, but anyone who has the link can read them. Their name, file cabinet, chats and memories stay here.
-    You can delete the gist on GitHub at any time.</div>${st.err ? `<span class="msg-err">${esc(st.err)}</span>` : ''}
-    <div class="row"><button class="btn" data-skill="unshare">Cancel</button><button class="btn primary" data-skill="sharego" ${st.step === 'busy' ? 'disabled' : ''}>${st.step === 'busy' ? 'Uploading…' : 'Make link'}</button></div></div>`;
+  if (st.step === 'done') return `<div class="share-box"><b>${$t.h('Share link')}</b><div class="k">${$t.h('Send this to your friend. In ClaudeOS they press')} <b>${$t.h('+ From link')}</b> ${$t.h('and paste it.')}</div>
+    <div class="row"><input class="f" readonly value="${esc(st.url)}" onclick="this.select()"><button class="btn" data-skill="sharecopy">${$t.h('Copy')}</button><button class="btn" data-skill="unshare">${$t.h('Done')}</button></div></div>`;
+  return `<div class="share-box"><b>${$t.h('Share {}?', esc(employeeName(s)))}</b><div class="k">${$t.h('Their skill folder ({}: SKILL.md and any scripts in it) goes into a', esc(s.name))} <b>${$t.h('secret gist')}</b> ${$t.h('on your GitHub account. Secret gists aren\'t listed or searchable, but anyone who has the link can read them. Their name, file cabinet, chats and memories stay here. You can delete the gist on GitHub at any time.')}</div>${st.err ? `<span class="msg-err">${esc(st.err)}</span>` : ''}
+    <div class="row"><button class="btn" data-skill="unshare">${$t.h('Cancel')}</button><button class="btn primary" data-skill="sharego" ${st.step === 'busy' ? 'disabled' : ''}>${st.step === 'busy' ? $t('Uploading…') : $t('Make link')}</button></div></div>`;
 }
 
 // Hire from link: paste a friend's share link, see what's inside, then hire them into this brain.
@@ -1750,18 +1748,18 @@ function renderLinkForm(el) {
   el.dataset.for = key;
   el.classList.add('editing');
   const p = f.peek;
-  el.innerHTML = `<h3>Hire from a link</h3><div class="k">Paste the link a friend sent you from their employee's <b>Share</b> button.</div>
-    <label for="hlLink">Link</label>
-    <div class="row"><input class="f" id="hlLink" spellcheck="false" placeholder="https://gist.github.com/…"><button class="btn" data-hl="peek" ${f.busy ? 'disabled' : ''}>${f.busy && !p ? 'Opening…' : 'Open'}</button></div>
+  el.innerHTML = `<h3>${$t.h('Hire from a link')}</h3><div class="k">${$t.h('Paste the link a friend sent you from their employee\'s')} <b>${$t.h('Share')}</b> button.</div>
+    <label for="hlLink">${$t.h('Link')}</label>
+    <div class="row"><input class="f" id="hlLink" spellcheck="false" placeholder="https://gist.github.com/…"><button class="btn" data-hl="peek" ${f.busy ? 'disabled' : ''}>${f.busy && !p ? $t('Opening…') : $t('Open')}</button></div>
     ${p ? `<div class="share-peek">
-      <b>${esc(p.name)}</b>${p.from ? ` <small>shared by ${esc(p.from)}</small>` : ''}
+      <b>${esc(p.name)}</b>${p.from ? ` <small>${$t.h('shared by {}', esc(p.from))}</small>` : ''}
       <div class="k">${esc(p.description)}</div>
       <div class="k">${p.files.length} file${p.files.length === 1 ? '' : 's'}: ${p.files.map(x => `${esc(x.path)} <small>(${kb(x.size)})</small>`).join(', ')}</div>
-      ${p.scripts.length ? `<div class="warn">This employee comes with code (${p.scripts.map(esc).join(', ')}) that Claude may run when it works as them. Only hire them if you trust the friend who sent the link, or read the files first.</div>` : ''}
-      <label for="hlName">Skill name <small>${p.taken ? 'you already have one with this name: pick another' : 'lowercase-with-dashes'}</small></label>
+      ${p.scripts.length ? `<div class="warn">${$t.h('This employee comes with code ({}) that Claude may run when it works as them. Only hire them if you trust the friend who sent the link, or read the files first.', p.scripts.map(esc).join(', '))}</div>` : ''}
+      <label for="hlName">${$t.h('Skill name')} <small>${p.taken ? $t('you already have one with this name: pick another') : 'lowercase-with-dashes'}</small></label>
       <input class="f" id="hlName" spellcheck="false">
     </div>` : ''}
-    <div class="bar"><span class="msg-err">${esc(f.err)}</span><button class="btn" data-hl="cancel">Cancel</button>${p ? `<button class="btn primary" data-hl="hire" ${f.busy ? 'disabled' : ''}>Hire</button>` : ''}</div>`;
+    <div class="bar"><span class="msg-err">${esc(f.err)}</span><button class="btn" data-hl="cancel">${$t.h('Cancel')}</button>${p ? `<button class="btn primary" data-hl="hire" ${f.busy ? 'disabled' : ''}>${$t.h('Hire')}</button>` : ''}</div>`;
   el.querySelector('#hlLink').value = f.link;
   if (p) el.querySelector('#hlName').value = f.name ?? (p.taken ? `${p.name}-2` : p.name);
   el.querySelector(p ? '#hlName' : '#hlLink').focus();
@@ -1831,25 +1829,25 @@ function renderSkillForm(el, s) {
   el.dataset.for = key;
   el.dataset.mode = mode;
   el.classList.add('editing');
-  if (s && !skillForm.data) { el.innerHTML = `<h3>${esc(employeeName(s))} · ${esc(s.name)}</h3><div class="empty">Opening SKILL.md…</div>`; return; }
+  if (s && !skillForm.data) { el.innerHTML = `<h3>${esc(employeeName(s))} · ${esc(s.name)}</h3><div class="empty">${$t.h('Opening SKILL.md…')}</div>`; return; }
   const err = `<span class="msg-err">${esc(skillForm.err)}</span>`;
   const d = s ? skillForm.data : { name: '', description: '', body: HIRE_BODY };
   const ro = mode === 'view' || mode === 'confirm' ? 'readonly' : '';
   const head = !s
-    ? `<h3>Hire an employee</h3><div class="k">Writes a new skill into ${esc(state.brain?.name || 'this brain')}/.claude/skills. Claude can hand it work from your next message.</div>`
-    : `<h3>${esc(employeeName(s))} · ${esc(s.name)}</h3><div class="k">${mode !== 'view' ? 'Claude picks this employee by its description, then follows the instructions.'
-      : s.source === 'project' ? `Only ${esc(state.brain?.name || 'this brain')}'s own team can be edited here.`
-      : `${esc(SOURCE_TITLES[s.source] || s.source)} are shared by every project, so they're read-only here.`}</div>`;
+    ? `<h3>${$t.h('Hire an employee')}</h3><div class="k">${$t.h('Writes a new skill into {}/.claude/skills. Claude can hand it work from your next message.', esc(state.brain?.name || 'this brain'))}</div>`
+    : `<h3>${esc(employeeName(s))} · ${esc(s.name)}</h3><div class="k">${mode !== 'view' ? $t('Claude picks this employee by its description, then follows the instructions.')
+      : s.source === 'project' ? $t('Only {}\'s own team can be edited here.', esc(state.brain?.name || 'this brain'))
+      : $t('{} are shared by every project, so they\'re read-only here.', esc(SOURCE_TITLES[s.source] || s.source))}</div>`;
   const bar = mode === 'confirm'
-    ? `<span class="ask">Fire ${esc(employeeName(s))}? Claude stops using this skill. You can undo right after.</span><button class="btn" data-skill="board">Cancel</button><button class="btn danger primary" data-skill="fire">Fire</button>`
-    : mode === 'view' ? `${err}<button class="btn" data-skill="board">Back</button>`
-    : `${err}<button class="btn" data-skill="board">Cancel</button><button class="btn primary" data-skill="save">${s ? 'Save' : 'Hire'}</button>`;
+    ? `<span class="ask">${$t.h('Fire {}? Claude stops using this skill. You can undo right after.', esc(employeeName(s)))}</span><button class="btn" data-skill="board">${$t.h('Cancel')}</button><button class="btn danger primary" data-skill="fire">${$t.h('Fire')}</button>`
+    : mode === 'view' ? `${err}<button class="btn" data-skill="board">${$t.h('Back')}</button>`
+    : `${err}<button class="btn" data-skill="board">${$t.h('Cancel')}</button><button class="btn primary" data-skill="save">${s ? $t('Save') : $t('Hire')}</button>`;
   el.innerHTML = `${head}
-    <label for="skName">Skill name <small>lowercase-with-dashes</small></label>
+    <label for="skName">${$t.h('Skill name')} <small>lowercase-with-dashes</small></label>
     <input class="f" id="skName" spellcheck="false" placeholder="proof-reader" ${ro}>
-    <label for="skDesc">Description <small>what it does, and when Claude should use it</small></label>
-    <textarea class="desc-f" id="skDesc" placeholder="Check a script for typos and awkward lines. Use when the user asks to proof-read or polish text." ${ro}></textarea>
-    <label for="skBody">Instructions <small>Markdown, the steps it follows</small></label>
+    <label for="skDesc">${$t.h('Description')} <small>${$t.h('what it does, and when Claude should use it')}</small></label>
+    <textarea class="desc-f" id="skDesc" placeholder="${$t.a('Check a script for typos and awkward lines. Use when the user asks to proof-read or polish text.')}" ${ro}></textarea>
+    <label for="skBody">${$t.h('Instructions')} <small>${$t.h('Markdown, the steps it follows')}</small></label>
     <textarea id="skBody" spellcheck="false" ${ro}></textarea>
     ${d.file ? `<div class="file">${esc(d.file)}</div>` : ''}
     <div class="bar">${bar}</div>`;
@@ -1874,10 +1872,10 @@ document.getElementById('detail').addEventListener('click', async e => {
     if (r.error) { shareState = { id, step: 'ask', err: r.error }; return renderDetail(); }
     shareState = { id, step: 'done', url: r.url };
     renderDetail();
-    navigator.clipboard?.writeText(r.url).then(() => toast('Link copied', null, null, 'Send it to your friend. They paste it into + From link.')).catch(() => {});
+    navigator.clipboard?.writeText(r.url).then(() => toast($t('Link copied'), null, null, $t('Send it to your friend. They paste it into + From link.'))).catch(() => {});
     return;
   }
-  if (act === 'sharecopy') { navigator.clipboard?.writeText(shareState?.url || '').then(() => { btn.textContent = 'Copied'; }); return; }
+  if (act === 'sharecopy') { navigator.clipboard?.writeText(shareState?.url || '').then(() => { btn.textContent = $t('Copied'); }); return; }
   if (act === 'coach') {
     coachingId = id; renderDetail();
     const r = await api('/api/skills/coach', { id });
@@ -1908,7 +1906,7 @@ document.getElementById('detail').addEventListener('click', async e => {
     skillForm = { id: null, mode: 'board', data: null, err: '' };
     selected = null;
     renderPanel();
-    toast(`Fired: ${who} (${r.name})`, 'Undo', async () => {
+    toast($t('Fired: {} ({})', who, r.name), $t('Undo'), async () => {
       const u = await api('/api/skills/restore', { trashId: r.trashId });
       if (u.error) return toast(u.error);
       showWhenHired(u.id);
@@ -1939,16 +1937,16 @@ events.addEventListener('account-login', e => {
   const r = JSON.parse(e.data);
   if (r.cancelled) return;
   const t = r.title || 'GitHub';
-  if ('installed' in r) return toast(r.installed ? `${t} is installed` : `${t} didn’t install`, null, null, r.installed ? 'Sign in to it next (Apps → Accounts, or the Connect your AI screen).' : r.text);
-  toast(r.ok ? `Signed in to ${t} as ${r.user}` : `${t} sign-in didn’t finish`, null, null,
-    r.ok ? (r.key === 'claude' ? 'Your chats and employees run on this account.' : r.key === 'codex' ? 'Codex chats run on this account.' : 'git push, pull requests and CI work from now on.') : r.text);
+  if ('installed' in r) return toast(r.installed ? $t('{} is installed', t) : $t('{} didn’t install', t), null, null, r.installed ? $t('Sign in to it next (Apps → Accounts, or the Connect your AI screen).') : r.text);
+  toast(r.ok ? $t('Signed in to {} as {}', t, r.user) : $t('{} sign-in didn’t finish', t), null, null,
+    r.ok ? (r.key === 'claude' ? $t('Your chats and employees run on this account.') : r.key === 'codex' ? $t('Codex chats run on this account.') : $t('git push, pull requests and CI work from now on.')) : r.text);
 });
 // another part of the page (the Git tab) asks for the Apps panel
 document.addEventListener('claudeos:open-apps', () => openApps());
 events.addEventListener('integration-login', e => {
   const r = JSON.parse(e.data);
   if (r.cancelled) return;
-  toast(r.ok ? `Signed in: ${r.server}` : `Sign-in didn't finish for ${r.server}`, null, null, r.ok ? 'Its employees can use it from your next message.' : r.text);
+  toast(r.ok ? `Signed in: ${r.server}` : $t('Sign-in didn\'t finish for {}', r.server), null, null, r.ok ? $t('Its employees can use it from your next message.') : r.text);
 });
 
 const appMeta = (key, fallback) => APPS[key] ? { title: APPS[key].title, hex: APPS[key].hex, path: APPS[key].path } : { title: fallback || key, hex: '8a8fa8', path: null };
@@ -1965,29 +1963,29 @@ const apMatch = (c, q) => !q || `${appMeta(c.key).title} ${c.desc || ''} ${(c.ca
 function accountsHtml(d) {
   let html = '<div class="apps-l">';
   for (const a of d.accounts || []) {
-    const st = a.state === 'signed-in' ? `<em class="connected">signed in</em><button class="btn mini" data-ap="acct" data-act="logout" data-key="${esc(a.key)}" title="Sign ${esc(a.user)} out of ${esc(a.title)} on this PC">Sign out</button>`
-      : a.state === 'missing' && a.installer?.running ? '<em>installing…</em>'
-      : a.state === 'missing' && a.installer ? `<em class="failed">not installed</em><button class="btn mini primary" data-ap="acct" data-act="install" data-key="${esc(a.key)}" title="Runs the official installer: ${esc(a.installer.command)}">Install</button>`
-      : a.state === 'missing' ? `<em class="failed">not installed</em><a class="btn mini" href="${esc(a.install)}" target="_blank" rel="noopener">Get it</a>`
-      : a.state === 'checking' ? '<em>checking…</em>'
-      : a.flow ? `<em>waiting for ${a.ai ? 'your browser' : 'GitHub'}…</em><button class="btn mini" data-ap="acct" data-act="cancel" data-key="${esc(a.key)}">Cancel</button>`
-      : `<em class="needs">${a.state === 'expired' ? `${esc(a.user)}'s sign-in expired` : 'not signed in'}</em><button class="btn mini primary" data-ap="acct" data-act="login" data-key="${esc(a.key)}">Sign in</button>`;
+    const st = a.state === 'signed-in' ? `<em class="connected">${$t.h('signed in')}</em><button class="btn mini" data-ap="acct" data-act="logout" data-key="${esc(a.key)}" title="${$t.a('Sign {} out of {} on this PC', esc(a.user), esc(a.title))}">${$t.h('Sign out')}</button>`
+      : a.state === 'missing' && a.installer?.running ? ('<em>' + $t.h('installing…') + '</em>')
+      : a.state === 'missing' && a.installer ? `<em class="failed">${$t.h('not installed')}</em><button class="btn mini primary" data-ap="acct" data-act="install" data-key="${esc(a.key)}" title="${$t.a('Runs the official installer: {}', esc(a.installer.command))}">${$t.h('Install')}</button>`
+      : a.state === 'missing' ? `<em class="failed">${$t.h('not installed')}</em><a class="btn mini" href="${esc(a.install)}" target="_blank" rel="noopener">${$t.h('Get it')}</a>`
+      : a.state === 'checking' ? ('<em>' + $t.h('checking…') + '</em>')
+      : a.flow ? `<em>${$t.h('waiting for {}…', a.ai ? 'your browser' : 'GitHub')}</em><button class="btn mini" data-ap="acct" data-act="cancel" data-key="${esc(a.key)}">${$t.h('Cancel')}</button>`
+      : `<em class="needs">${a.state === 'expired' ? $t('{}\'s sign-in expired', esc(a.user)) : $t('not signed in')}</em><button class="btn mini primary" data-ap="acct" data-act="login" data-key="${esc(a.key)}">${$t.h('Sign in')}</button>`;
     // signed in: the account shows under the name; otherwise what it's for
     const sub = a.state === 'signed-in' && a.user ? `<span title="${esc(a.what)}">${esc(a.user)}</span>` : `<span>${esc(a.what)}</span>`;
     html += `<div class="row">${logo(a.key, a.title, a.state !== 'signed-in')}<div><b>${esc(a.title)}</b>${sub}</div><div class="acts">${st}</div></div>`;
     // Claude / Codex: the CLI opens the sign-in page; the link is here too, and Claude's page may hand back a code to paste
-    if (a.installer?.running && a.installer.log) html += `<div class="ap-box ap-code">Installing ${esc(a.title)}…<div class="note">${esc(a.installer.log)}</div></div>`;
+    if (a.installer?.running && a.installer.log) html += `<div class="ap-box ap-code">${$t.h('Installing {}…', esc(a.title))}<div class="note">${esc(a.installer.log)}</div></div>`;
     else if (a.state === 'missing' && a.installer?.error) html += `<div class="ap-box ap-code">${esc(a.installer.error)}</div>`;
     if (a.ai && a.flow) html += `<div class="ap-box ap-code">${a.flow.url
       ? `Finish signing in to ${esc(a.title)} in your browser. This finishes by itself.
-        <div class="code-line"><a class="btn mini" href="${esc(a.flow.url)}" target="_blank" rel="noopener">Open the sign-in page again</a></div>
-        ${a.flow.paste ? `<div class="note">If the page shows a code instead, paste it here:</div>
-        <div class="code-line"><input class="f" data-keyin="acct-${esc(a.key)}" placeholder="Code from the sign-in page" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="acctcode" data-key="${esc(a.key)}">Continue</button></div>` : ''}`
-      : `Starting the ${esc(a.title)} sign-in…`}</div>`;
-    else if (a.flow?.code) html += `<div class="ap-box ap-code">Enter this code on the GitHub page that just opened:
-      <div class="code-line"><code class="otc">${esc(a.flow.code)}</code><button class="btn mini" data-ap="copy" data-text="${esc(a.flow.code)}">Copy</button><a class="btn mini" href="${esc(a.flow.url)}" target="_blank" rel="noopener">Open github.com/login/device</a></div>
-      <div class="note">Then click Authorize. This finishes by itself, and git push uses the same sign-in.</div></div>`;
-    else if (a.flow) html += `<div class="ap-box ap-code">Asking GitHub for a code…</div>`;
+        <div class="code-line"><a class="btn mini" href="${esc(a.flow.url)}" target="_blank" rel="noopener">${$t.h('Open the sign-in page again')}</a></div>
+        ${a.flow.paste ? `<div class="note">${$t.h('If the page shows a code instead, paste it here:')}</div>
+        <div class="code-line"><input class="f" data-keyin="acct-${esc(a.key)}" placeholder="${$t.a('Code from the sign-in page')}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="acctcode" data-key="${esc(a.key)}">${$t.h('Continue')}</button></div>` : ''}`
+      : $t('Starting the {} sign-in…', esc(a.title))}</div>`;
+    else if (a.flow?.code) html += `<div class="ap-box ap-code">${$t.h('Enter this code on the GitHub page that just opened:')}
+      <div class="code-line"><code class="otc">${esc(a.flow.code)}</code><button class="btn mini" data-ap="copy" data-text="${esc(a.flow.code)}">${$t.h('Copy')}</button><a class="btn mini" href="${esc(a.flow.url)}" target="_blank" rel="noopener">${$t.h('Open github.com/login/device')}</a></div>
+      <div class="note">${$t.h('Then click Authorize. This finishes by itself, and git push uses the same sign-in.')}</div></div>`;
+    else if (a.flow) html += `<div class="ap-box ap-code">${$t.h('Asking GitHub for a code…')}</div>`;
   }
 
   return html + '</div>';
@@ -2005,36 +2003,36 @@ function connectedRowHtml(i) {
     const how = keys.length ? 'key' : i.remote ? 'browser' : 'local';
     const s = esc(i.server), on = i.status === 'connected';
     const keyMissing = keys.some(k => !k.set);
-    const st = i.signingIn ? `<em>waiting for your browser…</em><button class="btn mini" data-ap="cancel-login" data-server="${s}">Cancel</button>`
-      : how === 'key' ? (on && !keyMissing ? `<em class="connected">signed in with a key</em><button class="btn mini" data-ap="keyout" data-server="${s}" data-names="${esc(keys.map(k => k.name).join(','))}" title="Delete the saved key from this PC">Sign out</button>`
-        : `<em class="needs">${keyMissing ? 'needs a key' : 'key refused'}</em>`)
-      : how === 'browser' ? (on ? `<em class="connected">signed in</em><button class="btn mini" data-ap="logout" data-server="${s}" title="Sign Claude out of ${esc(m.title)} on this PC">Sign out</button>`
-        : i.status === 'needs approval' ? `<em class="needs">needs approval</em>`
-        : `<em class="needs">${i.status === 'needs sign-in' ? 'not signed in' : 'sign-in failed'}</em><button class="btn mini primary" data-ap="login" data-server="${s}">${i.status === 'needs sign-in' ? 'Sign in' : 'Sign in again'}</button>`)
-      : `<em class="${on ? 'connected' : i.status.split(' ')[0]}" title="Runs on this PC; it has no account to sign in to">${on ? 'on this PC · no sign-in' : esc(i.status)}</em>`;
+    const st = i.signingIn ? `<em>${$t.h('waiting for your browser…')}</em><button class="btn mini" data-ap="cancel-login" data-server="${s}">${$t.h('Cancel')}</button>`
+      : how === 'key' ? (on && !keyMissing ? `<em class="connected">${$t.h('signed in with a key')}</em><button class="btn mini" data-ap="keyout" data-server="${s}" data-names="${esc(keys.map(k => k.name).join(','))}" title="${$t.a('Delete the saved key from this PC')}">${$t.h('Sign out')}</button>`
+        : `<em class="needs">${keyMissing ? $t('needs a key') : $t('key refused')}</em>`)
+      : how === 'browser' ? (on ? `<em class="connected">${$t.h('signed in')}</em><button class="btn mini" data-ap="logout" data-server="${s}" title="${$t.a('Sign Claude out of {} on this PC', esc(m.title))}">${$t.h('Sign out')}</button>`
+        : i.status === 'needs approval' ? `<em class="needs">${$t.h('needs approval')}</em>`
+        : `<em class="needs">${i.status === 'needs sign-in' ? $t('not signed in') : $t('sign-in failed')}</em><button class="btn mini primary" data-ap="login" data-server="${s}">${i.status === 'needs sign-in' ? $t('Sign in') : $t('Sign in again')}</button>`)
+      : `<em class="${on ? 'connected' : i.status.split(' ')[0]}" title="${$t.a('Runs on this PC; it has no account to sign in to')}">${on ? $t('on this PC · no sign-in') : esc(i.status)}</em>`;
     html += `<div class="row">${logo(i.key, i.server, !on)}
       <div><b>${esc(m.title)}</b><span title="${esc(i.detail)}">${s}${on || keys.length ? '' : ' · ' + esc(i.detail)}</span></div>
-      <div class="acts">${st}${fixed ? '' : `<button class="btn mini danger" data-ap="remove" data-server="${s}" title="Remove from Claude Code">×</button>`}</div></div>`;
+      <div class="acts">${st}${fixed ? '' : `<button class="btn mini danger" data-ap="remove" data-server="${s}" title="${$t.a('Remove from Claude Code')}">×</button>`}</div></div>`;
     if (i.signingIn) html += `<div class="ap-box ap-code">${i.signInUrl
       ? `Finish signing in to ${esc(m.title)} in your browser. This finishes by itself.
-        <div class="code-line"><a class="btn mini" href="${esc(i.signInUrl)}" target="_blank" rel="noopener">Open the sign-in page again</a></div>
-        <div class="note">If the browser ends on a page that won't load, copy its address and paste it here:</div>
-        <div class="code-line"><input class="f" data-keyin="redirect-${s}" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="login-redirect" data-server="${s}">Continue</button></div>`
-      : `Opening the ${esc(m.title)} sign-in page in your browser…`}</div>`;
+        <div class="code-line"><a class="btn mini" href="${esc(i.signInUrl)}" target="_blank" rel="noopener">${$t.h('Open the sign-in page again')}</a></div>
+        <div class="note">${$t.h('If the browser ends on a page that won\'t load, copy its address and paste it here:')}</div>
+        <div class="code-line"><input class="f" data-keyin="redirect-${s}" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="login-redirect" data-server="${s}">${$t.h('Continue')}</button></div>`
+      : $t('Opening the {} sign-in page in your browser…', esc(m.title))}</div>`;
     // apps that sign in with an API key: paste it once, ClaudeOS keeps it as a Windows user variable
     for (const k of on && !keyMissing ? [] : keys) {
-      html += `<div class="ap-box ap-key"><div><b>${esc(m.title)}</b> signs in with a key, <code>${esc(k.name)}</code>. ${k.set ? 'One is saved, but it was refused: paste a new one.' : 'Paste yours and it works from your next message.'}${k.help ? ` <a href="${esc(k.help)}" target="_blank" rel="noopener">Get a key</a>` : ''}</div>
-        <div class="code-line"><input class="f" type="password" data-keyin="${esc(k.name)}" placeholder="${esc(k.name)}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="savekey" data-name="${esc(k.name)}">Save</button>${k.set ? `<button class="btn mini" data-ap="rmkey" data-name="${esc(k.name)}" title="Delete the saved key from this PC">Remove</button>` : ''}</div></div>`;
+      html += `<div class="ap-box ap-key"><div><b>${esc(m.title)}</b> ${$t.h('signs in with a key,')} <code>${esc(k.name)}</code>. ${k.set ? $t('One is saved, but it was refused: paste a new one.') : $t('Paste yours and it works from your next message.')}${k.help ? ` <a href="${esc(k.help)}" target="_blank" rel="noopener">${$t.h('Get a key')}</a>` : ''}</div>
+        <div class="code-line"><input class="f" type="password" data-keyin="${esc(k.name)}" placeholder="${esc(k.name)}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="savekey" data-name="${esc(k.name)}">${$t.h('Save')}</button>${k.set ? `<button class="btn mini" data-ap="rmkey" data-name="${esc(k.name)}" title="${$t.a('Delete the saved key from this PC')}">${$t.h('Remove')}</button>` : ''}</div></div>`;
     }
   return html;
 }
 
 function apCard(c, i) {
   const on = i?.status === 'connected';
-  const tag = i ? `<span class="apx-tag ${on ? 'ok' : 'warn'}">${on ? 'Connected' : esc(i.status)}</span>`
-    : c.how === 'connector' ? '<span class="apx-tag">Through claude.ai</span>'
-    : c.signin === false ? '<span class="apx-tag">No sign-in</span>' : '';
-  return `<button class="apx-card" data-ap="open" data-key="${esc(c.key)}">${logo(c.key)}<span class="apx-txt"><b>${esc(appMeta(c.key).title)}</b><span>${esc(c.desc || '')}</span></span>${tag}</button>`;
+  const tag = i ? `<span class="apx-tag ${on ? 'ok' : 'warn'}">${on ? $t('Connected') : esc(i.status)}</span>`
+    : c.how === 'connector' ? ('<span class="apx-tag">' + $t.h('Through claude.ai') + '</span>')
+    : c.signin === false ? ('<span class="apx-tag">' + $t.h('No sign-in') + '</span>') : '';
+  return `<button class="apx-card" data-ap="open" data-key="${esc(c.key)}">${logo(c.key)}<span class="apx-txt"><b>${esc(appMeta(c.key).title)}</b><span>${esc($t(c.desc || ''))}</span></span>${tag}</button>`;
 }
 
 function renderAppsPanel(el) {
@@ -2050,74 +2048,74 @@ function renderAppsPanel(el) {
   appsPanel.drawn = sig;
   el.dataset.mode = 'apps';
   delete el.dataset.for;
-  if (!d) { el.innerHTML = '<h3>Apps</h3><div class="empty">Loading…</div>'; return; }
+  if (!d) { el.innerHTML = ('<h3>Apps</h3><div class="empty">' + $t.h('Loading…') + '</div>'); return; }
   const conn = new Map(d.list.filter(i => i.key).map(i => [i.key, i]));
   const q = (appsPanel.q || '').trim().toLowerCase();
   const cat = appsPanel.cat || 'All';
   const view = appsPanel.open ? 'detail' : appsPanel.view || 'browse';
   const err = `<span class="msg-err">${esc(appsPanel.err)}</span>`;
-  const scope = `<select id="apScope" title="Where Claude can use it"><option value="local" ${appsPanel.scope === 'local' ? 'selected' : ''}>This brain only</option><option value="user" ${appsPanel.scope === 'user' ? 'selected' : ''}>All my projects</option></select>`;
-  const connectors = `<a href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">claude.ai connectors</a>`;
+  const scope = `<select id="apScope" title="${$t.a('Where Claude can use it')}"><option value="local" ${appsPanel.scope === 'local' ? 'selected' : ''}>${$t.h('This brain only')}</option><option value="user" ${appsPanel.scope === 'user' ? 'selected' : ''}>${$t.h('All my projects')}</option></select>`;
+  const connectors = `<a href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">${$t.h('claude.ai connectors')}</a>`;
 
-  let html = `<div class="apx-head"><div><h3>Apps</h3><p>Bring the tools you already use into every chat. Your employees use them through their skills.</p></div>
-    <div class="apx-tools"><button class="btn mini" data-ap="refresh" ${d.checking ? 'disabled' : ''}>${d.checking ? 'Checking…' : 'Refresh'}</button>
-    <button class="btn mini" data-ap="plugins" title="Browse and install Claude Code plugins: skills, commands, agents and MCP servers from marketplaces">Plugins…</button></div></div>`;
-  const tabs = [['browse', 'Browse'], ['connected', `Connected${d.list.length ? ` · ${d.list.length}` : ''}`], ['accounts', 'Accounts']];
+  let html = `<div class="apx-head"><div><h3>Apps</h3><p>${$t.h('Bring the tools you already use into every chat. Your employees use them through their skills.')}</p></div>
+    <div class="apx-tools"><button class="btn mini" data-ap="refresh" ${d.checking ? 'disabled' : ''}>${d.checking ? $t('Checking…') : $t('Refresh')}</button>
+    <button class="btn mini" data-ap="plugins" title="${$t.a('Browse and install Claude Code plugins: skills, commands, agents and MCP servers from marketplaces')}">Plugins…</button></div></div>`;
+  const tabs = [['browse', $t('Browse')], ['connected', `${$t('Connected')}${d.list.length ? ` · ${d.list.length}` : ''}`], ['accounts', $t('Accounts')]];
   html += `<div class="apx-bar"><div class="apx-tabs" role="tablist">${tabs.map(([k, t]) => `<button role="tab" class="apx-tab" data-ap="view" data-view="${k}" aria-selected="${(view === 'detail' ? 'browse' : view) === k}">${t}</button>`).join('')}</div>
-    ${view === 'browse' || view === 'connected' ? `<input type="search" id="apSearch" placeholder="Search apps" value="${esc(appsPanel.q || '')}" autocomplete="off" spellcheck="false">` : ''}</div>`;
+    ${view === 'browse' || view === 'connected' ? `<input type="search" id="apSearch" placeholder="${$t.a('Search apps')}" value="${esc(appsPanel.q || '')}" autocomplete="off" spellcheck="false">` : ''}</div>`;
 
   if (view === 'browse') {
     const cats = AP_CATS.filter(c => d.catalog.some(x => x.cats?.includes(c)));
-    html += `<div class="apx-chips">${['All', ...cats].map(c => `<button class="apx-chip" data-ap="cat" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc(c)}</button>`).join('')}</div>`;
+    html += `<div class="apx-chips">${['All', ...cats].map(c => `<button class="apx-chip" data-ap="cat" data-cat="${esc(c)}" aria-pressed="${cat === c}">${esc($t(c))}</button>`).join('')}</div>`;
     const list = d.catalog.filter(c => (cat === 'All' || c.cats?.includes(cat)) && apMatch(c, q));
     const featured = !q && cat === 'All' ? list.filter(c => c.featured) : [];
     const rest = featured.length ? list.filter(c => !c.featured) : list;
-    if (featured.length) html += `<div class="apx-h">Popular</div><div class="apx-grid">${featured.map(c => apCard(c, conn.get(c.key))).join('')}</div>`;
-    html += `<div class="apx-h">${featured.length ? 'More apps' : q ? `${list.length} app${list.length === 1 ? '' : 's'} found` : esc(cat)}</div>`;
+    if (featured.length) html += `<div class="apx-h">${$t.h('Popular')}</div><div class="apx-grid">${featured.map(c => apCard(c, conn.get(c.key))).join('')}</div>`;
+    html += `<div class="apx-h">${featured.length ? $t('More apps') : q ? $t('{} app{} found', list.length, list.length === 1 ? '' : 's') : esc($t(cat))}</div>`;
     html += `<div class="apx-grid">${rest.map(c => apCard(c, conn.get(c.key))).join('')}
-      <button class="apx-card custom" data-ap="open" data-key="custom"><span class="app">+</span><span class="apx-txt"><b>Custom app</b><span>Any app with an MCP server: paste its address or command</span></span></button></div>`;
-    if (q && !list.length) html += `<div class="apx-empty">No app in the directory matches “${esc(appsPanel.q)}”. If it has an MCP server, add it as a custom app.</div>`;
+      <button class="apx-card custom" data-ap="open" data-key="custom"><span class="app">+</span><span class="apx-txt"><b>${$t.h('Custom app')}</b><span>${$t.h('Any app with an MCP server: paste its address or command')}</span></span></button></div>`;
+    if (q && !list.length) html += `<div class="apx-empty">${$t.h('No app in the directory matches “{}”. If it has an MCP server, add it as a custom app.', esc(appsPanel.q))}</div>`;
   }
 
   if (view === 'connected') {
     const rows = d.list.filter(i => !q || `${i.server} ${appMeta(i.key, i.server).title}`.toLowerCase().includes(q));
     html += `<div class="apps-l apx-conn">`;
-    if (!d.list.length) html += `<div class="apx-empty">${d.checking ? 'Checking your apps…' : 'No apps connected yet.'} <button class="btn mini primary" data-ap="view" data-view="browse">Browse apps</button></div>`;
+    if (!d.list.length) html += `<div class="apx-empty">${d.checking ? $t('Checking your apps…') : $t('No apps connected yet.')} <button class="btn mini primary" data-ap="view" data-view="browse">${$t.h('Browse apps')}</button></div>`;
     for (const i of rows) html += connectedRowHtml(i);
     html += `</div>`;
   }
 
-  if (view === 'accounts') html += `<p class="apx-sub">The accounts ClaudeOS works with on this PC.</p>` + accountsHtml(d);
+  if (view === 'accounts') html += `<p class="apx-sub">${$t.h('The accounts ClaudeOS works with on this PC.')}</p>` + accountsHtml(d);
 
   if (view === 'detail') {
-    html += `<button class="btn mini apx-back" data-ap="back">← All apps</button>`;
+    html += `<button class="btn mini apx-back" data-ap="back">${$t.h('← All apps')}</button>`;
     if (appsPanel.open === 'custom') {
-      html += `<div class="apx-hero"><span class="app">+</span><div><h4>Custom app</h4><p>Any app with an MCP server. Its website or GitHub page gives the address (https://…) or the command that starts it.</p></div></div>`;
+      html += `<div class="apx-hero"><span class="app">+</span><div><h4>${$t.h('Custom app')}</h4><p>${$t.h('Any app with an MCP server. Its website or GitHub page gives the address (https://…) or the command that starts it.')}</p></div></div>`;
       html += `<div class="ap-box apx-go">
-      <label for="apName">Name</label><input class="f" id="apName" placeholder="unreal" spellcheck="false">
-      <label for="apTarget">Address or command</label><input class="f" id="apTarget" placeholder="https://… or npx -y some-mcp-server" spellcheck="false">
-      <label for="apExtra">Keys <small>optional, one per line: API_KEY=… for a command, Authorization: Bearer … for an address</small></label>
+      <label for="apName">${$t.h('Name')}</label><input class="f" id="apName" placeholder="unreal" spellcheck="false">
+      <label for="apTarget">${$t.h('Address or command')}</label><input class="f" id="apTarget" placeholder="https://… or npx -y some-mcp-server" spellcheck="false">
+      <label for="apExtra">${$t.h('Keys')} <small>${$t.h('optional, one per line: API_KEY=… for a command, Authorization: Bearer … for an address')}</small></label>
       <textarea class="desc-f" id="apExtra" spellcheck="false"></textarea>
-      <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? 'Adding…' : 'Add'}</button></div></div>`;
+      <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? $t('Adding…') : $t('Add')}</button></div></div>`;
     } else {
       const key = appsPanel.open, c = d.catalog.find(x => x.key === key), i = conn.get(key), m = appMeta(key, i?.server);
       const users = (state.skills || []).filter(sk => sk.apps?.some(a => a.key === key)).map(employeeName);
       const meta = [...(c?.cats || []).map(x => `<span class="apx-tag">${esc(x)}</span>`),
-        c?.how === 'connector' ? '<span class="apx-tag">Through claude.ai</span>' : c?.how === 'stdio' ? '<span class="apx-tag">Runs on this PC</span>' : '',
-        c ? `<span class="apx-tag">${c.signin === false ? 'No sign-in needed' : c.how === 'stdio' ? 'No account' : 'Sign-in required'}</span>` : ''].join('');
+        c?.how === 'connector' ? ('<span class="apx-tag">' + $t.h('Through claude.ai') + '</span>') : c?.how === 'stdio' ? ('<span class="apx-tag">' + $t.h('Runs on this PC') + '</span>') : '',
+        c ? `<span class="apx-tag">${c.signin === false ? $t('No sign-in needed') : c.how === 'stdio' ? $t('No account') : $t('Sign-in required')}</span>` : ''].join('');
       html += `<div class="apx-hero">${logo(key, m.title)}<div><h4>${esc(m.title)}</h4><p>${esc(c?.desc || i?.detail || '')}</p><div class="apx-meta">${meta}</div></div></div>`;
-      if (i) html += `<div class="apx-h">Status</div><div class="apps-l">${connectedRowHtml(i)}</div>`;
-      else if (c?.how === 'connector') html += `<div class="ap-box apx-go"><b>${esc(m.title)}</b> connects through your claude.ai account, where Anthropic runs it. Turn it on in ${connectors} and sign in; it then shows up here, in every brain, by itself.
-        <div class="bar">${err}<button class="btn" data-ap="refresh">I turned it on</button><a class="btn primary" href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">Open claude.ai connectors</a></div></div>`;
-      else if (c) html += `<div class="ap-box apx-go">${c.how === 'stdio' ? `Runs <code>${esc(c.command.join(' '))}</code> on this PC.` : c.signin === false ? 'Connects straight away; no account needed.' : 'Your browser opens once so you can sign in to your account. Claude only gets what that account can see.'}
+      if (i) html += `<div class="apx-h">${$t.h('Status')}</div><div class="apps-l">${connectedRowHtml(i)}</div>`;
+      else if (c?.how === 'connector') html += `<div class="ap-box apx-go"><b>${esc(m.title)}</b> ${$t.h('connects through your claude.ai account, where Anthropic runs it. Turn it on in {} and sign in; it then shows up here, in every brain, by itself.', connectors)}
+        <div class="bar">${err}<button class="btn" data-ap="refresh">${$t.h('I turned it on')}</button><a class="btn primary" href="${esc(d.connectorsUrl)}" target="_blank" rel="noopener">${$t.h('Open claude.ai connectors')}</a></div></div>`;
+      else if (c) html += `<div class="ap-box apx-go">${c.how === 'stdio' ? `Runs <code>${esc(c.command.join(' '))}</code> on this PC.` : c.signin === false ? $t('Connects straight away; no account needed.') : $t('Your browser opens once so you can sign in to your account. Claude only gets what that account can see.')}
         ${c.note ? `<div class="note">${esc(c.note)}</div>` : ''}
-        <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? 'Connecting…' : 'Connect'}</button></div>
-        ${c.how === 'stdio' ? '' : `<div class="apx-alt">Sign-in refused? Most apps can also be turned on in ${connectors}.</div>`}</div>`;
-      html += `<div class="apx-h">Details</div><dl class="apx-dl">
-        ${c?.url ? `<dt>Address</dt><dd><code>${esc(c.url)}</code></dd>` : ''}
-        ${i ? `<dt>Name in Claude Code</dt><dd><code>${esc(i.server)}</code></dd>` : ''}
-        <dt>Used by</dt><dd>${users.length ? users.map(esc).join(', ') : 'No employee yet. Name it in a skill, or just ask for it in the chat.'}</dd></dl>`;
-      html += `<p class="apx-fine">Only connect apps you trust. Claude reads what an app sends back, and an app that fetches outside content could carry instructions meant to mislead it.</p>`;
+        <div class="bar">${err}${scope}<button class="btn primary" data-ap="add" ${appsPanel.busy ? 'disabled' : ''}>${appsPanel.busy ? $t('Connecting…') : $t('Connect')}</button></div>
+        ${c.how === 'stdio' ? '' : `<div class="apx-alt">${$t.h('Sign-in refused? Most apps can also be turned on in {}.', connectors)}</div>`}</div>`;
+      html += `<div class="apx-h">${$t.h('Details')}</div><dl class="apx-dl">
+        ${c?.url ? `<dt>${$t.h('Address')}</dt><dd><code>${esc(c.url)}</code></dd>` : ''}
+        ${i ? `<dt>${$t.h('Name in Claude Code')}</dt><dd><code>${esc(i.server)}</code></dd>` : ''}
+        <dt>${$t.h('Used by')}</dt><dd>${users.length ? users.map(esc).join(', ') : $t('No employee yet. Name it in a skill, or just ask for it in the chat.')}</dd></dl>`;
+      html += `<p class="apx-fine">${$t.h('Only connect apps you trust. Claude reads what an app sends back, and an app that fetches outside content could carry instructions meant to mislead it.')}</p>`;
     }
   }
   el.innerHTML = html;
@@ -2149,7 +2147,7 @@ document.getElementById('detail').addEventListener('click', async e => {
   if (act === 'plugins') return document.dispatchEvent(new CustomEvent('claudeos:plugins'));
   if (act === 'acct') {
     if (btn.dataset.key === 'claude' && btn.dataset.act === 'logout'
-      && !confirm('Sign out of Claude on this PC?\n\nEvery chat and employee in ClaudeOS runs on this sign-in, so they stop working until you sign in again (Apps → Accounts → Sign in).')) return;
+      && !confirm($t('Sign out of Claude on this PC? Every chat and employee in ClaudeOS runs on this sign-in, so they stop working until you sign in again (Apps → Accounts → Sign in).'))) return;
     const r = await api('/api/integrations/account', { key: btn.dataset.key, act: btn.dataset.act });
     if (r.error) toast(r.error);
     return;
@@ -2157,46 +2155,46 @@ document.getElementById('detail').addEventListener('click', async e => {
   if (act === 'acctcode') {
     const input = btn.closest('.ap-box')?.querySelector('[data-keyin]');
     const r = await api('/api/integrations/account', { key: btn.dataset.key, act: 'code', code: input?.value || '' });
-    if (r.error) toast(r.error); else { btn.textContent = 'Checking…'; btn.disabled = true; }
+    if (r.error) toast(r.error); else { btn.textContent = $t('Checking…'); btn.disabled = true; }
     return;
   }
-  if (act === 'copy') { navigator.clipboard?.writeText(btn.dataset.text).then(() => { btn.textContent = 'Copied'; }); return; }
+  if (act === 'copy') { navigator.clipboard?.writeText(btn.dataset.text).then(() => { btn.textContent = $t('Copied'); }); return; }
   if (act === 'savekey' || act === 'rmkey') {
     const input = btn.closest('.ap-key')?.querySelector('[data-keyin]');
-    if (act === 'rmkey' && !confirm(`Delete the saved ${btn.dataset.name} from this PC?`)) return;
+    if (act === 'rmkey' && !confirm($t('Delete the saved {} from this PC?', btn.dataset.name))) return;
     btn.disabled = true;
     const r = await api('/api/integrations/key', act === 'rmkey' ? { name: btn.dataset.name, remove: true } : { name: btn.dataset.name, value: input?.value || '' });
     btn.disabled = false;
     if (r.error) return toast(r.error);
     if (input) input.value = '';
-    return toast(act === 'rmkey' ? `Removed ${btn.dataset.name}` : `Saved ${btn.dataset.name}`, null, null, act === 'rmkey' ? '' : 'Checking that it connects…');
+    return toast(act === 'rmkey' ? $t('Removed {}', btn.dataset.name) : $t('Saved {}', btn.dataset.name), null, null, act === 'rmkey' ? '' : $t('Checking that it connects…'));
   }
   if (act === 'login' || act === 'cancel-login') { const r = await api(`/api/integrations/${act}`, { server: btn.dataset.server }); if (r.error) toast(r.error); return; }
   if (act === 'login-redirect') {
     const input = btn.closest('.ap-box')?.querySelector('[data-keyin]');
     const r = await api('/api/integrations/login-redirect', { server: btn.dataset.server, address: input?.value || '' });
-    if (r.error) toast(r.error); else { btn.textContent = 'Checking…'; btn.disabled = true; }
+    if (r.error) toast(r.error); else { btn.textContent = $t('Checking…'); btn.disabled = true; }
     return;
   }
   if (act === 'logout') {
-    if (!confirm(`Sign out of ${btn.dataset.server}?\n\nEmployees that use it can't reach it until you sign in again.`)) return;
+    if (!confirm($t('Sign out of {}? Employees that use it can\'t reach it until you sign in again.', btn.dataset.server))) return;
     btn.disabled = true;
     const r = await api('/api/integrations/logout', { server: btn.dataset.server });
     btn.disabled = false;
-    return r.error ? toast(r.error) : toast(`Signed out: ${btn.dataset.server}`, null, null, 'Press Sign in to use it again.');
+    return r.error ? toast(r.error) : toast(`Signed out: ${btn.dataset.server}`, null, null, $t('Press Sign in to use it again.'));
   }
   if (act === 'keyout') {
     const names = btn.dataset.names.split(',').filter(Boolean);
-    if (!confirm(`Sign out of ${btn.dataset.server}?\n\nThis deletes its saved key (${names.join(', ')}) from this PC. Paste a key again to sign back in.`)) return;
+    if (!confirm($t('Sign out of {}? This deletes its saved key ({}) from this PC. Paste a key again to sign back in.', btn.dataset.server, names.join(', ')))) return;
     btn.disabled = true;
     for (const name of names) {
       const r = await api('/api/integrations/key', { name, remove: true });
       if (r.error) { btn.disabled = false; return toast(r.error); }
     }
-    return toast(`Signed out: ${btn.dataset.server}`, null, null, 'Its key is deleted from this PC.');
+    return toast(`Signed out: ${btn.dataset.server}`, null, null, $t('Its key is deleted from this PC.'));
   }
   if (act === 'remove') {
-    if (!confirm(`Remove ${btn.dataset.server} from Claude Code? Employees that use it stop reaching it.`)) return;
+    if (!confirm($t('Remove {} from Claude Code? Employees that use it stop reaching it.', btn.dataset.server))) return;
     const r = await api('/api/integrations/remove', { server: btn.dataset.server });
     return r.error ? toast(r.error) : toast(`Removed: ${btn.dataset.server}`);
   }
@@ -2212,7 +2210,7 @@ document.getElementById('detail').addEventListener('click', async e => {
     if (!c) { appsPanel.open = null; appsPanel.view = 'connected'; }
     redraw();
     const signIn = c && c.how !== 'stdio' && c.signin !== false;
-    toast(`Added: ${c ? appMeta(c.key).title : r.name}`, null, null, signIn ? 'Your browser opens so you can sign in.' : 'Checking that it connects…');
+    toast(`Added: ${c ? appMeta(c.key).title : r.name}`, null, null, signIn ? $t('Your browser opens so you can sign in.') : $t('Checking that it connects…'));
     // a remote app signs in right away, so it's ready for the next message
     if (signIn) api('/api/integrations/login', { server: r.name });
   }
@@ -2256,11 +2254,11 @@ function renderMemoryDetail(el, m) {
   el.dataset.for = m.id;
   el.dataset.mode = inspect.mode;
   el.classList.toggle('editing', inspect.mode === 'edit');
-  const head = `<h3>${esc(m.name)}</h3><div class="k">${esc(m.type)} memory · ${esc(m.projectLabel)}${m.created ? ' · ' + new Date(m.created).toLocaleDateString() : ''}</div>`;
+  const head = `<h3>${esc(m.name)}</h3><div class="k">${$t.h('{} memory · {}{}', esc(m.type), esc(m.projectLabel), m.created ? ' · ' + new Date(m.created).toLocaleDateString() : '')}</div>`;
   const err = `<span class="msg-err">${esc(inspect.err)}</span>`;
   if (inspect.mode === 'edit') {
     el.innerHTML = `${head}<textarea id="memEdit" spellcheck="false"></textarea>
-      <div class="bar">${err}<button class="btn" data-act="cancel">Cancel</button><button class="btn primary" data-act="save">Save</button></div>`;
+      <div class="bar">${err}<button class="btn" data-act="cancel">${$t.h('Cancel')}</button><button class="btn primary" data-act="save">${$t.h('Save')}</button></div>`;
     const ta = el.querySelector('textarea');
     ta.value = inspect.text ?? m.description;
     ta.focus();
@@ -2268,8 +2266,8 @@ function renderMemoryDetail(el, m) {
   }
   const body = inspect.text == null ? m.description : inspect.kind === 'claude' ? stripFrontmatter(inspect.text) : inspect.text;
   const bar = inspect.mode === 'confirm'
-    ? `<span class="ask">Delete this memory? Claude stops seeing it. You can undo right after.</span><button class="btn" data-act="cancel">Cancel</button><button class="btn danger primary" data-act="delete">Delete</button>`
-    : `${err}<button class="btn danger" data-act="ask">Delete</button><button class="btn" data-act="edit" ${inspect.text == null ? 'disabled' : ''}>Edit</button>`;
+    ? `<span class="ask">${$t.h('Delete this memory? Claude stops seeing it. You can undo right after.')}</span><button class="btn" data-act="cancel">${$t.h('Cancel')}</button><button class="btn danger primary" data-act="delete">${$t.h('Delete')}</button>`
+    : `${err}<button class="btn danger" data-act="ask">${$t.h('Delete')}</button><button class="btn" data-act="edit" ${inspect.text == null ? 'disabled' : ''}>${$t.h('Edit')}</button>`;
   el.innerHTML = `${head}<div class="full">${esc(body)}</div>
     ${inspect.file ? `<div class="file">${esc(inspect.file)}${inspect.kind === 'brain' ? ` · ${esc(m.name)}` : ''}</div>` : ''}
     <div class="bar">${bar}</div>`;
@@ -2300,7 +2298,7 @@ document.getElementById('detail').addEventListener('click', async e => {
     if (r.error) { inspect.mode = 'view'; inspect.err = r.error; return renderDetail(); }
     selected = null;
     renderPanel();
-    toast(`Deleted: ${name}`, 'Undo', async () => {
+    toast(`Deleted: ${name}`, $t('Undo'), async () => {
       const u = await api('/api/memory/restore', { trashId: r.trashId });
       if (u.error) return toast(u.error);
       selected = u.id; // the dot comes back with the next live update
@@ -2322,32 +2320,28 @@ function drawCompact(m) {
   const top = document.getElementById('compactTop'), bar = document.getElementById('memSize'), ops = document.getElementById('opsMemory');
   if (!m) { top.hidden = true; bar.hidden = true; if (ops) ops.innerHTML = ''; return; }
   top.hidden = false; bar.hidden = false;
-  top.disabled = !!m.busy; top.textContent = m.busy ? 'Tidying…' : 'Tidy';
+  top.disabled = !!m.busy; top.textContent = m.busy ? $t('Tidying…') : $t('Tidy');
   top.classList.toggle('suggest', !!m.suggest && !m.busy);
   const big = m.large[0];
-  bar.innerHTML = `<span>Brain memory: <b>${kb(m.chars)}</b> · ${m.entries} entries · ${m.notes} notes</span>`
-    + `<button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? 'Tidying…' : 'Tidy memory'}</button>`
-    + (m.canUndo && !m.busy ? '<button type="button" class="btn" data-compact-undo>Undo last compact</button>' : '')
+  bar.innerHTML = `<span>${$t.h('Brain memory:')} <b>${kb(m.chars)}</b> ${$t.h('· {} entries · {} notes', m.entries, m.notes)}</span>`
+    + `<button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? $t('Tidying…') : $t('Tidy memory')}</button>`
+    + (m.canUndo && !m.busy ? ('<button type="button" class="btn" data-compact-undo>' + $t.h('Undo last compact') + '</button>') : '')
     + (m.suggest ? `<span class="warn">${esc(big.name)} is large (${big.notes} notes, ${kb(big.chars)})${m.large.length > 1 ? ` and ${m.large.length - 1} more entr${m.large.length === 2 ? 'y is' : 'ies are'} too` : ''}: every chat that searches memory pays for it.</span>` : '');
   // the dashboard's Master operations panel (always on screen): the same size and button
-  if (ops) ops.innerHTML = `<span>${kb(m.chars)} · ${m.entries} entries</span><button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? 'Tidying…' : 'Tidy memory'}</button>` + (m.canUndo && !m.busy ? '<button type="button" class="btn" data-compact-undo>Undo</button>' : '') + (m.suggest ? `<span class="warn">${m.large.length} large entr${m.large.length === 1 ? 'y' : 'ies'}: chats that search memory pay for ${m.large.length === 1 ? 'it' : 'them'}.</span>` : '');
+  if (ops) ops.innerHTML = `<span>${$t.h('{} · {} entries', kb(m.chars), m.entries)}</span><button type="button" class="btn${m.suggest ? ' primary' : ''}" data-compact ${m.busy ? 'disabled' : ''}>${m.busy ? $t('Tidying…') : $t('Tidy memory')}</button>` + (m.canUndo && !m.busy ? ('<button type="button" class="btn" data-compact-undo>' + $t.h('Undo') + '</button>') : '') + (m.suggest ? `<span class="warn">${$t.h('{} large entr{}: chats that search memory pay for {}.', m.large.length, m.large.length === 1 ? 'y' : 'ies', m.large.length === 1 ? 'it' : 'them')}</span>` : '');
 }
 async function compactBrain() {
   const m = state.memorySize;
-  if (!m?.large.length) { toast('Nothing to compact: every memory entry is already short.'); return; }
+  if (!m?.large.length) { toast($t('Nothing to compact: every memory entry is already short.')); return; }
   const names = m.large.map(e => e.name).join(', ');
-  if (!confirm(`Compact this brain's memory?
-
-The selected chat's AI rewrites ${m.large.length} large entr${m.large.length === 1 ? 'y' : 'ies'} (${names}) into a few short, dated notes: current preferences, decisions and facts, plus a short history. Other entries stay as they are.
-
-A backup is kept first, and Undo puts it back. It takes a minute or two.`)) return;
+  if (!confirm($t('Compact this brain\'s memory? The selected chat\'s AI rewrites {} large entr{} ({}) into a few short, dated notes: current preferences, decisions and facts, plus a short history. Other entries stay as they are. A backup is kept first, and Undo puts it back. It takes a minute or two.', m.large.length, m.large.length === 1 ? 'y' : 'ies', names))) return;
   const r = await api('/api/memory/compact', {});
-  if (r.error) toast(r.error); else toast('Compacting the brain…', null, null, 'You can keep working; it tells you when it is done.');
+  if (r.error) toast(r.error); else toast($t('Compacting the brain…'), null, null, $t('You can keep working; it tells you when it is done.'));
 }
 async function undoCompact() {
-  if (!confirm("Put the brain's memory back the way it was before the last compact?")) return;
+  if (!confirm($t('Put the brain\'s memory back the way it was before the last compact?'))) return;
   const r = await api('/api/memory/compact-undo', {});
-  toast(r.error || 'Memory restored from before the last compact.');
+  toast(r.error || $t('Memory restored from before the last compact.'));
 }
 document.addEventListener('click', e => {
   if (e.target.closest('#compactTop, [data-compact]')) compactBrain();
@@ -2356,10 +2350,10 @@ document.addEventListener('click', e => {
 events.addEventListener('memory-compacted', event => {
   const r = JSON.parse(event.data);
   if (r.brain && r.brain !== brainId) return;
-  if (r.error) return toast('Compacting stopped: ' + r.error);
-  if (r.nothing) return toast('Nothing to compact: every memory entry is already short.');
+  if (r.error) return toast(($t('Compacting stopped:') + ' ') + r.error);
+  if (r.nothing) return toast($t('Nothing to compact: every memory entry is already short.'));
   const kept = r.entries.filter(e => e.kept);
-  toast(`Brain compacted: ${kb(r.before.chars)} → ${kb(r.after.chars)}`, 'Undo', undoCompact,
+  toast(`Brain compacted: ${kb(r.before.chars)} → ${kb(r.after.chars)}`, $t('Undo'), undoCompact,
     kept.length ? `Left as they were: ${kept.map(e => `${e.name} (${e.kept})`).join('; ')}` : '');
 });
 
@@ -2396,8 +2390,8 @@ function renderMemList() {
       <i style="color:${hex(TYPE_COLORS[m.type] ?? TYPE_COLORS.project)};background:currentColor"></i>
       <b>${highlight(m.name)}</b><span>${highlight(m.description)}</span></div>`;
   }
-  if (!all.length) html = '<div class="empty">No memories yet. Everything Claude saves in this brain shows up here.</div>';
-  else if (!shown) html = '<div class="empty">No memory matches that.</div>';
+  if (!all.length) html = ('<div class="empty">' + $t.h('No memories yet. Everything Claude saves in this brain shows up here.') + '</div>');
+  else if (!shown) html = ('<div class="empty">' + $t.h('No memory matches that.') + '</div>');
   list.innerHTML = html;
 }
 
@@ -2455,7 +2449,7 @@ document.getElementById('team').addEventListener('click', async e => {
     copy.disabled = true;
     const r = await api('/api/skills/copy', { from: copy.dataset.from, skill: copy.dataset.copy });
     if (r.error) { copy.disabled = false; return toast(r.error); }
-    return toast(`Hired: ${copy.dataset.copy}`, null, null, `Copied into .claude/skills/${r.folder}`);
+    return toast(`Hired: ${copy.dataset.copy}`, null, null, $t('Copied into .claude/skills/{}', r.folder));
   }
   const row = e.target.closest('.emp, .lr-row');
   if (!row) return;
@@ -2497,7 +2491,7 @@ canvas.addEventListener('pointerdown', ev => { downAt = [ev.clientX, ev.clientY]
 canvas.addEventListener('pointerup', ev => {
   if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) return;
   const u = pick(ev);
-  if (u) { document.body.classList.add('ops-chat'); document.getElementById('opsChatToggle').setAttribute('aria-expanded', 'true'); document.getElementById('opsChatToggle').textContent = 'Back to overview'; }
+  if (u) { document.body.classList.add('ops-chat'); document.getElementById('opsChatToggle').setAttribute('aria-expanded', 'true'); document.getElementById('opsChatToggle').textContent = $t('Back to overview'); }
   if (u?.kind === 'dept') return openDept(u.id.slice(5));
   if (u?.kind === 'employee') deskView = u.view || 'chat';
   if (u?.kind === 'manager') { backToManager(); document.querySelector('aside header [data-tab="chat"]').click(); return document.getElementById('input').focus(); }
@@ -2700,7 +2694,7 @@ function connect() {
   // the server says which version it is (with its start id); shown beside the status
   events.addEventListener('hello', e => { const v = JSON.parse(e.data).version; conn.dataset.version = v ? `v${v}` : ''; });
   events.addEventListener('message', ev => { lastRaw = JSON.parse(ev.data); apply(lastRaw); });
-  events.addEventListener('error', () => { conn.textContent = 'reconnecting…'; });
+  events.addEventListener('error', () => { conn.textContent = $t('reconnecting…'); });
 }
 events.addEventListener('chat', event => {
   const ev = JSON.parse(event.data);
