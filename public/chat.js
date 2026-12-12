@@ -71,18 +71,22 @@ setInterval(showContext, 30000); // the cache countdown
 function atBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 60; }
 function scrollDown(force) { if (force || atBottom()) log.scrollTop = log.scrollHeight; }
 
+// While a whole chat is drawn at once (opening it), messages go into a fragment that joins the page in
+// one step, and the layout reads (atBottom), crew and scroll run once at the end instead of per message:
+// reading the layout after each append made the browser lay out the chat once per message.
+let bulk = null; // DocumentFragment while load() draws a chat
 function render(msg) {
   let entry = messages.get(msg.id);
   if (!entry) {
     const el = document.createElement('div');
     el.className = `msg ${msg.role}${msg.wrap ? ' wrap' : ''}${msg.carry ? ' carry' : ''}${msg.from ? ' from-' + msg.from : ''}`;
-    log.appendChild(el);
+    (bulk || log).appendChild(el);
     entry = { msg, el };
     messages.set(msg.id, entry);
   }
   entry.msg = msg;
   if (entry.editing) return; // the message is open for editing; it's redrawn when that ends
-  const stick = atBottom();
+  const stick = bulk ? false : atBottom();
   if (msg.role === 'user') {
     entry.el.textContent = msg.text;
     if (msg.files?.length) entry.el.prepend(sentFiles(msg.files));
@@ -107,6 +111,7 @@ function render(msg) {
     for (const d of entry.el.querySelectorAll('details[data-k]')) if (openDetails.has(d.dataset.k)) d.open = true;
   }
   if (msg.todos) showTodos(msg.todos);
+  if (bulk) return;
   showCrew();
   scrollDown(stick);
 }
@@ -465,6 +470,22 @@ async function api(path, body) {
   return res.json().catch(() => ({ error: `HTTP ${res.status}` }));
 }
 
+let settling = 0;
+function settleBottom() {
+  const run = ++settling;
+  let last = -1, still = 0, frames = 0, top = -1;
+  const step = () => {
+    if (run !== settling || frames++ > 60) return; // a newer chat took over, or it's taking too long
+    if (top >= 0 && log.scrollTop < top - 2) return; // the user scrolled up: leave them there
+    log.scrollTop = log.scrollHeight;
+    top = log.scrollTop;
+    still = log.scrollHeight === last ? still + 1 : 0;
+    last = log.scrollHeight;
+    if (still < 2) requestAnimationFrame(step);
+  };
+  step();
+}
+let shownId; // the chat on screen, so a reload of the same chat doesn't fade
 async function load() {
   const [s, l] = await Promise.all([api('/api/chat'), api('/api/chats')]);
   if (!l.error) showList(l);
@@ -480,7 +501,13 @@ async function load() {
   todos = null;
   todosEl.hidden = true;
   if (s.todos) showTodos(s.todos);
-  for (const m of s.messages || []) render(m);
+  bulk = document.createDocumentFragment();
+  try { for (const m of s.messages || []) render(m); }
+  finally { log.appendChild(bulk); bulk = null; }
+  showCrew();
+  // the chat fades in instead of popping (skipped when the system asks for less motion)
+  if (s.id !== shownId && !matchMedia('(prefers-reduced-motion: reduce)').matches) log.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+  shownId = s.id;
   for (const c of s.approvals || []) renderApproval(c);
   context = s.context || null;
   folder = s.folder || null;
@@ -495,10 +522,19 @@ async function load() {
   showWaiting(s.queued, s.held);
   showEmpty();
   scrollDown(true);
+  // messages off screen are sized by estimate until they're drawn, so the bottom moves as the ones
+  // scrolled into view get their real height: follow it for a few frames until it stops moving
+  settleBottom();
   warmedAt = 0;
   if (document.activeElement === input) warm();
 }
 
+// streamed text arrives in many small pieces; the reply is redrawn once per frame, not once per piece
+const soon = new Map();
+function renderSoon(msg) {
+  if (!soon.size) requestAnimationFrame(() => { const list = [...soon.values()]; soon.clear(); for (const m of list) if (messages.get(m.id)?.msg === m) render(m); });
+  soon.set(msg.id, msg);
+}
 function onEvent(ev) {
   // events carry their chat; only the open one's reach the log (the list shows the others working)
   if (ev.chat && ev.chat !== currentId) return;
@@ -510,8 +546,8 @@ function onEvent(ev) {
   else if (ev.kind === 'folder') { folder = ev.folder; showFolder(); }
   else if (ev.kind === 'project') { project = ev.project; showFolder(); }
   else if (ev.kind === 'tools') { tools = ev.tools || {}; showTools(); }
-  else if (ev.kind === 'think') { const e = messages.get(ev.id); if (e) { e.msg.thinking = (e.msg.thinking || '') + ev.text; render(e.msg); } }
-  else if (ev.kind === 'delta') { const e = messages.get(ev.id); if (e) { e.msg.text += ev.text; render(e.msg); } }
+  else if (ev.kind === 'think') { const e = messages.get(ev.id); if (e) { e.msg.thinking = (e.msg.thinking || '') + ev.text; renderSoon(e.msg); } }
+  else if (ev.kind === 'delta') { const e = messages.get(ev.id); if (e) { e.msg.text += ev.text; renderSoon(e.msg); } }
   else if (ev.kind === 'update') { const e = messages.get(ev.id); if (e) render({ ...e.msg, ...ev.fields }); }
   else if (ev.kind === 'busy') setBusy(ev.busy);
   else if (ev.kind === 'approval') renderApproval(ev.card);
