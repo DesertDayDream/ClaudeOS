@@ -1107,5 +1107,16 @@
  "Emoticons, winks and nudges": "Emoticonos, guiños y zumbidos",
  "Emoticons: pick one to add it to your message (typed smileys like :) turn into pictures too)": "Emoticonos: elige uno para agregarlo a tu mensaje (las caritas escritas como :) también se vuelven imágenes)",
  "Winks: play a short animation in this conversation (only you see it)": "Guiños: muestra una animación corta en esta conversación (solo tú la ves)",
- "Nudge: shake the window (only you see it)": "Zumbido: sacude la ventana (solo tú lo ves)"
+ "Nudge: shake the window (only you see it)": "Zumbido: sacude la ventana (solo tú lo ves)",
+ "Dock it beside the chat": "Acoplarla junto al chat",
+ "Pop out into a window you can move and resize": "Separarla en una ventana que puedes mover y cambiar de tamaño",
+ "Dock": "Acoplar",
+ "Pop out": "Separar",
+ "Open it in the preview window beside the chat (Ctrl+click: your browser)": "Ábrela en la ventana de vista previa junto al chat (Ctrl+clic: tu navegador)",
+ "Drag to move the preview anywhere (it pops out into its own window)": "Arrastra para mover la vista previa a cualquier lugar (se separa en su propia ventana)",
+ "Window": "Ventana",
+ "Minimize: tuck it into a button at the bottom of the screen": "Minimizar: guárdala en un botón abajo en la pantalla",
+ "Minimize": "Minimizar",
+ "Show the preview again": "Mostrar la vista previa otra vez",
+ "Close the preview": "Cerrar la vista previa"
 }

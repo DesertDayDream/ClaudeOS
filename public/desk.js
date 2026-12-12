@@ -1,4 +1,5 @@
 import { events } from '/events.js';
+import { previewPage } from '/preview.js';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -260,7 +261,7 @@ function drawArts() {
   artsEl.innerHTML = arts.length ? arts.map(a => `<div class="art">
       <iframe src="${esc(a.url)}" title="${esc(a.title)}"></iframe>
       <div class="meta"><div><b>${esc(a.title)}</b><span>${esc(a.description || '')}${a.description ? ' · ' : ''}${ago(a.updated)}${a.version > 1 ? ` · v${a.version}` : ''}</span></div>
-        <a class="btn mini" href="${esc(a.url)}" target="_blank" rel="noopener">${$t.h('Open')}</a><button type="button" class="btn mini" data-del="${a.id}" title="${$t.a('Delete (goes to ~/.claudeos/artifacts/trash)')}">×</button></div>
+        <a class="btn mini" href="${esc(a.url)}" target="_blank" rel="noopener" data-art-open="${esc(a.id)}" title="${$t.a('Open it in the preview window beside the chat (Ctrl+click: your browser)')}">${$t.h('Open')}</a><button type="button" class="btn mini" data-del="${a.id}" title="${$t.a('Delete (goes to ~/.claudeos/artifacts/trash)')}">×</button></div>
     </div>`).join('')
     : ('<div class="empty">' + $t.h('No artifacts yet. When a page is clearer than chat text (a report, a dashboard, a mock-up, a small tool), Claude publishes it here. You can also just ask: “make that an artifact”.') + '</div>');
 }
@@ -271,6 +272,8 @@ async function loadArts() {
   drawArts();
 }
 artsEl.addEventListener('click', async e => {
+  const open = e.target.closest('[data-art-open]');
+  if (open && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); const a = arts.find(x => x.id === open.dataset.artOpen); if (a) previewPage(a); return; }
   const id = e.target.closest('[data-del]')?.dataset.del;
   if (!id || !confirm($t('Delete “{}”?', arts.find(a => a.id === id)?.title))) return;
   const r = await api('/api/artifacts/delete', { id });

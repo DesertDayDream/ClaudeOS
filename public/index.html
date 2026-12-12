@@ -497,7 +497,7 @@
   .code .copy.pv { right: 56px; opacity: 1; color: var(--accent); border-color: rgba(95,212,255,0.4); }
   .md-img { max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--line); display: block; margin: 6px 0; cursor: zoom-in; }
   .md-img-missing { color: var(--dim); font-style: italic; }
-  #preview { position: fixed; top: 16px; bottom: 16px; right: 412px; width: min(820px, calc(100vw - 444px)); z-index: 6; display: flex; flex-direction: column;
+  #preview { position: fixed; top: 16px; bottom: 16px; right: calc(var(--aside-w, 380px) + 32px); width: min(820px, calc(100vw - var(--aside-w, 380px) - 64px)); z-index: 6; display: flex; flex-direction: column;
     background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(12px); overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
   #preview[hidden] { display: none; }
   #preview .pv-head { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
@@ -1061,8 +1061,8 @@
   /* the conversation: the "To:" line, a white message pane, the typing box and a status line */
   #chat { position: relative; }
   #convHead { display: none; }
-  :root[data-theme] #convHead { display: flex; align-items: center; gap: 10px; padding: 7px 12px; flex-shrink: 0; background: var(--mf-strip); border-bottom: 1px solid var(--mf-line); color: var(--mf-ink); }
-  #convHead .dp { width: 40px; height: 40px; font-size: 19px; }
+  :root[data-theme] #convHead { display: flex; align-items: center; gap: 10px; padding: 4px 12px; font-size: 12px; line-height: 1.35; flex-shrink: 0; background: var(--mf-strip); border-bottom: 1px solid var(--mf-line); color: var(--mf-ink); }
+  #convHead .dp { width: 30px; height: 30px; font-size: 15px; }
   #convHead .cwho { min-width: 0; flex: 1; }
   #convHead .cwho > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #convHead .cto, #convHead .cstate { color: var(--mf-soft); }
@@ -1149,6 +1149,50 @@
   :root[data-theme="dark"] .mtoast .tbar { background: linear-gradient(180deg, #2f4c7f 0%, #22396a 48%, #1a2f5a 52%, #223a69 100%); border-color: #2d4469; }
   :root[data-theme="dark"] .mtoast b { color: #8fc1ff; }
   :root[data-theme="dark"] .mtoast span:not(.dp) { color: #8fa5c9; }
+  /* ---------- the preview window: docked left of the chat, popped out, or minimized to a button ---------- */
+  #preview .pv-head { cursor: grab; touch-action: none; user-select: none; gap: 6px; padding: 4px 6px 4px 10px; min-height: 32px; }
+  #preview.moving .pv-head { cursor: grabbing; }
+  #preview.moving #pvBody { pointer-events: none; }
+  #preview .pv-head .wicon { margin-right: 4px; }
+  .pv-win { display: flex; gap: 2px; margin-left: 4px; }
+  .pv-win button, #pvDockBtn button { font: inherit; cursor: pointer; }
+  .pv-win button { width: 28px; height: 22px; padding: 0; font-size: 13px; line-height: 20px; color: var(--mf-ink, var(--text)); border: 1px solid var(--mf-line, var(--line)); border-radius: 4px;
+    background: linear-gradient(180deg, rgba(255,255,255,.95) 0%, rgba(228,239,251,.95) 48%, rgba(207,224,244,.95) 52%, rgba(230,240,251,.95) 100%); }
+  .pv-win button:hover { background: var(--mf-hot, linear-gradient(180deg, #fff8e2 0%, #ffe7a6 100%)); border-color: var(--mf-hotline, #e2b955); }
+  .pv-win .pv-x:hover, #pvDockBtn .pv-x:hover { background: linear-gradient(180deg, #f7a28f 0%, #e0533e 50%, #c63a26 51%, #e2664f 100%); border-color: #a83420; color: #fff; }
+  :root[data-theme="dark"] .pv-win button { background: linear-gradient(180deg, #3a5a90 0%, #2a4676 48%, #213c69 52%, #2b4878 100%); color: #d3e2ff; border-color: #34558a; }
+  :root[data-theme] #preview { --mf-frame: #6f93c4; --mf-line: #a9c0de; --mf-ink: #1d3a66; --mf-hot: linear-gradient(180deg, #fff8e2 0%, #ffe7a6 100%); --mf-hotline: #e2b955;
+    border: 1px solid var(--mf-frame); border-radius: 9px; font-family: "Segoe UI", Tahoma, system-ui, sans-serif; }
+  :root[data-theme="dark"] #preview { --mf-frame: #34558a; --mf-line: #2d4469; --mf-ink: #d3e2ff; --mf-hot: linear-gradient(180deg, rgba(255,214,120,.28) 0%, rgba(255,190,70,.18) 100%); --mf-hotline: rgba(255,200,90,.55); }
+  :root[data-theme] #preview .pv-head { background: linear-gradient(180deg, #f3f8fe 0%, #d3e3f6 48%, #bcd3ee 52%, #d6e6f8 100%); border-bottom: 1px solid var(--mf-line); color: var(--mf-ink); }
+  :root[data-theme="dark"] #preview .pv-head { background: linear-gradient(180deg, #2f4c7f 0%, #22396a 48%, #1a2f5a 52%, #223a69 100%); }
+  #preview .pv-head b { font-size: 12.5px; font-weight: 600; }
+  .pv-edge { display: none; position: absolute; z-index: 3; touch-action: none; }
+  @media (min-width: 901px) {
+    #preview.float { left: var(--pv-x); top: var(--pv-y); width: var(--pv-w); height: var(--pv-h); right: auto; bottom: auto; z-index: 15; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
+    #preview.float .pv-edge { display: block; }
+    .pv-edge[data-edge="n"] { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+    .pv-edge[data-edge="s"] { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+    .pv-edge[data-edge="e"] { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+    .pv-edge[data-edge="w"] { left: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+    .pv-edge[data-edge="ne"] { right: 0; top: 0; width: 14px; height: 14px; cursor: nesw-resize; }
+    .pv-edge[data-edge="sw"] { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+    .pv-edge[data-edge="nw"] { left: 0; top: 0; width: 14px; height: 14px; cursor: nwse-resize; }
+    .pv-edge[data-edge="se"] { right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize;
+      background: linear-gradient(135deg, transparent 50%, var(--mf-line, var(--line)) 50%, var(--mf-line, var(--line)) 58%, transparent 58%, transparent 70%, var(--mf-line, var(--line)) 70%, var(--mf-line, var(--line)) 78%, transparent 78%); }
+  }
+  @media (max-width: 900px) { .pv-win [data-pv-act="pop"] { display: none; } #preview .pv-head { cursor: default; } }
+  #pvDockBtn { position: fixed; left: 16px; bottom: 30px; z-index: 15; display: flex; align-items: stretch; max-width: 300px; border: 1px solid #6f93c4; border-radius: 7px; overflow: hidden;
+    background: linear-gradient(180deg, #f3f8fe 0%, #d3e3f6 48%, #bcd3ee 52%, #d6e6f8 100%); box-shadow: 0 8px 22px rgba(20,50,100,.3); font-family: "Segoe UI", Tahoma, system-ui, sans-serif; }
+  #pvDockBtn[hidden] { display: none; }
+  #pvDockBtn button { border: 0; background: none; color: #1d3a66; font-size: 12.5px; }
+  #pvDockBtn [data-pv-act="restore"] { display: flex; align-items: center; gap: 8px; padding: 7px 10px; min-width: 0; }
+  #pvDockBtn [data-pv-act="restore"]:hover { background: linear-gradient(180deg, #fff8e2 0%, #ffe7a6 100%); }
+  #pvDockBtn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #pvDockBtn .pv-x { padding: 0 10px; border-left: 1px solid #a9c0de; }
+  :root[data-theme="dark"] #pvDockBtn { border-color: #34558a; background: linear-gradient(180deg, #2f4c7f 0%, #22396a 48%, #1a2f5a 52%, #223a69 100%); }
+  :root[data-theme="dark"] #pvDockBtn button { color: #d3e2ff; }
+  :root[data-theme="dark"] #pvDockBtn .pv-x { border-color: #2d4469; }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -1270,14 +1314,22 @@
   <div id="detail"></div>
 </aside>
 <section id="preview" hidden>
-  <div class="pv-head">
+  <div class="pv-head" id="pvBar" title="Drag to move the preview anywhere (it pops out into its own window)">
+    <span class="wicon" aria-hidden="true"></span>
     <b id="pvName">Preview</b>
     <button type="button" class="btn mini" data-pv-act="reload" title="Load it again">Reload</button>
     <button type="button" class="btn mini" data-pv-act="editor" title="Open the file in your editor">Editor</button>
-    <button type="button" class="btn mini" data-pv-act="close" title="Close (Esc)">✕</button>
+    <span class="pv-win" role="group" aria-label="Window">
+      <button type="button" data-pv-act="min" title="Minimize: tuck it into a button at the bottom of the screen" aria-label="Minimize">–</button>
+      <button type="button" data-pv-act="pop" title="Pop out into a window you can move and resize" aria-label="Pop out">⧉</button>
+      <button type="button" data-pv-act="close" class="pv-x" title="Close (Esc)" aria-label="Close">✕</button>
+    </span>
   </div>
   <div id="pvBody"></div>
+  <div class="pv-edge" data-edge="n"></div><div class="pv-edge" data-edge="s"></div><div class="pv-edge" data-edge="e"></div><div class="pv-edge" data-edge="w"></div>
+  <div class="pv-edge" data-edge="ne"></div><div class="pv-edge" data-edge="nw"></div><div class="pv-edge" data-edge="se"></div><div class="pv-edge" data-edge="sw"></div>
 </section>
+<div id="pvDockBtn" hidden><button type="button" data-pv-act="restore" title="Show the preview again"><span class="wicon" aria-hidden="true"></span><b></b></button><button type="button" data-pv-act="close" class="pv-x" title="Close the preview" aria-label="Close">✕</button></div>
 <section id="plugins" hidden></section>
 <div id="tip"></div>
 <div id="conn">connecting…</div>
