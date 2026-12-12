@@ -548,7 +548,7 @@ function chatFor(brain) {
   if (!chats.has(brain.id)) {
     chats.set(brain.id, createChat({ cwd: brain.path, memoryFile: memoryFileOf(brain), globalClaudeDir: CLAUDE, helper, memoryServer, browserServer,
       dir: path.join(DATA, 'chats', brain.id), legacyFile: path.join(DATA, 'chats', `${brain.id}.json`), activityFile: ACTIVITY, port: PORT,
-      links: () => brains.linksOf(brain).map(b => ({ id: b.id, name: b.name, memoryFile: memoryFileOf(b) })), token: TOKEN,
+      links: () => brains.linksOf(brain).map(b => ({ id: b.id, name: b.name, memoryFile: memoryFileOf(b) })), token: TOKEN, language: () => desktop.language(),
       // a brain you switched away from keeps working, out of sight
       broadcast: (event, data) => { if (brains.active()?.id === brain.id) broadcast(event, data); },
       othersWorking: () => managerFor(brain).busy(), team: () => teamOf(brain), projects: () => projectsOf(brain),
@@ -901,10 +901,12 @@ async function handleApi(req, res, url) {
   if (url.pathname === '/api/update') return json(res, 200, body.cancel ? updater.cancel() : updater.request({ kind: body.rollback ? 'rollback' : 'update', installer: body.installer, chat: body.chat, brain: body.chat ? active?.id : '' }));
   // window, hotkey, notifications, start at login
   if (url.pathname === '/api/settings') {
-    const before = desktop.settings().hotkey;
+    const before = desktop.settings().hotkey, lang = desktop.language();
     const r = await desktop.set(body);
     if (r.error) return json(res, 200, r);
     if (desktop.settings().hotkey !== before) restartTray();
+    // idle chats start their next Claude with the new language's instruction
+    if (desktop.language() !== lang) for (const c of chats.values()) c.coolAll();
     return json(res, 200, await settingsView());
   }
   if (url.pathname.startsWith('/api/plugins/')) {

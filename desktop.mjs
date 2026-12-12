@@ -8,7 +8,12 @@ import { IS_DESKTOP, desktopRequest } from './desktop-bridge.mjs';
 
 const MAC = process.platform === 'darwin';
 export const DEFAULT_HOTKEY = MAC ? 'Cmd+Option+O' : 'Ctrl+Alt+O';
-const DEFAULTS = { appWindow: true, notify: true, hotkey: DEFAULT_HOTKEY };
+const DEFAULTS = { appWindow: true, notify: true, hotkey: DEFAULT_HOTKEY, lang: 'auto' };
+export const LANGS = ['en', 'es'];
+// 'es-MX' -> 'es'; anything ClaudeOS has no translation for is English
+export const langOf = tag => LANGS.find(l => String(tag || '').toLowerCase().startsWith(l)) || 'en';
+// the language Windows (or macOS) shows, for Auto before the page has told us (Node reports the user's locale)
+const osLang = () => { try { return langOf(Intl.DateTimeFormat().resolvedOptions().locale); } catch { return 'en'; } };
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const RUN_NAME = process.env.CLAUDEOS_RUN_NAME || 'ClaudeOS'; // tests use another name
 
@@ -38,15 +43,20 @@ export function createDesktop({ dataDir }) {
     });
   }
 
+  // the language in use: the one picked in ⚙, or the system's
+  const language = () => LANGS.includes(settings.lang) ? settings.lang : (settings.systemLang || osLang());
   async function get() {
     const platform = process.platform;
-    if (IS_DESKTOP) return { ...settings, ...(await desktopRequest('desktop-settings')), desktop: true, appWindow: true, isExe: IS_EXE, platform };
+    if (IS_DESKTOP) return { ...settings, language: language(), ...(await desktopRequest('desktop-settings')), desktop: true, appWindow: true, isExe: IS_EXE, platform };
     const entry = await loginEntry();
-    return { ...settings, startAtLogin: !!entry, canStartAtLogin: IS_EXE && process.platform === 'win32', isExe: IS_EXE, platform };
+    return { ...settings, language: language(), startAtLogin: !!entry, canStartAtLogin: IS_EXE && process.platform === 'win32', isExe: IS_EXE, platform };
   }
   async function set(patch = {}) {
     if (typeof patch.appWindow === 'boolean') settings.appWindow = patch.appWindow;
     if (typeof patch.notify === 'boolean') settings.notify = patch.notify;
+    // Language: Auto follows the system; the page reports what the system shows it (navigator.languages)
+    if (patch.lang === 'auto' || LANGS.includes(patch.lang)) settings.lang = patch.lang;
+    if (typeof patch.systemLang === 'string') settings.systemLang = langOf(patch.systemLang);
     if (typeof patch.hotkey === 'string') {
       const h = patch.hotkey.trim();
       if (h && !parseHotkey(h)) return { error: `"${h}" is not a hotkey ClaudeOS understands. Try ${DEFAULT_HOTKEY}.` };
@@ -73,7 +83,7 @@ export function createDesktop({ dataDir }) {
     if (entry && entry !== runCommand()) await setLogin(true);
   }
 
-  return { get, set, repairLogin, settings: () => settings };
+  return { get, set, repairLogin, language, settings: () => settings };
 }
 
 // "Ctrl+Alt+Space" -> RegisterHotKey's modifiers and virtual key, or null

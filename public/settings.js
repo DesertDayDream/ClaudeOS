@@ -19,6 +19,7 @@ async function api(path, body) {
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const desktopShell = document.documentElement.dataset.desktop === 'true';
 const canNotify = !desktopShell && 'Notification' in window;
+const langName = l => (l === 'es' ? 'Español' : 'English');
 
 function draw() {
   const s = settings;
@@ -39,6 +40,7 @@ function draw() {
     ${s.desktop ? `<div class="row"><b>ClaudeOS Desktop</b><span>Dedicated app window · close to ${tray} · Quit from the ${tray} menu${mac ? ' or ⌘Q' : ''}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>Open in its own window</b><span>An app window (${mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome'}) instead of a browser tab</span></label>`}
     <label><input type="checkbox" data-set="notify" ${s.notify ? 'checked' : ''}> <b>Notifications</b><span>${notifyNote}</span></label>
     <div class="row"><b>Look</b><select id="themePick" title="Light (Aero) or dark">${['system', 'light', 'dark'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>Light sky and glass, or dark night sky</span></div>
+    <div class="row"><b>Language</b><select id="langPick" title="The interface and Claude's answers">${[['auto', `Same as ${os} (${langName(window.I18N?.system)})`], ['en', 'English'], ['es', 'Español']].map(([v, l]) => `<option value="${v}"${(s.lang || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span>The interface and Claude's answers. Español is Latin American Spanish</span></div>
     <div class="row"><b>View</b><select id="viewPick" title="Simple: the brain and the chat. Advanced: also the operations panels, live log, Activity, Terminal, Git and Benchmark">${['simple', 'advanced'].map(v => `<option value="${v}"${view() === v ? ' selected' : ''}>${{ simple: 'Simple', advanced: 'Advanced' }[v]}</option>`).join('')}</select><span>${view() === 'simple' ? 'The brain and the chat. Advanced adds the team panels, live log, Terminal and Git' : 'Everything: team panels, live log, Activity, Terminal, Git and Benchmark'}</span></div>
     <div class="row"><b>Hotkey</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="Off" spellcheck="false" title="Like ${mac ? 'Cmd+Option+O or Cmd+Shift+K' : 'Ctrl+Alt+O or Ctrl+Shift+K'}. Empty turns it off. Click it and press the keys."><span>${hk}</span></div>
     ${updateRow()}
@@ -76,8 +78,15 @@ function updateRow() {
     : `<div class="row"><b>Roll back</b><span>Go back to ${name(u.previous)}. This build is kept, so Restart to update brings it back. <button type="button" class="btn mini" data-act="rollback" ${u.ready ? 'disabled title="Install or delete the waiting new build first"' : ''}>Roll back</button></span></div>`;
   return `<div class="row"><b>Update</b><span>${note}</span></div>${back}`;
 }
+// the server keeps the language (Claude answers in it too); Auto needs the language this system shows
+function language(s) {
+  if (!s || s.error || !window.I18N) return;
+  if (s.systemLang !== window.I18N.system) api('/api/settings', { systemLang: window.I18N.system });
+  window.I18N.sync(s.lang);
+}
 async function load() {
   [settings, update] = await Promise.all([api('/api/settings'), api('/api/update')]);
+  language(settings);
   btn.classList.toggle('ping', !!update?.ready);
   draw();
 }
@@ -91,6 +100,7 @@ btn.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hi
 document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) menu.hidden = true; });
 menu.addEventListener('change', e => {
   if (e.target.id === 'themePick') { setTheme(e.target.value); return; }
+  if (e.target.id === 'langPick') { api('/api/settings', { lang: e.target.value }).then(r => { if (r.error) return alert(r.error); settings = r; language(r); }); return; }
   if (e.target.id === 'viewPick') { setView(e.target.value); draw(); return; }
   const k = e.target.dataset.set;
   if (!k) return;
@@ -129,7 +139,7 @@ document.addEventListener('pointerdown', function ask() {
   if (canNotify && Notification.permission === 'default') Notification.requestPermission();
 });
 // Load desktop capabilities before the first interaction, including native notification ownership.
-api('/api/settings').then(s => { settings = s; }).catch(() => {});
+api('/api/settings').then(s => { settings = s; language(s); }).catch(() => {});
 events.addEventListener('notify', e => {
   const n = JSON.parse(e.data);
   if (!document.hidden && document.hasFocus()) return; // you are looking at it already
