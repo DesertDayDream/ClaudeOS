@@ -1024,6 +1024,131 @@
   :root[data-theme="light"] .app { background: #fff; }
   :root[data-theme="light"] .app[style*="background"] { color: #fff; }
   :root[data-theme="light"] .apx-card .app, :root[data-theme="light"] .apx-hero .app { box-shadow: 0 1px 3px rgba(20,90,150,0.18), inset 0 1px 0 #fff; }
+  /* ---------- Messenger look: the side panel is a messenger window (an original take, no logos) ---------- */
+  :root[data-theme] aside { --mf-frame: #6f93c4; --mf-line: #a9c0de; --mf-pane: #fff; --mf-ink: #1d3a66; --mf-soft: #5b6f8c; --mf-name: #1f4e8c;
+    --mf-bar: linear-gradient(180deg, #f3f8fe 0%, #d3e3f6 48%, #bcd3ee 52%, #d6e6f8 100%);
+    --mf-strip: linear-gradient(180deg, #fbfdff 0%, #e4eef9 100%); --mf-hot: linear-gradient(180deg, #fff8e2 0%, #ffe7a6 100%); --mf-hotline: #e2b955;
+    background: linear-gradient(180deg, #e9f1fb 0%, #dbe7f6 100%); border: 1px solid var(--mf-frame); border-radius: 9px;
+    box-shadow: 0 12px 34px rgba(30,60,110,.28), inset 0 1px 0 #fff; font-family: "Segoe UI", Tahoma, system-ui, sans-serif; }
+  :root[data-theme="dark"] aside { --mf-frame: #34558a; --mf-line: #2d4469; --mf-pane: #0f1729; --mf-ink: #d3e2ff; --mf-soft: #8fa5c9; --mf-name: #8fc1ff;
+    --mf-bar: linear-gradient(180deg, #2f4c7f 0%, #22396a 48%, #1a2f5a 52%, #223a69 100%);
+    --mf-strip: linear-gradient(180deg, #1a2742 0%, #141f36 100%); --mf-hot: linear-gradient(180deg, rgba(255,214,120,.28) 0%, rgba(255,190,70,.18) 100%); --mf-hotline: rgba(255,200,90,.55);
+    background: linear-gradient(180deg, #16223b 0%, #111a2f 100%); box-shadow: 0 12px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); }
+  /* the title bar: glossy, with the window's title; drag it to float the window as before */
+  :root[data-theme] #asideBar { height: 28px; justify-content: flex-start; padding: 0 92px 0 10px; background: var(--mf-bar); border-bottom: 1px solid var(--mf-line); }
+  :root[data-theme] #asideBar > i { display: none; }
+  #asideBar .wtitle { display: none; }
+  :root[data-theme] #asideBar .wtitle { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--mf-ink); font-size: 12px; }
+  #asideBar .wtitle b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wicon { flex: none; width: 16px; height: 14px; position: relative; border-radius: 8px 8px 8px 3px; background: linear-gradient(160deg, #9fe3ff 0%, #2f9be0 55%, #1d6fc0 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 1px 1px rgba(0,40,90,.35); }
+  .wicon::after { content: ""; position: absolute; right: -5px; bottom: -3px; width: 10px; height: 9px; border-radius: 5px 5px 2px 5px; background: linear-gradient(160deg, #c8f59b 0%, #58c23a 60%, #2f9a1e 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
+  :root[data-theme] #asidePop { top: 6px; color: var(--mf-ink); }
+  /* the tabs: a toolbar of big icons with their names under them */
+  :root[data-theme] aside header { background: var(--mf-strip); border-bottom: 1px solid var(--mf-line); padding: 3px 4px; gap: 2px; }
+  :root[data-theme] aside header button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 6px !important; font-size: 11px; color: var(--mf-ink); border: 1px solid transparent; border-radius: 4px; box-shadow: none; font-weight: 400; }
+  aside header button[data-tab]::before { font-size: 18px; line-height: 22px; }
+  :root[data-theme] aside header button[data-tab]::before { content: "💬"; }
+  :root[data-theme] aside header button[data-tab="memory"]::before { content: "🧠"; }
+  :root[data-theme] aside header button[data-tab="team"]::before { content: "👥"; }
+  :root[data-theme] aside header button[data-tab="feed"]::before { content: "📋"; }
+  :root[data-theme] aside header button[data-tab="term"]::before { content: "⌨️"; }
+  :root[data-theme] aside header button[data-tab="git"]::before { content: "🌿"; }
+  :root[data-theme] aside header button[data-tab="arts"]::before { content: "📄"; }
+  :root[data-theme] aside header button[data-tab="benchmark"]::before { content: "📊"; }
+  :root[data-theme] aside header button[data-tab="apps"]::before { content: "🧩"; }
+  :root[data-theme] aside header button:hover { background: var(--mf-hot); border-color: var(--mf-hotline); }
+  :root[data-theme] aside header button[aria-selected="true"] { background: var(--mf-hot); border-color: var(--mf-hotline); color: var(--mf-ink); font-weight: 600; box-shadow: inset 0 1px 0 rgba(255,255,255,.6); }
+  /* the conversation: the "To:" line, a white message pane, the typing box and a status line */
+  #chat { position: relative; }
+  #convHead { display: none; }
+  :root[data-theme] #convHead { display: flex; align-items: center; gap: 10px; padding: 7px 12px; flex-shrink: 0; background: var(--mf-strip); border-bottom: 1px solid var(--mf-line); color: var(--mf-ink); }
+  #convHead .dp { width: 40px; height: 40px; font-size: 19px; }
+  #convHead .cwho { min-width: 0; flex: 1; }
+  #convHead .cwho > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #convHead .cto, #convHead .cstate { color: var(--mf-soft); }
+  #convHead.busy .cstate { color: #d0453a; }
+  #convHead .cnote { font-size: 11.5px; font-style: italic; color: var(--mf-soft); }
+  :root[data-theme] .chatbar { background: var(--mf-strip); border-bottom: 1px solid var(--mf-line); color: var(--mf-ink); }
+  :root[data-theme] aside #log { background: var(--mf-pane); margin: 8px 10px 0; border: 1px solid var(--mf-line); border-radius: 4px; padding: 10px 12px 4px; box-shadow: inset 0 1px 2px rgba(30,60,110,.08); }
+  :root[data-theme] aside .msg { padding-left: 14px; margin-bottom: 10px; }
+  :root[data-theme] aside .msg.user:not([class*="from-"]) { background: none; border: 0; border-radius: 0; margin-left: 0; padding: 0 0 0 14px; color: var(--text); }
+  .msg .says { display: none; }
+  :root[data-theme] aside .msg .says { display: block; margin: 0 0 2px -14px; color: var(--mf-soft); font-size: 12px; white-space: normal; }
+  :root[data-theme] aside .msg .says b { color: var(--mf-name); font-weight: 600; }
+  .sysline { color: var(--mf-soft, var(--dim)); font-size: 12px; margin: 0 0 10px; padding-left: 14px; font-style: italic; }
+  .emo { display: inline-block; font-size: 1.3em; line-height: 1; vertical-align: -0.12em; font-style: normal; cursor: default; }
+  :root[data-theme] aside .composer { background: none; border-top: 0; padding-top: 6px; }
+  .fmtbar { display: none; }
+  :root[data-theme] .fmtbar { display: flex; gap: 2px; position: relative; margin-bottom: 4px; }
+  .fmtbar > button { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; font: inherit; font-size: 15px; color: var(--mf-ink); background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+  .fmtbar > button span { font-size: 11px; }
+  .fmtbar > button:hover, .fmtbar > button:focus-visible { background: var(--mf-hot); border-color: var(--mf-hotline); outline: none; }
+  :root[data-theme] aside .composer textarea { background: var(--mf-pane); border: 1px solid var(--mf-line); border-radius: 3px; }
+  :root[data-theme] aside .composer #send { font-weight: 600; color: var(--mf-ink); text-shadow: none; border: 1px solid var(--mf-frame); border-radius: 4px; background: linear-gradient(180deg, #ffffff 0%, #e4effb 48%, #cfe0f4 52%, #e6f0fb 100%); }
+  :root[data-theme="dark"] aside .composer #send { background: linear-gradient(180deg, #3a5a90 0%, #2a4676 48%, #213c69 52%, #2b4878 100%); }
+  :root[data-theme] aside .composer #send:hover:not(:disabled) { background: var(--mf-hot); border-color: var(--mf-hotline); }
+  #convStatus { display: none; }
+  :root[data-theme] #convStatus { display: block; flex-shrink: 0; min-height: 22px; padding: 3px 12px; font-size: 11px; color: var(--mf-soft); background: var(--mf-strip); border-top: 1px solid var(--mf-line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #convStatus.istyping { color: var(--mf-name); }
+  #convStatus .pen { font-style: normal; margin-right: 5px; display: inline-block; animation: mpen 0.9s ease-in-out infinite; }
+  @keyframes mpen { 50% { transform: translate(3px, -1px) rotate(-12deg); } }
+  /* the emoticon and wink pickers */
+  .mpop { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 30; background: var(--mf-pane, #fff); border: 1px solid var(--mf-frame, #6f93c4); border-radius: 5px; padding: 5px; box-shadow: 0 8px 22px rgba(20,50,100,.25); }
+  .emogrid { display: grid; grid-template-columns: repeat(8, 30px); gap: 2px; }
+  .emogrid button, .winklist button { font: inherit; background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; color: var(--mf-ink, var(--text)); }
+  .emogrid button { height: 30px; font-size: 18px; padding: 0; }
+  .winklist { display: flex; flex-direction: column; min-width: 150px; }
+  .winklist button { display: flex; align-items: center; gap: 8px; padding: 4px 8px; text-align: left; font-size: 12.5px; }
+  .winklist button span { font-size: 20px; }
+  .emogrid button:hover, .emogrid button:focus-visible, .winklist button:hover, .winklist button:focus-visible { background: var(--mf-hot, rgba(255,214,120,.3)); border-color: var(--mf-hotline, #e2b955); outline: none; }
+  .winklayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 15; }
+  .winklayer span { position: absolute; top: 0; }
+  .winklayer .winkbig { left: 50%; top: 38%; font-size: 96px; width: 120px; margin-left: -60px; text-align: center; }
+  /* display pictures: a glossy tile with a white frame */
+  .dp { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 6px; font-weight: 700; font-size: 15px; color: #fff; font-style: normal;
+    background: linear-gradient(150deg, hsl(var(--h, 210) 75% 70%) 0%, hsl(var(--h, 210) 62% 46%) 100%); text-shadow: 0 1px 1px rgba(0,0,0,.3);
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--mf-line, #9db8d6), 0 2px 4px rgba(20,50,100,.25), inset 0 12px 10px -8px rgba(255,255,255,.75); }
+  .dp.mgr { --h: 20; }
+  .dp.me { --h: 120; font-size: 19px; font-weight: 400; }
+  /* the team list: a contact list with presence */
+  .me-card, .mgr-row { display: none; }
+  :root[data-theme] .me-card, :root[data-theme] .mgr-row { display: flex; align-items: center; gap: 11px; padding: 8px; border-radius: 5px; color: var(--mf-ink); }
+  :root[data-theme] .me-card { background: var(--mf-strip); border: 1px solid var(--mf-line); margin-bottom: 8px; }
+  :root[data-theme] .mgr-row { cursor: pointer; border: 1px solid transparent; margin-bottom: 4px; }
+  :root[data-theme] .mgr-row:hover { background: var(--mf-hot); border-color: var(--mf-hotline); }
+  :is(.me-card, .mgr-row) .dp { width: 36px; height: 36px; }
+  :is(.me-card, .mgr-row) > div { min-width: 0; }
+  :is(.me-card, .mgr-row) .st { color: var(--mf-soft); }
+  :is(.me-card, .mgr-row) small { display: block; color: var(--mf-soft); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-theme] aside .emp { grid-template-columns: 34px 1fr auto; border: 1px solid transparent; border-radius: 5px; }
+  :root[data-theme] aside .emp:hover, :root[data-theme] aside .emp.sel { background: var(--mf-hot); border-color: var(--mf-hotline); }
+  .emp .dot > .dp, .emp .dot > .pres { display: none; }
+  :root[data-theme] aside .emp .dot { background: none !important; width: 32px; height: 32px; border-radius: 6px; animation: none; }
+  :root[data-theme] aside .emp .dot::after { display: none; }
+  :root[data-theme] aside .emp .dot > .dp { display: inline-grid; }
+  :root[data-theme] aside .emp .dot > .pres { display: block; position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--mf-pane);
+    background: radial-gradient(circle at 35% 30%, #c9f7a8 0%, #3cc13b 55%, #22891f 100%); }
+  :root[data-theme] aside .emp .dot > .pres.busy { background: radial-gradient(circle at 35% 30%, #ffc0b5 0%, #e04343 55%, #a8221f 100%); }
+  :root[data-theme] aside .emp .who { color: var(--mf-ink); }
+  :root[data-theme] aside .emp .role { font-style: italic; }
+  :root[data-theme] aside .emp .load { color: var(--mf-soft); }
+  :root[data-theme] aside .emp.busy .load { color: #d0453a; }
+  :root[data-theme] aside .group:not(.dept) { color: var(--mf-name); text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
+  :root[data-theme] aside .group:not(.dept)::before { content: "▾ "; color: var(--mf-soft); }
+  /* toasts: someone on the team starts or finishes a job */
+  #mtoasts { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .mtoast { pointer-events: auto; width: 240px; border: 1px solid #6f93c4; border-radius: 7px; overflow: hidden; color: #1d3a66; font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
+    background: linear-gradient(180deg, #ffffff 0%, #e3eefa 100%); box-shadow: 0 10px 26px rgba(20,50,100,.3); }
+  .mtoast .tbar { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 8px; font-size: 11px; background: linear-gradient(180deg, #f3f8fe 0%, #d3e3f6 48%, #bcd3ee 52%, #d6e6f8 100%); border-bottom: 1px solid #a9c0de; }
+  .mtoast .tbar button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 11px; padding: 0 4px; }
+  .mtoast .tbody { display: flex; gap: 10px; align-items: center; padding: 10px; }
+  .mtoast .tbody > div { min-width: 0; font-size: 12px; }
+  .mtoast b { display: block; color: #1f4e8c; }
+  .mtoast span:not(.dp) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: #4d6687; }
+  :root[data-theme="dark"] .mtoast { color: #d3e2ff; border-color: #34558a; background: linear-gradient(180deg, #1c2a47 0%, #141f36 100%); }
+  :root[data-theme="dark"] .mtoast .tbar { background: linear-gradient(180deg, #2f4c7f 0%, #22396a 48%, #1a2f5a 52%, #223a69 100%); border-color: #2d4469; }
+  :root[data-theme="dark"] .mtoast b { color: #8fc1ff; }
+  :root[data-theme="dark"] .mtoast span:not(.dp) { color: #8fa5c9; }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -1059,7 +1184,7 @@
 <section id="opsStream" aria-label="What the team is doing"><div id="opsGrip" title="Drag to make the chat taller or shorter (double-click: back to normal)"></div><h2>What the team is doing <span id="opsStreamState"></span></h2><div id="opsTicker" role="log" aria-live="off">Nothing running right now.</div></section>
 <aside>
   <div id="asideGrip" title="Drag to make the panel wider (double-click: back to normal)"></div>
-  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><i aria-hidden="true"></i><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button></div>
+  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><span class="wtitle"><span class="wicon" aria-hidden="true"></span><b>Manager - Conversation</b></span><i aria-hidden="true"></i><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button></div>
   <div class="win-edge" data-edge="n"></div><div class="win-edge" data-edge="s"></div><div class="win-edge" data-edge="e"></div><div class="win-edge" data-edge="w"></div>
   <div class="win-edge" data-edge="ne"></div><div class="win-edge" data-edge="nw"></div><div class="win-edge" data-edge="se"></div><div class="win-edge" data-edge="sw"></div>
   <header>
@@ -1087,6 +1212,7 @@
       </div>
       <button type="button" class="btn mini folder" id="chatFolder" title="The folder this chat works in. Pick a project folder (like UEFN Coding) before the first message to work there the way Claude Desktop does: its CLAUDE.md, settings, MCP servers and Claude Code memory.">Brain folder</button>
     </div>
+    <div id="convHead"><span class="cdp"></span><div class="cwho"><div><span class="cto">To:</span> <b class="cname"></b> <span class="cstate">(Online)</span></div><div class="cnote"></div></div></div>
     <div id="chatList" hidden>
       <input type="search" id="chatSearch" placeholder="Search your chats…" autocomplete="off" spellcheck="false">
       <div id="chatRows"></div>
@@ -1104,6 +1230,7 @@
       <div id="queue" hidden></div>
       <div id="waiting" hidden></div>
       <div class="attach" id="attach"></div>
+      <div class="fmtbar" role="toolbar" aria-label="Emoticons, winks and nudges"><button type="button" data-m="emo" title="Emoticons: pick one to add it to your message (typed smileys like :) turn into pictures too)">🙂<span>Emoticons</span></button><button type="button" data-m="wink" title="Winks: play a short animation in this conversation (only you see it)">😉<span>Winks</span></button><button type="button" data-m="nudge" title="Nudge: shake the window (only you see it)">📳<span>Nudge</span></button></div>
       <textarea id="input" rows="2" placeholder="Ask anything… (type / for commands, @ to add a file)"></textarea>
       <div class="row">
         <span class="hint pick" title="Model and effort for the Manager's next replies in this brain. Switching model mid-chat re-reads the whole chat once (no cache).">
@@ -1124,6 +1251,7 @@
         <button type="submit" class="btn primary" id="send" title="Enter to send · Shift+Enter for a new line">Send</button>
       </div>
     </form>
+    <div id="convStatus" aria-live="polite"></div>
   </div>
   <div class="tab" id="memory">
     <div class="memsize" id="memSize"></div>

@@ -3,6 +3,7 @@ import { markdown, highlight, langOf } from '/markdown.js';
 import { preview, previewUrl, loadLocalImages } from '/preview.js';
 import { enableReview } from '/review.js';
 import { openWhiteboard } from '/whiteboard.js';
+import * as mx from '/messenger.js';
 // ClaudeOS chat panel: send requests to Claude in the active brain's folder, stream replies,
 // and answer tool approvals with Allow/Deny.
 const TOKEN = window.CLAUDEOS_TOKEN;
@@ -90,10 +91,13 @@ function render(msg) {
   if (msg.role === 'user') {
     entry.el.textContent = msg.text;
     if (msg.files?.length) entry.el.prepend(sentFiles(msg.files));
+    if (!msg.from) entry.el.insertAdjacentHTML('afterbegin', `<div class="says">${$t.h('You say:')}</div>`);
+    mx.smileys(entry.el);
     // your own messages can be edited or sent again (rewinding the chat to them)
     if (!msg.wrap && !msg.from) entry.el.insertAdjacentHTML('beforeend', `<div class="macts"><button type="button" data-mact="edit" title="${$t.a('Edit this message and send it again: the chat goes back to here')}">${$t.h('Edit')}</button><button type="button" data-mact="retry" title="${$t.a('Send this message again from here')}">${$t.h('Retry')}</button></div>`);
   } else {
     entry.el.innerHTML =
+      `<div class="says">${$t.h('{} says:', `<b>${esc(employee?.name || $t('Manager'))}</b>`)}</div>` +
       (msg.engine === 'codex' ? ('<div class="engine" title="' + $t.a('Answered by Codex') + '">Codex</div>') : '') +
       (msg.carry ? ('<div class="head">' + $t.h('Fresh start · handover from your last chat (the details are saved in the brain\'s memory)') + '</div>') : '') +
       (msg.thinking ? `<details class="think" data-k="${esc(msg.id)}:think"><summary>${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')}</summary><div>${markdown(msg.thinking)}</div></details>`
@@ -106,7 +110,9 @@ function render(msg) {
       (msg.note ? `<div class="note">${esc(msg.note)}</div>` : '') +
       (msg.usage && !msg.streaming ? usageLine(msg.usage) : '') +
       (!msg.streaming && msg.text ? `<div class="macts"><button type="button" data-mact="copy" title="${$t.a('Copy this reply (Markdown)')}">${$t.h('Copy')}</button>${!msg.carry && askedBefore(msg.id) ? `<button type="button" data-mact="again" title="${$t.a('Ask again: the chat goes back to your message before this reply and sends it again')}">${$t.h('Retry')}</button>` : ''}</div>` : '');
-    if (!msg.streaming) loadLocalImages(entry.el);
+    mx.smileys(entry.el.querySelector('.body'));
+    if (!msg.streaming) { loadLocalImages(entry.el); mx.received(msg.ts); }
+    else if (busy) mx.setTyping(typingName());
     // details you opened stay open while the reply streams in
     for (const d of entry.el.querySelectorAll('details[data-k]')) if (openDetails.has(d.dataset.k)) d.open = true;
   }
@@ -440,8 +446,15 @@ function approvalDone(id, allowed, answers) {
   el.insertAdjacentHTML('beforeend', `<span class="note">${allowed ? $t('Allowed') : $t('Denied')}</span>`);
 }
 
+// who the 'is typing…' line names: an employee the Manager handed this reply to while they work, else whoever this chat is with
+function typingName() {
+  const live = [...messages.values()].reverse().find(x => x.msg.role === 'assistant' && x.msg.streaming)?.msg;
+  const t = [...(live?.tools || [])].reverse().find(x => x?.skill?.who);
+  return t && (!t.state || t.state === 'running') ? t.skill.who : employee?.name || $t('Manager');
+}
 function setBusy(b) {
   busy = b;
+  mx.setTyping(b ? typingName() : null);
   // while Claude answers, Send queues the message (it goes next; Send now interrupts for it)
   sendBtn.textContent = b ? $t('Send next') : $t('Send');
   sendBtn.title = b ? $t('Claude is still answering: this message goes right after. Press Send now on it to interrupt instead.') : $t('Enter to send · Shift+Enter for a new line');
@@ -493,6 +506,8 @@ async function load() {
   employee = s.employee || null;
   document.getElementById('chat').classList.toggle('employee', !!employee);
   input.placeholder = employee ? $t('Message {} directly…', employee.name) : MANAGER_HINT;
+  mx.setContact(employee ? { name: employee.name, note: employee.skill, dp: mx.dp(employee.name, employee.name) } : { name: $t('Manager'), note: $t('Briefs the team and splits the work'), dp: mx.MANAGER_DP });
+  mx.resetStatus();
   titleEl.textContent = employee ? `${employee.name} · ${employee.skill}` : s.title || $t('New chat');
   log.innerHTML = '';
   messages.clear();
@@ -550,7 +565,7 @@ function onEvent(ev) {
   else if (ev.kind === 'delta') { const e = messages.get(ev.id); if (e) { e.msg.text += ev.text; renderSoon(e.msg); } }
   else if (ev.kind === 'update') { const e = messages.get(ev.id); if (e) render({ ...e.msg, ...ev.fields }); }
   else if (ev.kind === 'busy') setBusy(ev.busy);
-  else if (ev.kind === 'approval') renderApproval(ev.card);
+  else if (ev.kind === 'approval') { const fresh = !document.getElementById('ap-' + ev.card.id); renderApproval(ev.card); if (fresh) mx.attention(ev.card.who || employee?.name || $t('Manager')); }
   else if (ev.kind === 'approval-done') approvalDone(ev.id, ev.allowed, ev.answers);
   else if (ev.kind === 'open') { listEl.hidden = true; load(); }
   else if (ev.kind === 'list') showList(ev);

@@ -9,6 +9,7 @@ import { events } from '/events.js';
 import { SphereStatus } from './sphere-status.js';
 import { APPS, appForServer, normServer } from './apps.js';
 import * as office from './office.js';
+import * as mx from './messenger.js';
 import { modelTier, effortLevel, rating, modelFamily, runQuality, needsWork, weakRun } from './minds.js';
 
 const TOKEN = window.CLAUDEOS_TOKEN;
@@ -1225,6 +1226,20 @@ function duration(ms) {
 }
 const STATUS_TEXT = { working: 'working', done: 'done', stopped: 'stopped', error: 'failed', unfinished: 'no finish logged' };
 
+// a small toast in the corner when someone on the team starts or finishes a job (not for contractors)
+function toastWork(before, now, skills) {
+  const clip = s => (s || '').length > 70 ? s.slice(0, 69) + '…' : s || '';
+  for (const s of skills) {
+    if (s.source === 'contractor') continue;
+    const was = before.get(s.id), is = now.get(s.id);
+    if (is && !was) mx.toast(employeeName(s), s.id, $t('has just started: {}', clip(is.prompt) || $t('a task')));
+    else if (was && !is) {
+      const run = work.runs.get(s.id)?.[0];
+      mx.toast(employeeName(s), s.id, run?.status === 'error' ? $t('could not finish: {}', clip(was.prompt) || $t('a task')) : $t('has just finished: {}', clip(was.prompt) || $t('a task')));
+    }
+  }
+}
+
 let brainId = null;
 function apply(next) {
   // switching brains: let the new cloud fill in dot by dot again
@@ -1243,7 +1258,9 @@ function apply(next) {
 
   syncSatellites(next.linked || []);
   hookWork = deriveWork(next.activity, next.skills, next.grades);
+  const wasBusy = firstLoad ? null : work.busy;
   work = withBriefWork(hookWork);
+  if (wasBusy) toastWork(wasBusy, work.busy, next.skills);
   const allSkills = [...next.skills, ...work.contractors];
   for (const [id, n] of Object.entries(next.names || {})) names.set(id, n);
   assignNames(allSkills); // only contractors are still unnamed here
@@ -1279,6 +1296,9 @@ function renderPanel() {
   const groups = ['project', 'personal', 'plugin', 'contractor'];
   let html = state.brain ? `<div class="team-acts"><button class="btn" data-hire title="${$t.a('Write a new SKILL.md in {}/.claude/skills', esc(state.brain.name))}">${$t.h('+ Hire')}</button><button class="btn" data-hirelink title="${$t.a('Hire an employee a friend shared with you: paste their link')}">${$t.h('+ From link')}</button><button class="btn" data-newdept title="${$t.a('A room in the building for a group of employees and their projects')}">${$t.h('+ Department')}</button></div>` : '';
   html += learningHtml();
+  // the contact list opens with you and the Manager, the way a messenger's list starts with your own status
+  if (state.brain) html = `<div class="me-card">${mx.ME_DP}<div><b>${$t.h('You')}</b> <span class="st">${$t.h('(Online)')}</span><small>${esc(state.brain.name)}</small></div></div>`
+    + `<div class="mgr-row" title="${$t.a('Open your chat with the Manager')}">${mx.MANAGER_DP}<div><b>${$t.h('Manager')}</b> <span class="st">${$t.h('(Online)')}</span><small>${$t.h('Briefs the team and splits the work')}</small></div></div>` + html;
   const byWork = (a, b) => (work.busy.has(b.id) - work.busy.has(a.id)) || ((work.load.get(b.id) || 0) - (work.load.get(a.id) || 0)) || a.name.localeCompare(b.name);
   const row = s => {
     const n = work.load.get(s.id) || 0;
@@ -1287,9 +1307,9 @@ function renderPanel() {
     const now = busy ? `<div class="now working">${esc(busy.prompt || $t('working'))}</div>`
       : lastRun ? `<div class="now ${lastRun.status}">${esc(lastRun.prompt || $t('a task'))} · ${ago(lastRun.end || lastRun.last)}</div>` : '';
     return `<div class="emp ${busy ? 'busy' : ''} ${selected === s.id ? 'sel' : ''}" data-id="${esc(s.id)}"${s.source !== 'contractor' ? ' draggable="true"' : ''}>
-      <div class="dot" style="background:${hex(SOURCE_COLORS[s.source] ?? SOURCE_COLORS.plugin)}"></div>
+      <div class="dot" style="background:${hex(SOURCE_COLORS[s.source] ?? SOURCE_COLORS.plugin)}">${mx.dp(employeeName(s), s.id)}<i class="pres ${busy ? 'busy' : 'on'}" title="${busy ? $t.a('Busy') : $t.a('Online')}"></i></div>
       <div class="who">${esc(employeeName(s))}<span class="iq" title="${esc(mindTip(s))}" style="color:${ratingColor(mindOf(s).rating)}">🧠${ratingText(mindOf(s).rating)}</span>${needsWork(mindOf(s).fresh) ? NEEDS_BADGE : ''}${appsOf(s).slice(0, 5).map(appBadge).join('')}</div>
-      <div class="load">${busy ? $t('working') : n ? $t('{} job{}', n, n > 1 ? 's' : '') : 'idle'}</div>
+      <div class="load" title="${n ? $t.a('{} job{}', n, n > 1 ? 's' : '') : ''}">${busy ? $t.h('(Busy)') : $t.h('(Online)')}</div>
       <div class="role">${esc(s.name)}</div>${now}</div>`;
   };
   // the building: each department with its people, then the Lobby (everyone else, by where their skill lives)
