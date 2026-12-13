@@ -28,31 +28,31 @@ function draw() {
   const os = mac ? 'macOS' : 'Windows', tray = mac ? 'menu bar' : 'tray';
   const perm = canNotify ? Notification.permission : 'denied';
   const notifyNote = !s.notify ? 'Off'
-    : s.desktop ? 'Native desktop notifications while ClaudeOS is in the background'
+    : s.desktop ? 'Native desktop notifications while TerminalOS is in the background'
     : perm === 'granted' ? 'When an answer lands or Claude needs your OK while you are elsewhere'
     : perm === 'default' ? `<button type="button" class="btn mini" data-act="allow">${$t.h('Allow in this window')}</button> (otherwise only the ${tray} shows them)`
     : `Blocked by the browser: only the ${tray} shows them`;
   const hk = !s.hotkey ? 'Off'
-    : !s.tray ? (mac ? 'Works in the ClaudeOS app (the menu bar icon listens for it)' : 'Works in ClaudeOS.exe (the tray listens for it)')
+    : !s.tray ? (mac ? 'Works in the TerminalOS app (the menu bar icon listens for it)' : 'Works in ClaudeOS.exe (the tray listens for it)')
     : s.hotkeyOk === false ? `<b class="bad">${$t.h('Another app already uses {}.', esc(s.hotkey))}</b> Pick another.`
-    : s.hotkeyOk ? `Press ${esc(s.hotkey)} anywhere to bring ClaudeOS back` : 'Setting up…';
+    : s.hotkeyOk ? `Press ${esc(s.hotkey)} anywhere to bring TerminalOS back` : 'Setting up…';
   menu.innerHTML = `
-    ${s.desktop ? `<div class="row"><b>ClaudeOS Desktop</b><span>${$t.h('Dedicated app window · close to {} · Quit from the {} menu{}', tray, tray, mac ? ' or ⌘Q' : '')}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>${$t.h('Open in its own window')}</b><span>${$t.h('An app window ({}) instead of a browser tab', mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome')}</span></label>`}
+    ${s.desktop ? `<div class="row"><b>TerminalOS Desktop</b><span>${$t.h('Dedicated app window · close to {} · Quit from the {} menu{}', tray, tray, mac ? ' or ⌘Q' : '')}</span></div>` : `<label><input type="checkbox" data-set="appWindow" ${s.appWindow ? 'checked' : ''}> <b>${$t.h('Open in its own window')}</b><span>${$t.h('An app window ({}) instead of a browser tab', mac ? 'Chrome, Edge or Brave' : 'Edge or Chrome')}</span></label>`}
     <label><input type="checkbox" data-set="notify" ${s.notify ? 'checked' : ''}> <b>${$t.h('Notifications')}</b><span>${notifyNote}</span></label>
     <div class="row"><b>${$t.h('Look')}</b><select id="themePick" title="${$t.a('Light (Aero) or dark')}">${['system', 'light', 'dark'].map(t => `<option value="${t}"${theme() === t ? ' selected' : ''}>${{ dark: 'Dark', light: 'Light', system: `Same as ${os}` }[t]}</option>`).join('')}</select><span>${$t.h('Light sky and glass, or dark night sky')}</span></div>
     <div class="row"><b>${$t.h('Language')}</b><select id="langPick" title="${$t.a('The interface and Claude\'s answers')}">${[['auto', `Same as ${os} (${langName(window.I18N?.system)})`], ['en', 'English'], ['es', 'Español']].map(([v, l]) => `<option value="${v}"${(s.lang || 'auto') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span>${$t.h('The interface and Claude\'s answers. Español is Latin American Spanish')}</span></div>
     <div class="row"><b>${$t.h('View')}</b><select id="viewPick" title="${$t.a('Simple: the brain and the chat. Advanced: also the operations panels, live log, Activity, Terminal, Git and Benchmark')}">${['simple', 'advanced'].map(v => `<option value="${v}"${view() === v ? ' selected' : ''}>${{ simple: 'Simple', advanced: 'Advanced' }[v]}</option>`).join('')}</select><span>${view() === 'simple' ? $t('The brain and the chat. Advanced adds the team panels, live log, Terminal and Git') : $t('Everything: team panels, live log, Activity, Terminal, Git and Benchmark')}</span></div>
     <div class="row"><b>${$t.h('Hotkey')}</b><input type="text" id="hotkeyInput" value="${esc(s.hotkey)}" placeholder="${$t.a('Off')}" spellcheck="false" title="${$t.a('Like {}. Empty turns it off. Click it and press the keys.', mac ? 'Cmd+Option+O or Cmd+Shift+K' : 'Ctrl+Alt+O or Ctrl+Shift+K')}"><span>${hk}</span></div>
     ${updateRow()}
-    <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>${mac ? $t('Open at login') : $t('Start with Windows')}</b><span>${s.canStartAtLogin ? (mac ? $t('Starts in the menu bar when you log in (System Settings → General → Login Items)') : $t('In the tray when you sign in, no window until you ask')) : mac ? $t('Works in the ClaudeOS app') : $t('Works in ClaudeOS.exe')}</span></label>`;
+    <label class="${s.canStartAtLogin ? '' : 'off'}"><input type="checkbox" data-set="startAtLogin" ${s.startAtLogin ? 'checked' : ''} ${s.canStartAtLogin ? '' : 'disabled'}> <b>${mac ? $t('Open at login') : $t('Start with Windows')}</b><span>${s.canStartAtLogin ? (mac ? $t('Starts in the menu bar when you log in (System Settings → General → Login Items)') : $t('In the tray when you sign in, no window until you ask')) : mac ? $t('Works in the TerminalOS app') : $t('Works in ClaudeOS.exe')}</span></label>`;
 }
 
 // a new build beside ClaudeOS.exe (Claude makes it with npm run build:exe -- dist/ClaudeOS.new.exe),
-// and the build before this one (ClaudeOS.old.exe), to go back to
+// and the build before this one (TerminalOS.old.exe), to go back to
 function updateRow() {
   const u = update;
   if (!u) return '';
-  if (u.phase === 'disabled' || u.disabled) return `<div class="row"><b>${$t.h('Updates')}</b><span>${u.version ? ($t('Running {}.', esc(u.version)) + ' ') : ''}${esc(u.note || $t('In-app updates are off on macOS. To update: git pull in the ClaudeOS folder, then npm run build:desktop and copy the new app to Applications.'))}</span></div>`;
+  if (u.phase === 'disabled' || u.disabled) return `<div class="row"><b>${$t.h('Updates')}</b><span>${u.version ? ($t('Running {}.', esc(u.version)) + ' ') : ''}${esc(u.note || $t('In-app updates are off on macOS. To update: git pull in the TerminalOS folder, then npm run build:desktop and copy the new app to Applications.'))}</span></div>`;
   if (u.desktop) {
     const note = u.pending ? 'Waiting for working chats to finish before restarting…'
       : u.phase === 'checking' ? 'Checking for a new release…'
@@ -61,7 +61,7 @@ function updateRow() {
       : u.error ? `Could not check for updates: ${esc(u.error)}`
       : u.phase === 'development' ? 'Development build. Install a packaged release to receive updates.'
       : u.phase === 'current' ? 'You have the latest published release.'
-      : 'Updates come from ClaudeOS releases on GitHub.';
+      : 'Updates come from TerminalOS releases on GitHub.';
     const busy = ['checking', 'downloading', 'development'].includes(u.phase);
     const pending = u.pending === 'rollback' ? ' Going back as soon as every chat is done…' : u.pending ? ' Installing as soon as every chat is done…' : '';
     const back = u.previous && !u.pending ? `<div class="row"><b>${$t.h('Roll back')}</b><span>${$t.h('Go back to {}. {}', esc(u.previous.version), u.version ? $t('{} is kept, so updating again brings it back.', esc(u.version)) : '')} <button type="button" class="btn mini" data-act="rollback">${$t.h('Roll back')}</button></span></div>` : '';
@@ -110,7 +110,7 @@ menu.addEventListener('change', e => {
 menu.addEventListener('click', e => {
   if (e.target.dataset.act === 'allow') Notification.requestPermission().then(draw);
   if (e.target.dataset.act === 'update') api('/api/update', {}).then(r => { if (r.error) alert(r.error); load(); });
-  if (e.target.dataset.act === 'rollback' && confirm(update?.desktop && update.previous ? $t('Go back to ClaudeOS {}? ClaudeOS closes, installs it and opens again. Chats that are working finish their turn first.', update.previous.version) : $t('Restart ClaudeOS into the previous build? Chats that are working finish their turn first.'))) api('/api/update', { rollback: true }).then(r => { if (r.error) alert(r.error); load(); });
+  if (e.target.dataset.act === 'rollback' && confirm(update?.desktop && update.previous ? $t('Go back to TerminalOS {}? TerminalOS closes, installs it and opens again. Chats that are working finish their turn first.', update.previous.version) : $t('Restart TerminalOS into the previous build? Chats that are working finish their turn first.'))) api('/api/update', { rollback: true }).then(r => { if (r.error) alert(r.error); load(); });
   if (e.target.dataset.act === 'update-cancel') api('/api/update', { cancel: true }).then(load);
 });
 // the hotkey box records the keys you press, so you don't have to spell them
@@ -154,7 +154,7 @@ events.addEventListener('notify', e => {
 
 // ---------- restarts and updates ----------
 // The server says which start it is. A page from an earlier start reloads (its token no longer
-// works), which is also how the page follows ClaudeOS into a new build.
+// works), which is also how the page follows TerminalOS into a new build.
 let boot = null;
 events.addEventListener('hello', e => {
   const h = JSON.parse(e.data);
@@ -167,9 +167,9 @@ events.addEventListener('hello', e => {
   const t = document.createElement('div');
   t.className = 'toast';
   const back = u.kind === 'rollback';
-  t.textContent = u.ok ? (back ? (u.version ? $t('ClaudeOS went back to {} (build {})', u.version, u.to) : $t('ClaudeOS rolled back to build {} (Restart to update in ⚙ brings {} back)', u.to, u.from)) : `ClaudeOS updated to ${u.version ? `${u.version} (build ${u.to})` : $t('build {}', u.to)}`)
-    : u.kind === 'install' || u.version ? $t('The installer failed, so ClaudeOS stayed on build {} (see update.log in your ClaudeOS data folder)', u.to)
-    : $t('The {} build didn\'t start, so ClaudeOS stayed on build {} (see update.log in your ClaudeOS data folder)', back ? 'previous' : 'new', u.to);
+  t.textContent = u.ok ? (back ? (u.version ? $t('TerminalOS went back to {} (build {})', u.version, u.to) : $t('TerminalOS rolled back to build {} (Restart to update in ⚙ brings {} back)', u.to, u.from)) : `TerminalOS updated to ${u.version ? `${u.version} (build ${u.to})` : $t('build {}', u.to)}`)
+    : u.kind === 'install' || u.version ? $t('The installer failed, so TerminalOS stayed on build {} (see update.log in your TerminalOS data folder)', u.to)
+    : $t('The {} build didn\'t start, so TerminalOS stayed on build {} (see update.log in your TerminalOS data folder)', back ? 'previous' : 'new', u.to);
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 8000);
 });

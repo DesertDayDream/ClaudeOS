@@ -199,7 +199,7 @@ export function toast(name, seed, text) {
   const t = document.createElement('div');
   t.className = 'mtoast';
   t.setAttribute('role', 'status');
-  t.innerHTML = `<div class="tbar">ClaudeOS<button type="button" aria-label="${esc($t('Close'))}">✕</button></div><div class="tbody">${dp(name, seed)}<div><b>${esc(name)}</b><span>${esc(text)}</span></div></div>`;
+  t.innerHTML = `<div class="tbar">TerminalOS<button type="button" aria-label="${esc($t('Close'))}">✕</button></div><div class="tbody">${dp(name, seed)}<div><b>${esc(name)}</b><span>${esc(text)}</span></div></div>`;
   box.appendChild(t);
   while (box.children.length > 3) box.firstElementChild.remove();
   if (!calm()) t.animate([{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });

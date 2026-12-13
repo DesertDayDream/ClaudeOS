@@ -24,7 +24,7 @@ const when = ts => {
 function draw() {
   if (editing) return drawForm();
   panel.innerHTML = `<div class="sch-h"><b>${$t.h('Scheduled tasks')}</b><button type="button" class="btn mini primary" data-s="new">${$t.h('+ New')}</button><button type="button" class="btn mini" data-s="close" title="${$t.a('Close')}">✕</button></div>
-    <div class="sch-note">${$t.h('Each run starts a new chat in this brain and notifies you when Claude answers. ClaudeOS has to be running; a run missed while it was closed happens when it starts again.')}</div>
+    <div class="sch-note">${$t.h('Each run starts a new chat in this brain and notifies you when Claude answers. TerminalOS has to be running; a run missed while it was closed happens when it starts again.')}</div>
     ${list.length ? list.map(s => `<div class="sch-row${s.enabled ? '' : ' off'}" data-id="${esc(s.id)}">
       <div class="sch-t"><b>${esc(s.title)}</b><span>${esc(s.when)}${s.enabled ? (s.nextRun ? (' ' + $t('· next {}', esc(when(s.nextRun)))) : '') : (' ' + $t('· paused'))}</span>
         ${s.lastRun ? `<span class="sch-last">Last run ${esc(when(s.lastRun))}${s.lastResult ? ` · ${esc(s.lastResult)}` : ''}${s.lastChat ? ` · <a href="#" data-s="open" data-chat="${esc(s.lastChat)}">${$t.h('open it')}</a>` : ''}</span>` : ''}</div>

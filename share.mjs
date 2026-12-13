@@ -51,14 +51,14 @@ export function packEmployee(dir) {
 
 // checks a pack from someone else before anything is written
 export function checkPack(pack) {
-  if (!pack || pack.format !== FORMAT) return { error: 'That link isn’t a ClaudeOS employee.' };
+  if (!pack || pack.format !== FORMAT) return { error: 'That link isn’t a TerminalOS employee.' };
   if (!NAME.test(String(pack.name || '')) || pack.name.length > 64) return { error: 'That employee has an invalid skill name.' };
   const files = pack.files && typeof pack.files === 'object' ? pack.files : {};
   if (!files['SKILL.md']?.text) return { error: 'That employee has no SKILL.md.' };
   const list = [];
   let total = 0;
   for (const [rel, f] of Object.entries(files)) {
-    if (!safeRel(rel) || !f || (typeof f.text !== 'string' && typeof f.base64 !== 'string')) return { error: `That employee has a file ClaudeOS won’t write: ${String(rel).slice(0, 80)}` };
+    if (!safeRel(rel) || !f || (typeof f.text !== 'string' && typeof f.base64 !== 'string')) return { error: `That employee has a file TerminalOS won’t write: ${String(rel).slice(0, 80)}` };
     const size = typeof f.text === 'string' ? Buffer.byteLength(f.text) : Math.floor(f.base64.length * 3 / 4);
     total += size;
     list.push({ path: rel, size });
@@ -105,7 +105,7 @@ export async function fetchPack(link, fetchFn = fetch) {
   const id = gistId(link);
   if (!id) return { error: 'Paste the gist link your friend sent, like https://gist.github.com/name/1a2b3c…' };
   const get = async url => {
-    const r = await fetchFn(url, { headers: { 'User-Agent': 'ClaudeOS', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
+    const r = await fetchFn(url, { headers: { 'User-Agent': 'TerminalOS', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error(r.status === 404 ? 'That link doesn’t lead anywhere. It may have been deleted.' : `GitHub said ${r.status}. Try again in a minute.`);
     const len = Number(r.headers?.get?.('content-length') || 0);
     if (len > 3 * MAX_TOTAL) throw new Error('That employee is too big.');
@@ -114,16 +114,16 @@ export async function fetchPack(link, fetchFn = fetch) {
   try {
     const gist = await (await get(`https://api.github.com/gists/${id}`)).json();
     const file = Object.values(gist.files || {}).find(f => f.filename?.endsWith(SUFFIX));
-    if (!file) return { error: 'That gist isn’t a ClaudeOS employee.' };
+    if (!file) return { error: 'That gist isn’t a TerminalOS employee.' };
     let text = file.content;
     if (file.truncated || typeof text !== 'string') {
       const raw = new URL(file.raw_url);
-      if (raw.hostname !== 'gist.githubusercontent.com') return { error: 'That gist isn’t a ClaudeOS employee.' };
+      if (raw.hostname !== 'gist.githubusercontent.com') return { error: 'That gist isn’t a TerminalOS employee.' };
       text = await (await get(raw.href)).text();
     }
     const pack = JSON.parse(text);
     return { pack, from: gist.owner?.login || '', id };
-  } catch (err) { return { error: err instanceof SyntaxError ? 'That gist isn’t a ClaudeOS employee.' : err.message }; }
+  } catch (err) { return { error: err instanceof SyntaxError ? 'That gist isn’t a TerminalOS employee.' : err.message }; }
 }
 
 function run(cmd, args) {
@@ -143,7 +143,7 @@ export async function sharePack(pack, runFn = run) {
   const file = path.join(dir, `${pack.name}${SUFFIX}`);
   try {
     fs.writeFileSync(file, JSON.stringify(pack, null, 1));
-    const r = await runFn('gh', ['gist', 'create', '--desc', `ClaudeOS employee: ${pack.name}. Open ClaudeOS → + From link and paste this link to hire them.`, file]);
+    const r = await runFn('gh', ['gist', 'create', '--desc', `TerminalOS employee: ${pack.name}. Open TerminalOS → + From link and paste this link to hire them.`, file]);
     if (r.code === -1) return { error: 'Sharing uses the GitHub CLI (gh), which isn’t installed. Add GitHub in Apps → Accounts.' };
     const url = (String(r.out).match(/https:\/\/gist\.github\.com\/\S+/) || [])[0];
     if (r.code !== 0 || !url) return { error: /auth|log ?in|logged|token/i.test(r.err) ? 'Sign in to GitHub first (Apps → Accounts), then share again.' : `GitHub didn’t take it: ${String(r.err).trim().slice(0, 200)}` };

@@ -10,7 +10,7 @@ const MAC = process.platform === 'darwin';
 export const DEFAULT_HOTKEY = MAC ? 'Cmd+Option+O' : 'Ctrl+Alt+O';
 const DEFAULTS = { appWindow: true, notify: true, hotkey: DEFAULT_HOTKEY, lang: 'auto' };
 export const LANGS = ['en', 'es'];
-// 'es-MX' -> 'es'; anything ClaudeOS has no translation for is English
+// 'es-MX' -> 'es'; anything TerminalOS has no translation for is English
 export const langOf = tag => LANGS.find(l => String(tag || '').toLowerCase().startsWith(l)) || 'en';
 // the language Windows (or macOS) shows, for Auto before the page has told us (Node reports the user's locale)
 const osLang = () => { try { return langOf(Intl.DateTimeFormat().resolvedOptions().locale); } catch { return 'en'; } };
@@ -59,7 +59,7 @@ export function createDesktop({ dataDir }) {
     if (typeof patch.systemLang === 'string') settings.systemLang = langOf(patch.systemLang);
     if (typeof patch.hotkey === 'string') {
       const h = patch.hotkey.trim();
-      if (h && !parseHotkey(h)) return { error: `"${h}" is not a hotkey ClaudeOS understands. Try ${DEFAULT_HOTKEY}.` };
+      if (h && !parseHotkey(h)) return { error: `"${h}" is not a hotkey TerminalOS understands. Try ${DEFAULT_HOTKEY}.` };
       settings.hotkey = h;
     }
     if (typeof patch.startAtLogin === 'boolean') {
@@ -67,7 +67,7 @@ export function createDesktop({ dataDir }) {
         const result = await desktopRequest('desktop-login', { enabled: patch.startAtLogin });
         if (result.error) return result;
       } else {
-        if (patch.startAtLogin && MAC) return { error: 'Open at login works in the ClaudeOS app (npm run build:desktop).' };
+        if (patch.startAtLogin && MAC) return { error: 'Open at login works in the TerminalOS app (npm run build:desktop).' };
         if (patch.startAtLogin && !IS_EXE) return { error: 'Start at login works in ClaudeOS.exe.' };
         if (!await setLogin(patch.startAtLogin)) return { error: 'Windows did not accept the startup entry.' };
       }
@@ -103,7 +103,7 @@ export function parseHotkey(text) {
   return mods && vk ? { mods, vk } : null;
 }
 
-// Finds the ClaudeOS page (its own window or a browser tab in front) and brings it forward.
+// Finds the TerminalOS page (its own window or a browser tab in front) and brings it forward.
 // The Alt tap lets a background process take the foreground, which Windows otherwise refuses.
 export const WIN_CS = `
 using System;
@@ -120,7 +120,7 @@ public static class ClaudeOSWin {
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-  static readonly Regex Title = new Regex(@"(^|\\u00b7 )ClaudeOS( - |$)");
+  static readonly Regex Title = new Regex(@"(^|\\u00b7 )(TerminalOS|ClaudeOS)( - |$)");
   static readonly Regex Browser = new Regex(@"^(msedge|chrome|brave|firefox|opera|vivaldi)$", RegexOptions.IgnoreCase);
   public static bool Show() {
     IntPtr found = IntPtr.Zero;

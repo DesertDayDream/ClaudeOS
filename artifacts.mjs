@@ -1,7 +1,7 @@
 // Artifacts: HTML pages Claude makes in a chat (a report, a dashboard, a mock-up, a little tool),
 // kept in ~/.claudeos/artifacts/<id>/ and shown in the Artifacts tab. They are served from their
 // own port with a sandbox CSP, so a page's scripts run in an opaque origin and can never read
-// ClaudeOS's page (its token) or call its API.
+// TerminalOS's page (its token) or call its API.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';

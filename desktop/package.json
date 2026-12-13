@@ -1,8 +1,8 @@
 {
   "name": "claudeos-desktop",
-  "version": "0.3.64",
+  "version": "0.3.65",
   "private": true,
-  "description": "ClaudeOS desktop shell",
+  "description": "TerminalOS desktop shell",
   "author": "DesertDayDream",
   "main": "main.cjs",
   "devDependencies": {

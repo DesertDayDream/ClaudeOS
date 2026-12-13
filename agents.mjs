@@ -1,17 +1,18 @@
-// Finding the AI agents ClaudeOS runs on (Claude Code, Codex) on any PC, however they were installed,
+// Finding the AI agents TerminalOS runs on (Claude Code, Codex) on any PC, however they were installed,
 // and installing them with their makers' own installers.
 //
 // On macOS an app started from Finder has only launchd's short PATH; refreshPath() adds the login
 // shell's PATH and the installers' folders (see macDirs).
 //
-// ClaudeOS starts from the Start menu with the PATH Windows had when the user signed in, so an agent
+// TerminalOS starts from the Start menu with the PATH Windows had when the user signed in, so an agent
 // installed after that (or by our own Install button) isn't on it. refreshPath() reads the current PATH
 // from the registry and adds the folders the official installers use, so every later `spawn('claude')`
-// in this process (chats, employees, plugins, sign-in) finds it without restarting ClaudeOS.
+// in this process (chats, employees, plugins, sign-in) finds it without restarting TerminalOS.
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { agentInstaller, acpCommand } from './agent-catalog.mjs';
 
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
@@ -159,7 +160,7 @@ export const INSTALLERS = MAC ? {
   codex: { name: 'Codex', command: 'irm https://chatgpt.com/codex/install.ps1 | iex' },
 };
 
-// Windows PowerShell 5.1 runs the installers. A PowerShell 7 module path (ClaudeOS started from pwsh)
+// Windows PowerShell 5.1 runs the installers. A PowerShell 7 module path (TerminalOS started from pwsh)
 // keeps it from loading its own Invoke-WebRequest, so it gets none and uses its defaults.
 function installerEnv() {
   const env = { ...process.env, CODEX_NON_INTERACTIVE: '1' };
@@ -169,9 +170,9 @@ function installerEnv() {
 
 // Runs an installer, passing its output to onOutput; resolves { ok, text } once it's done and PATH is fresh.
 export function runInstaller(key, onOutput = () => {}) {
-  const inst = INSTALLERS[key];
+  const inst = INSTALLERS[key] || agentInstaller(key);
   if (!inst) return { error: 'Unknown agent.' };
-  if (!WIN && !MAC) return { error: 'Installing from ClaudeOS works on Windows and macOS only.' };
+  if (!WIN && !MAC) return { error: 'Installing from TerminalOS works on Windows and macOS only.' };
   const proc = MAC
     ? spawn('/bin/bash', ['-c', `set -o pipefail; ${inst.command}`], { stdio: ['ignore', 'pipe', 'pipe'], env: installerEnv() })
     : spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command',
@@ -186,7 +187,7 @@ export function runInstaller(key, onOutput = () => {}) {
     const finish = code => {
       clearTimeout(timer);
       refreshPath();
-      const found = key === 'claude' ? claudeInstalled() : codexInstalled();
+      const found = key === 'claude' ? claudeInstalled() : key === 'codex' ? codexInstalled() : !!acpCommand(key);
       resolve({ ok: found, code, text });
     };
     proc.on('exit', finish);

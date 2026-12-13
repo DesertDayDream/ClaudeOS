@@ -41,9 +41,9 @@ test('brief queue retains one process, session, stable prompt and persisted hist
     assert.equal(processes.length, 1);
     assert.match(writes[0].message.content, /Manager turn$/);
     assert.deepEqual(writes.slice(1).map(w => w.message.content), ['Sphere one', 'Sphere two'].map(s => `=== SPHERE EXECUTION BOUNDARY: assignment ===\n${s}\n===`));
-    // ClaudeOS's instructions go in once, as an appended system prompt; the brain's CLAUDE.md is left as the user wrote it
+    // TerminalOS's instructions go in once, as an appended system prompt; the brain's CLAUDE.md is left as the user wrote it
     const appended = l => l[l.indexOf('--append-system-prompt') + 1];
-    assert.match(appended(launches[0]), /ClaudeOS desk tools/);
+    assert.match(appended(launches[0]), /TerminalOS desk tools/);
     const foundations = fs.readFileSync(path.join(lab, 'CLAUDE.md'), 'utf8');
     assert.equal(foundations, 'Company foundations: master Medieval FPS rules.');
     // A team/project refresh must not replace the process or mutate the stable prefix.

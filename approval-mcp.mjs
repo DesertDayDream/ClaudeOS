@@ -1,5 +1,5 @@
-// Tiny stdio MCP server that Claude Code uses as its --permission-prompt-tool when ClaudeOS
-// runs a chat. It forwards each permission question to the ClaudeOS server, which shows an
+// Tiny stdio MCP server that Claude Code uses as its --permission-prompt-tool when TerminalOS
+// runs a chat. It forwards each permission question to the TerminalOS server, which shows an
 // Allow/Deny card in the page and answers once the user clicks.
 import http from 'node:http';
 import readline from 'node:readline';
@@ -32,24 +32,24 @@ const MODEL_TOOLS = [
 const SESSIONS = DESK && process.env.CLAUDEOS_SESSIONS === '1';
 // the desktop build each platform makes, for update_app
 const MAC = process.platform === 'darwin';
-const BUILD_HOW = MAC ? 'build it first with `npm run build:desktop` in the ClaudeOS folder, then pass the .dmg it made (full path to dist/desktop/ClaudeOS-<version>-<arch>.dmg)'
-  : 'build and test it first with `npm run desktop:finish` in the ClaudeOS folder, then pass the installer it made (full path to dist/desktop/ClaudeOS-Setup-<version>.exe)';
+const BUILD_HOW = MAC ? 'build it first with `npm run build:desktop` in the TerminalOS folder, then pass the .dmg it made (full path to dist/desktop/ClaudeOS-<version>-<arch>.dmg)'
+  : 'build and test it first with `npm run desktop:finish` in the TerminalOS folder, then pass the installer it made (full path to dist/desktop/ClaudeOS-Setup-<version>.exe)';
 const DESK_TOOLS = [
   { name: 'compact_brain', description: 'Compact oversized shared-memory entries for this chat’s brain using its selected model. A backup is kept for Undo. Use when the user requests brain compaction.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'terminal_run', description: 'Run a shell command (PowerShell on Windows, zsh on macOS) in a tab of the ClaudeOS Terminal tab, which the user can watch, type into and stop. Use it for long-running things the user should see: dev servers, watchers, test runners, builds. Returns at once with the tab id; read the output with terminal_read. Use your Bash tool for short commands whose output you need right away. Pass tab to reuse a tab whose command has ended: each tab keeps one shell, so its folder (after cd), variables and functions carry over. Tabs are real terminals (the user can run vim or other full-screen programs in them); the tab shows a command as finished when its prompt comes back, with its exit code.',
+  { name: 'terminal_run', description: 'Run a shell command (PowerShell on Windows, zsh on macOS) in a tab of the TerminalOS Terminal tab, which the user can watch, type into and stop. Use it for long-running things the user should see: dev servers, watchers, test runners, builds. Returns at once with the tab id; read the output with terminal_read. Use your Bash tool for short commands whose output you need right away. Pass tab to reuse a tab whose command has ended: each tab keeps one shell, so its folder (after cd), variables and functions carry over. Tabs are real terminals (the user can run vim or other full-screen programs in them); the tab shows a command as finished when its prompt comes back, with its exit code.',
     inputSchema: { type: 'object', required: ['command'], properties: { command: { type: 'string' }, title: { type: 'string', description: 'Short name for a new tab, e.g. "dev server".' }, tab: { type: 'string', description: 'An existing tab to run it in.' }, cwd: { type: 'string', description: 'Folder for a new tab (default: this chat\'s folder).' } } } },
   { name: 'terminal_read', description: 'Read the last lines of a terminal tab. wait_ms waits up to that long for new output first (max 60000).',
     inputSchema: { type: 'object', required: ['tab'], properties: { tab: { type: 'string' }, lines: { type: 'number' }, wait_ms: { type: 'number' } } } },
   { name: 'terminal_list', description: 'List the terminal tabs: id, title, folder, and whether a command is running.', inputSchema: { type: 'object', properties: {} } },
   { name: 'terminal_stop', description: 'Stop what runs in a terminal tab (Ctrl-C); close: true also removes the tab.',
     inputSchema: { type: 'object', required: ['tab'], properties: { tab: { type: 'string' }, close: { type: 'boolean' } } } },
-  { name: 'publish_artifact', description: 'Publish an HTML page you wrote (one self-contained .html file: CSS and scripts inline or from a CDN) as an artifact. The user sees it in the ClaudeOS Artifacts tab and can open it in their browser. Use it when a page is clearer than chat text: a report, a dashboard, a comparison, a mock-up, a small tool. Publishing the same file again (or passing its id) updates it in place. Returns its URL: give the user that link.',
+  { name: 'publish_artifact', description: 'Publish an HTML page you wrote (one self-contained .html file: CSS and scripts inline or from a CDN) as an artifact. The user sees it in the TerminalOS Artifacts tab and can open it in their browser. Use it when a page is clearer than chat text: a report, a dashboard, a comparison, a mock-up, a small tool. Publishing the same file again (or passing its id) updates it in place. Returns its URL: give the user that link.',
     inputSchema: { type: 'object', required: ['file_path', 'title'], properties: { file_path: { type: 'string', description: 'Absolute path of the .html file.' }, title: { type: 'string', description: 'Two to four words.' }, description: { type: 'string', description: 'One sentence.' }, id: { type: 'string', description: 'An artifact to update.' } } } },
-  { name: 'update_app', description: `Install a new build of ClaudeOS itself. In the desktop app: ${BUILD_HOW}.` + ' Once every chat has finished its turn ClaudeOS closes, installs it silently, opens again on this chat and sends you a message to finish up. ClaudeOS keeps the installer of the version before: rollback: true goes back to it the same way (only when the user asks), and updating again brings the newer one back. Without an installer or rollback, the desktop app checks GitHub releases instead. In the legacy ClaudeOS.exe: build beside it with `npm run build:exe -- dist/ClaudeOS.new.exe`; rollback: true goes back to the previous build. The user approves it. End your turn right after calling it.',
+  { name: 'update_app', description: `Install a new build of TerminalOS itself. In the desktop app: ${BUILD_HOW}.` + ' Once every chat has finished its turn TerminalOS closes, installs it silently, opens again on this chat and sends you a message to finish up. TerminalOS keeps the installer of the version before: rollback: true goes back to it the same way (only when the user asks), and updating again brings the newer one back. Without an installer or rollback, the desktop app checks GitHub releases instead. In the legacy ClaudeOS.exe: build beside it with `npm run build:exe -- dist/ClaudeOS.new.exe`; rollback: true goes back to the previous build. The user approves it. End your turn right after calling it.',
     inputSchema: { type: 'object', properties: { installer: { type: 'string', description: MAC ? 'Desktop app: full path of the ClaudeOS-<version>-<arch>.dmg to install.' : 'Desktop app: full path of the ClaudeOS-Setup-<version>.exe to install.' }, rollback: { type: 'boolean', description: 'Go back to the version before (only when the user asks).' } } } },
   { name: 'show_preview', description: 'Show a running web app (usually a dev server you started with terminal_run, like http://localhost:5173) in the preview panel beside the chat, so the user sees it live while you work. Most dev servers reload it themselves when files change.',
     inputSchema: { type: 'object', required: ['url'], properties: { url: { type: 'string', description: 'Full address, e.g. http://localhost:3000/' } } } },
-  { name: 'schedule_task', description: 'Schedule a prompt to run by itself later or on repeat (a reminder, a daily report, a weekly check). Each run starts a new chat in this brain with the prompt, in this chat\'s folder; the user is notified when it answers. ClaudeOS must be running at the time (a missed run happens when it starts again). Write the prompt so it stands on its own: the run can\'t see this chat.',
+  { name: 'schedule_task', description: 'Schedule a prompt to run by itself later or on repeat (a reminder, a daily report, a weekly check). Each run starts a new chat in this brain with the prompt, in this chat\'s folder; the user is notified when it answers. TerminalOS must be running at the time (a missed run happens when it starts again). Write the prompt so it stands on its own: the run can\'t see this chat.',
     inputSchema: { type: 'object', required: ['title', 'prompt', 'repeat'], properties: {
       title: { type: 'string', description: 'Two to six words.' },
       prompt: { type: 'string', description: 'What Claude should do each time, with all the context it needs.' },
@@ -70,7 +70,7 @@ const DESK_TOOLS = [
 
 // Claude Code's own AskUserQuestion can't reach the page in a headless chat (it returns "The user did
 // not answer" at once), so a chat asks with this instead: a card in the chat that waits for the answer.
-const ASK_TOOL = { name: 'ask_user', description: 'Ask the user one to four multiple-choice questions and wait for the answers. A card opens in the ClaudeOS chat with each question\'s options and a box for their own answer; this returns what they picked. Use it only when you are blocked on a decision that is genuinely the user\'s to make, not for things you can settle from the request, the code or sensible defaults. Each question must stand on its own (the user may see only the card). Put a recommended option first with " (Recommended)" at the end of its label. Do not add an "Other" option: the card always has one.',
+const ASK_TOOL = { name: 'ask_user', description: 'Ask the user one to four multiple-choice questions and wait for the answers. A card opens in the TerminalOS chat with each question\'s options and a box for their own answer; this returns what they picked. Use it only when you are blocked on a decision that is genuinely the user\'s to make, not for things you can settle from the request, the code or sensible defaults. Each question must stand on its own (the user may see only the card). Put a recommended option first with " (Recommended)" at the end of its label. Do not add an "Other" option: the card always has one.',
   inputSchema: { type: 'object', required: ['questions'], properties: { questions: { type: 'array', minItems: 1, maxItems: 4, items: { type: 'object', required: ['question', 'options'], properties: {
     question: { type: 'string', description: 'The full question, ending with a question mark.' },
     header: { type: 'string', description: 'A very short label (max 12 characters).' },
@@ -86,11 +86,11 @@ function ask(args, where = '/api/approval') {
       let data = '';
       res.on('data', d => { data += d; });
       res.on('end', () => {
-        try { resolve(JSON.parse(data)); } catch { resolve({ behavior: 'deny', message: 'ClaudeOS gave no answer.' }); }
+        try { resolve(JSON.parse(data)); } catch { resolve({ behavior: 'deny', message: 'TerminalOS gave no answer.' }); }
       });
     });
     req.setTimeout(0);
-    req.on('error', () => resolve({ behavior: 'deny', error: 'ClaudeOS is not running.', message: 'ClaudeOS is not running, so nobody could approve this.' }));
+    req.on('error', () => resolve({ behavior: 'deny', error: 'TerminalOS is not running.', message: 'TerminalOS is not running, so nobody could approve this.' }));
     req.end(body);
   });
 }
@@ -109,15 +109,15 @@ rl.on('line', async line => {
   if (method === 'tools/list') {
     return reply(id, { tools: [{
       name: 'approve',
-      description: 'Ask the ClaudeOS user to allow or deny a tool call.',
+      description: 'Ask the TerminalOS user to allow or deny a tool call.',
       inputSchema: { type: 'object', properties: { tool_name: { type: 'string' }, input: { type: 'object' }, tool_use_id: { type: 'string' } }, required: ['tool_name', 'input'] },
     }, ...(LINKS.length ? [{
       name: 'ask_brain',
-      description: `Hand a task to a linked ClaudeOS brain. It runs there with that brain's memory and team, and its final answer comes back. Linked brains: ${LINKS.join(', ')}.`,
+      description: `Hand a task to a linked TerminalOS brain. It runs there with that brain's memory and team, and its final answer comes back. Linked brains: ${LINKS.join(', ')}.`,
       inputSchema: { type: 'object', properties: { brain: { type: 'string', enum: LINKS }, task: { type: 'string', description: 'What to do, with all the context it needs: it can\'t see this conversation.' } }, required: ['brain', 'task'] },
     }] : []), ...(TEAM.length ? [{
       name: 'post_brief',
-      description: 'Hand work to your team. ClaudeOS queues tasks one at a time in this warm chat, retaining the same model and conversation history, and reports back in this chat when the whole brief is done.',
+      description: 'Hand work to your team. TerminalOS queues tasks one at a time in this warm chat, retaining the same model and conversation history, and reports back in this chat when the whole brief is done.',
       inputSchema: { type: 'object', required: ['title', 'summary', 'tasks'], properties: {
         title: { type: 'string', description: 'A few words naming the job.' },
         summary: { type: 'string', description: 'The brief: what the user wants and how the work is split, in 2 to 5 sentences.' },

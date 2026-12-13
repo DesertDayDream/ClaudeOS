@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { discoverClaudeMcp, bridgeClaudeMcp } from '../codex-integrations.mjs';
 
-test('discovers project and enabled scoped plugin servers without overriding ClaudeOS', () => {
+test('discovers project and enabled scoped plugin servers without overriding TerminalOS', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-integrations-'));
   const brain = path.join(root, 'brain'), claude = path.join(root, 'claude'), plugin = path.join(root, 'plugin');
   const put = (p, value) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(value)); };

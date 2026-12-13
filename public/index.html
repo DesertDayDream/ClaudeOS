@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ClaudeOS</title>
+<title>TerminalOS</title>
 <script>(function () { var t = 'system', v = 'simple'; try { t = localStorage.getItem('claudeos.theme') || 'system'; v = localStorage.getItem('claudeos.view') || 'simple'; } catch (e) {}
   if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   document.documentElement.dataset.theme = t; document.documentElement.dataset.view = v; })();</script>
@@ -440,7 +440,7 @@
   .msg.user.from-session { background: rgba(95,212,255,0.08); border: 1px solid rgba(95,212,255,0.35); }
   .msg.user.from-session::before { content: 'Side session · '; color: var(--project); font-size: 11px; }
   .msg.user.from-update { background: rgba(120,220,140,0.08); border: 1px solid rgba(120,220,140,0.35); }
-  .msg.user.from-update::before { content: 'ClaudeOS · '; color: #78dc8c; font-size: 11px; }
+  .msg.user.from-update::before { content: 'TerminalOS · '; color: #78dc8c; font-size: 11px; }
   .crow .ct span.sub { display: inline; color: var(--project); font-size: inherit; }
   /* the Terminal tab */
   #term.on { display: flex; flex-direction: column; padding: 0; }
@@ -1310,7 +1310,7 @@
   </div>
   <div class="tab" id="git"></div>
   <div class="tab" id="arts"></div>
-  <div class="tab" id="benchmark" style="padding:0;overflow:hidden"><iframe id="benchFrame" title="ClaudeOS Benchmark" style="width:100%;height:100%;border:0" sandbox="allow-scripts allow-same-origin allow-downloads"></iframe></div>
+  <div class="tab" id="benchmark" style="padding:0;overflow:hidden"><iframe id="benchFrame" title="TerminalOS Benchmark" style="width:100%;height:100%;border:0" sandbox="allow-scripts allow-same-origin allow-downloads"></iframe></div>
   <div id="detail"></div>
 </aside>
 <section id="preview" hidden>

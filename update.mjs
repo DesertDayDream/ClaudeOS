@@ -23,14 +23,14 @@ function readLast(marker) {
 }
 
 // The desktop app installs either a release from GitHub (electron-updater) or a local installer that
-// `npm run desktop:finish` built (update_app with installer): ClaudeOS waits until no chat is working,
+// `npm run desktop:finish` built (update_app with installer): TerminalOS waits until no chat is working,
 // the shell quits, installs it silently and opens again on the chat that asked.
 // Rolling back: <data>/installers keeps the installer of the running version and of the one before it,
 // never more. A rollback installs the one before and swaps the two, so updating again brings the newer
 // one back. Which is which is settled at the next start, once the install is known to have worked.
 // macOS works the same way with the .dmg the Mac build makes (desktop/main.cjs installs it)
 const MAC = process.platform === 'darwin';
-const INSTALLER = MAC ? /^ClaudeOS-(\d+\.\d+\.\d+)-(?:arm64|x64)\.dmg$/i : /^ClaudeOS-Setup-(\d+\.\d+\.\d+)\.exe$/i;
+const INSTALLER = MAC ? /^(?:ClaudeOS|TerminalOS)-(\d+\.\d+\.\d+)-(?:arm64|x64)\.dmg$/i : /^(?:ClaudeOS|TerminalOS)-Setup-(\d+\.\d+\.\d+)\.exe$/i;
 const INSTALLER_HINT = MAC ? 'Build one with npm run build:desktop and pass its full path (dist/desktop/ClaudeOS-<version>-<arch>.dmg).'
   : 'Build one with npm run desktop:finish and pass its full path (dist/desktop/ClaudeOS-Setup-<version>.exe).';
 function createDesktopUpdater({ busy, dataDir, version = null }) {
@@ -82,7 +82,7 @@ function createDesktopUpdater({ busy, dataDir, version = null }) {
       if (state.pending) return state.pending === (kind === 'rollback' ? 'rollback' : 'update') ? { ok: true, waiting: true } : { error: 'Already installing. Cancel that first.' };
       if (kind === 'rollback') {
         const back = previous();
-        if (!back) return { error: 'There is no earlier version to go back to yet. ClaudeOS keeps the one before each update from now on.' };
+        if (!back) return { error: 'There is no earlier version to go back to yet. TerminalOS keeps the one before each update from now on.' };
         state.pending = 'rollback';
         installWhenIdle(path.join(keptDir, back.installer), { kind: 'rollback', version: back.version, installer: back.installer, chat, brain });
         return { ok: true, waiting: busy(), version: back.version };
@@ -128,7 +128,7 @@ function Clear-Old($file) {
 }
 function Mark($status) { Set-Content -Path $env:U_MARK -Value (@{ status = $status; kind = $env:U_KIND; from = $env:U_FROM; chat = $env:U_CHAT; brain = $env:U_BRAIN; at = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() } | ConvertTo-Json) }
 try {
-  Log "waiting for ClaudeOS (pid $env:U_PID) to quit"
+  Log "waiting for TerminalOS (pid $env:U_PID) to quit"
   try { Wait-Process -Id ([int]$env:U_PID) -Timeout 60 -ErrorAction Stop } catch { if (Get-Process -Id ([int]$env:U_PID) -ErrorAction SilentlyContinue) { Stop-Process -Id ([int]$env:U_PID) -Force } }
   Start-Sleep -Milliseconds 700
   for ($i = 0; $i -lt 20 -and (Up); $i++) { Start-Sleep -Milliseconds 300 }
@@ -159,7 +159,7 @@ try {
 `;
 
 // macOS run from the app folder (./start.sh): like Windows' app folder, it updates from git, not itself.
-const MAC_NOTE = 'Running from the app folder: git pull, then restart ./start.sh. The ClaudeOS app (the .dmg) updates itself.';
+const MAC_NOTE = 'Running from the app folder: git pull, then restart ./start.sh. The TerminalOS app (the .dmg) updates itself.';
 function createDisabledUpdater() {
   const state = { desktop: IS_DESKTOP, canUpdate: false, disabled: true, phase: 'disabled', note: MAC_NOTE, build: buildId(), version: appVersion(), ready: null, previous: null, pending: false, last: null };
   return { status: () => ({ ...state }), request: () => ({ error: MAC_NOTE }), cancel: () => ({ ok: true }) };

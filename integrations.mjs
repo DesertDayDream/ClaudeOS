@@ -112,12 +112,12 @@ export async function addIntegration(brain, { key, name, target, extra, scope })
 export async function removeIntegration(brain, server) {
   if (/^claude\.ai /.test(server)) return { error: 'This one comes from claude.ai. Turn it off there.' };
   if (/^plugin:/.test(server)) return { error: 'This one comes with a plugin. Disable the plugin to remove it.' };
-  // try the scopes ClaudeOS adds to first; a .mcp.json server is the project's to remove
+  // try the scopes TerminalOS adds to first; a .mcp.json server is the project's to remove
   for (const scope of ['local', 'user', 'project']) {
     const r = await claude(['mcp', 'remove', '-s', scope, server], brain.path);
     if (r.ok) return { ok: true, scope };
   }
-  return { error: `Couldn't remove ${server}. It may be set up somewhere ClaudeOS can't change.` };
+  return { error: `Couldn't remove ${server}. It may be set up somewhere TerminalOS can't change.` };
 }
 
 // Opens the app's sign-in page in the browser and waits (up to 5 minutes) for it to finish.
@@ -159,7 +159,7 @@ export function cancelLogin(server) {
   if (f) { f.cancelled = true; try { f.proc.kill(); } catch {} }
   return { ok: true };
 }
-// the address the browser ended up at (localhost/callback?code=…), for when it can't reach ClaudeOS by itself
+// the address the browser ended up at (localhost/callback?code=…), for when it can't reach TerminalOS by itself
 export function sendLoginRedirect(server, address) {
   const f = signingIn.get(server);
   address = String(address || '').trim();
@@ -180,7 +180,7 @@ export async function logoutIntegration(brain, server) {
 // ---------- API keys ----------
 // Some apps sign in with a key instead of a browser: their config says `Bearer ${FAL_KEY}` and
 // Claude Code fills it in from the environment. These find the ${NAME}s an integration needs and
-// save a pasted key as a Windows user variable (and in ClaudeOS's own environment, which every chat
+// save a pasted key as a Windows user variable (and in TerminalOS's own environment, which every chat
 // inherits from its next message). The key is never written to a log or sent back to the page.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -241,7 +241,7 @@ const KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const PROTECTED = /^(PATH|PATHEXT|COMSPEC|SYSTEMROOT|WINDIR|TEMP|TMP|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PSMODULEPATH|NODE_OPTIONS|CLAUDEOS_.*|CLAUDE_CONFIG_DIR)$/i;
 
 // macOS has no user-wide environment like Windows' HKCU\Environment, so keys live in a file only
-// you can read (<data>/keys.json, mode 600) and are put in ClaudeOS's environment when it starts;
+// you can read (<data>/keys.json, mode 600) and are put in TerminalOS's environment when it starts;
 // Claude Code and the integrations it starts inherit them, as on Windows.
 const MAC = process.platform === 'darwin';
 const keysFile = () => path.join(path.resolve(process.env.CLAUDEOS_HOME || path.join(os.homedir(), '.claudeos')), 'keys.json');

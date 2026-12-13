@@ -1,4 +1,4 @@
-// Writes public/apps.js: the apps ClaudeOS can show as badges on employees, with their logos.
+// Writes public/apps.js: the apps TerminalOS can show as badges on employees, with their logos.
 // Logos come from simple-icons (CC0). Brands it doesn't carry get a letter badge in their color.
 // Run with `npm run apps` after changing the list below.
 import fs from 'node:fs';

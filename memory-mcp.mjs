@@ -1,4 +1,4 @@
-// ClaudeOS's memory MCP server: the official one (@modelcontextprotocol/server-memory, same tools and the same
+// TerminalOS's memory MCP server: the official one (@modelcontextprotocol/server-memory, same tools and the same
 // memory.jsonl), with a lean search. The official search_nodes returns every matching entry with all of its
 // notes, so one large entry can put tens of thousands of tokens into a chat for a one-word query. Here a search
 // returns, for each matching entry, only the notes that match (newest first, at most SEARCH_NOTES), and says how

@@ -1,5 +1,5 @@
 // Scheduled tasks: a prompt that runs by itself, once or on a schedule, as a new chat in its brain
-// (like Claude Desktop's scheduled tasks). ClaudeOS has to be running; a run that was missed while it
+// (like Claude Desktop's scheduled tasks). TerminalOS has to be running; a run that was missed while it
 // was closed happens once when it starts again. ~/.claudeos/schedules.json keeps them.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -105,7 +105,7 @@ export function createSchedules({ file, run, broadcast = () => {} }) {
     s.runs = (s.runs || 0) + 1;
     let r;
     try { r = await run(s); } catch (err) { r = { error: err.message }; }
-    s.lastResult = r.error ? `Didn't start: ${r.error}` : why === 'missed' ? 'Ran late (ClaudeOS was closed at the time)' : 'Started';
+    s.lastResult = r.error ? `Didn't start: ${r.error}` : why === 'missed' ? 'Ran late (TerminalOS was closed at the time)' : 'Started';
     if (r.chat) s.lastChat = r.chat;
     if (s.repeat === 'once') s.enabled = false;
     s.nextRun = s.enabled ? nextRun(s) : null;
@@ -127,7 +127,7 @@ export function createSchedules({ file, run, broadcast = () => {} }) {
     } finally { ticking = false; }
   }
   const timer = setInterval(tick, TICK);
-  setTimeout(tick, 5000); // missed runs, shortly after ClaudeOS starts
+  setTimeout(tick, 5000); // missed runs, shortly after TerminalOS starts
 
   return {
     list: brain => list.filter(s => !brain || s.brain === brain).map(view).sort((a, b) => (a.nextRun || Infinity) - (b.nextRun || Infinity)),

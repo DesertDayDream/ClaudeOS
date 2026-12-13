@@ -1,4 +1,4 @@
-// Codex as a second engine, using a private App Server with human approvals. The shared brain reaches Codex as the same memory MCP server Claude gets, and the ClaudeOS
+// Codex as a second engine, using a private App Server with human approvals. The shared brain reaches Codex as the same memory MCP server Claude gets, and the TerminalOS
 // desk tools (terminal, artifacts, team briefs) through approval-mcp.mjs.
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';

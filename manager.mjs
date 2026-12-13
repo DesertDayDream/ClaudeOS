@@ -185,7 +185,7 @@ Files in inbox/ with no typed request are work too when an employee's skill says
     // a request the Manager only set aside goes back to waiting
     for (const x of items) x.status = clean.some(t => t.request.includes(x.id)) ? 'briefed' : 'new';
     tickAll();
-    return { ok: true, text: `Brief accepted: ${clean.length} task${clean.length === 1 ? '' : 's'}. ClaudeOS queues them sequentially in this chat and reports back in this chat when the team is done; don't wait or check on it.` };
+    return { ok: true, text: `Brief accepted: ${clean.length} task${clean.length === 1 ? '' : 's'}. TerminalOS queues them sequentially in this chat and reports back in this chat when the team is done; don't wait or check on it.` };
   }
 
   // ---------- the employees work it ----------

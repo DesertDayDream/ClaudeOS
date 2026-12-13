@@ -1,4 +1,4 @@
-// Chat with Claude from the ClaudeOS page. Each chat keeps Claude Code running headless in the
+// Chat with Claude from the TerminalOS page. Each chat keeps Claude Code running headless in the
 // active brain's folder (so CLAUDE.md, the shared brain, the skills and the activity hooks all apply),
 // takes each message on its stdin, and streams the reply back to the page. A chat can instead work
 // in a project folder, the way a Claude Desktop session does. Tool calls that the
@@ -15,6 +15,8 @@ import path from 'node:path';
 import { runCodexTurn, codexModels, shortCommand, codexDeskConfig, CODEX_EFFORTS } from './codex.mjs';
 import { discoverClaudeMcp, bridgeClaudeMcp } from './codex-integrations.mjs';
 import { defaultEngine } from './agents.mjs';
+import { runAcpTurn } from './acp.mjs';
+import { isAcpEngine, acpCommand, agentName } from './agent-catalog.mjs';
 import os from 'node:os';
 import { MODEL_GUIDANCE } from './model-routing.mjs';
 import { TOOL_TIMEOUT_MS, LONG_TOOL_TIMEOUT_MS } from './tool-timeouts.mjs';
@@ -55,7 +57,7 @@ function orgText(crew, projects) {
   return text + '\n\nDepartments work together: when a job needs several people, prefer colleagues from the same department, and give work on a project to the department that owns it. Set a task\'s "project" to the project id when it is work on that project: the employee then sees the project\'s goal and what colleagues reported on it before, and their report goes in the project\'s log.';
 }
 // Spanish mode (⚙ → Language, or Windows set to Spanish)
-const SPANISH_PROMPT = 'Language: the user has ClaudeOS in Latin American Spanish. Like Claude Desktop, answer in the language the user writes in. Reports, handovers, task names and documents you make for them follow the language of the request or chat they belong to (an English request gets an English report, a Spanish one a Spanish report); when there is nothing of theirs to go by, use English. When you do write Spanish, use neutral Latin American Spanish (ustedes, not vosotros). Keep code, identifiers, file names, commands, commit messages and memory entries in English.';
+const SPANISH_PROMPT = 'Language: the user has TerminalOS in Latin American Spanish. Like Claude Desktop, answer in the language the user writes in. Reports, handovers, task names and documents you make for them follow the language of the request or chat they belong to (an English request gets an English report, a Spanish one a Spanish report); when there is nothing of theirs to go by, use English. When you do write Spanish, use neutral Latin American Spanish (ustedes, not vosotros). Keep code, identifiers, file names, commands, commit messages and memory entries in English.';
 const managerPrompt = (crew, projects = []) => `You are the Manager of this brain's team, and this chat is how the user talks to you.
 ${orgText(crew, projects)}
 The employees are specialized versions of you, and they all work here, in this one session. When a task or project is theirs (or the user names them), load their skill with the Skill tool and do the work in this chat as them, following their skill. When a job needs several of them, load each one's skill in turn as the work reaches their part. The user watches the chat to see which employee is working, so say who is taking each part. One session means you read each file once and nothing restarts cold. When a skill says to hand something to a colleague, load that colleague's skill here too. Don't add review, test-plan, spec or sign-off steps the user didn't ask for: check your own work (build, run, test) instead. A change to something an employee or you just made is yours to do here.
@@ -75,9 +77,9 @@ const MAX_UPLOAD = 500 * 1024 * 1024;
 const newId = () => crypto.randomBytes(6).toString('hex');
 // what every chat can do besides Claude Code's own tools (approval-mcp.mjs serves these)
 const DESK_ALLOWED = ['ask_user', 'compact_brain', 'terminal_read', 'terminal_list', 'terminal_stop', 'publish_artifact', 'start_session', 'message_session', 'show_preview', 'list_scheduled', 'model_catalog', 'run_model_task'];
-const DESK_PROMPT = `ClaudeOS desk tools (mcp__claudeos__*):
+const DESK_PROMPT = `TerminalOS desk tools (mcp__claudeos__*):
 - compact_brain: compact this brain's shared memory when the user requests it; a backup is kept for Undo.
-- ask_user: when you are blocked on a decision that is genuinely the user's, ask it here (multiple choice, they can also type their own answer); it waits for the answer. AskUserQuestion doesn't work in ClaudeOS.
+- ask_user: when you are blocked on a decision that is genuinely the user's, ask it here (multiple choice, they can also type their own answer); it waits for the answer. AskUserQuestion doesn't work in TerminalOS.
 - terminal_run / terminal_read / terminal_stop: long-running commands (dev servers, watchers, builds) in the user's Terminal tab, where they can watch and stop them. Short commands stay in Bash.
 - publish_artifact: when a page would be clearer than chat text (a report, dashboard, comparison, mock-up, small tool), write one self-contained .html file and publish it; give the user the link it returns.
 - show_preview: after starting a dev server, show it live in the preview panel beside the chat.
@@ -85,7 +87,7 @@ const DESK_PROMPT = `ClaudeOS desk tools (mcp__claudeos__*):
 - start_session / message_session: only when the user asks for a side session or for work to run in parallel: a side session works on its own and its report comes back here. Otherwise do the work here. In a project that uses git, each side session works on its own branch (worktree-claudeos-…) in its own worktree; when its report comes back, review and merge that branch. Use parallel sessions only for parts that touch different files.
 The chat renders markdown: a link to a file ([report](out/report.html)) opens it rendered in a preview panel (HTML, SVG, PDF, images, Markdown, CSV, code), ![alt](path/to/image.png) shows an image inline, and \`\`\`html / \`\`\`svg / \`\`\`mermaid blocks get a Preview button. Link the files you make.`;
 // the plan the user watches beside the chat, as Claude Desktop shows it
-// what every ClaudeOS chat is told on top of Claude Code's own instructions (the same text in every chat)
+// what every TerminalOS chat is told on top of Claude Code's own instructions (the same text in every chat)
 // how to spend tokens well (effort scaling, read-only helpers, lean reading: research/agentic-workflows.md)
 const WORK_PROMPT = `Work efficiently; every token is paid for:
 - Match effort to the request. A question or a small change: answer or do it directly, with no plan, brief or hand-off. A normal job: done here, by one employee. Only wide work (research across many sources, searching a large codebase) uses helpers.
@@ -95,7 +97,7 @@ const WORK_PROMPT = `Work efficiently; every token is paid for:
 - Before you say something is done, check it with the project's own checks (build, tests, run it), then remove what you made only to test (compiled binaries, scratch scripts, temp files) unless the task asked for it.`;
 const foundationsText = () => [DESK_PROMPT, WORK_PROMPT, planPrompt('claude'), MODEL_GUIDANCE].join('\n\n');
 const FOUNDATIONS_BEGIN = '<!-- ClaudeOS foundations: begin -->', FOUNDATIONS_END = '<!-- ClaudeOS foundations: end -->';
-// Remove the block ClaudeOS once wrote into a CLAUDE.md, and nothing else; a file that held only that goes.
+// Remove the block TerminalOS once wrote into a CLAUDE.md, and nothing else; a file that held only that goes.
 export function removeFoundationsBlock(file) {
   let before;
   try { before = fs.readFileSync(file, 'utf8'); } catch (err) { if (err.code === 'ENOENT') return false; throw err; }
@@ -163,7 +165,7 @@ export function advisorFor({ model = '', advisor = '' } = {}) {
   return model === 'sonnet' || model === 'haiku' ? 'opus' : '';
 }
 export function cleanOptions({ engine = '', model = '', effort = '', codexModel = '', codexEffort = '', advisor = '', fast = false } = {}) {
-  if (engine && engine !== 'codex') return { error: `Unknown engine "${engine}".` };
+  if (engine && engine !== 'codex' && !isAcpEngine(engine)) return { error: `Unknown engine "${engine}".` };
   if (model && !MODELS.includes(model)) return { error: `Unknown model "${model}".` };
   if (effort && !EFFORTS.includes(effort)) return { error: `Unknown effort "${effort}".` };
   if (codexModel && !/^[\w.:-]{1,80}$/.test(codexModel)) return { error: `Unknown Codex model "${codexModel}".` };
@@ -187,8 +189,8 @@ export function toolSummary(name, input = {}) {
   if (name === 'mcp__claudeos__schedule_task') return `Schedule “${input.title || 'a task'}” (${input.repeat || ''}${input.time ? ` at ${input.time}` : ''}${input.date ? ` on ${input.date}` : ''}${input.day ? ` on ${input.day}` : ''})`;
   if (name === 'mcp__claudeos__delete_scheduled') return `Delete scheduled task ${input.id || ''}`;
   if (name === 'mcp__claudeos__publish_artifact') return `Published an artifact: ${input.title || ''}`;
-  if (name === 'mcp__claudeos__update_app' && input.installer) return `Install ${String(input.installer).split(/[\\/]/).pop()}: ClaudeOS closes, installs it and opens again once every chat is done`;
-  if (name === 'mcp__claudeos__update_app') return input.rollback ? 'Roll ClaudeOS back to the version before once every chat is done' : 'Restart ClaudeOS into the new build (dist/ClaudeOS.new.exe) once every chat is done';
+  if (name === 'mcp__claudeos__update_app' && input.installer) return `Install ${String(input.installer).split(/[\\/]/).pop()}: TerminalOS closes, installs it and opens again once every chat is done`;
+  if (name === 'mcp__claudeos__update_app') return input.rollback ? 'Roll TerminalOS back to the version before once every chat is done' : 'Restart TerminalOS into the new build (dist/ClaudeOS.new.exe) once every chat is done';
   if (name === 'mcp__claudeos__terminal_run') return `Terminal: ${String(input.command || '').slice(0, 120)}`;
   if (/^mcp__claudeos__terminal_/.test(name)) return `Terminal: ${name.slice('mcp__claudeos__terminal_'.length)} ${input.tab || ''}`;
   if (name.startsWith('mcp__computer__')) return `Computer: ${name.slice('mcp__computer__'.length)}${input.text ? ` "${String(input.text).slice(0, 60)}"` : input.keys ? ` ${input.keys}` : input.coordinate ? ` at ${input.coordinate.join(', ')}` : ''}`;
@@ -423,7 +425,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (crew.length) extra.push(managerPrompt(crew, projects()));
       if (emp) extra.push(employeePrompt(emp));
       if (linked.length) {
-        extra.push(`Linked brains (other ClaudeOS brains the user connected to this one):\n${linked.map((b, i) =>
+        extra.push(`Linked brains (other TerminalOS brains the user connected to this one):\n${linked.map((b, i) =>
           `- ${b.name}: read its shared brain with mcp__brain_${i + 1}__search_nodes / open_nodes / read_graph (read-only).`).join('\n')}\n` +
           'When a question is about what a linked brain knows, search it. When a task belongs to a linked brain\'s team, hand it over with mcp__claudeos__ask_brain (brain, task) and report its answer. Save new facts only in this brain\'s own memory.');
       }
@@ -490,14 +492,16 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     }
     // an employee runs on their own engine, model and effort; the Manager's chats on the brain's
     function options() { return state.benchmark ? {...state.options} : withEngine({ ...(index.options || {}), ...(state.employee ? state.options || {} : {}) }); }
-    const engine = () => options().engine === 'codex' ? 'codex' : 'claude';
+    const engine = () => { const e = options().engine; return e === 'codex' || isAcpEngine(e) ? e : 'claude'; };
+    // whether an engine has this chat in a session of its own
+    const hasSessionOf = eng => eng === 'claude' ? !!state.sessionId : eng === 'codex' ? !!state.codexThread : !!state.acpSessions?.[eng];
 
     // What an engine missed in this chat while the other one answered (or everything, the first time
     // it joins a chat the other started), as a transcript for its next message. lastSeen[engine] is the
     // id of the last message that engine has in its own session.
     function catchUp(eng, upTo) {
       const seen = state.lastSeen?.[eng];
-      const hasSession = eng === 'codex' ? !!state.codexThread : !!state.sessionId;
+      const hasSession = hasSessionOf(eng);
       // a chat from before there were two engines: Claude saw all of it
       if (!seen && hasSession) return '';
       const end = state.messages.findIndex(m => m.id === upTo);
@@ -506,11 +510,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       const missed = state.messages.slice(start, end < 0 ? undefined : end).filter(m => !m.carry && (m.text || '').trim()).slice(-MAX_CATCHUP.messages);
       if (!missed.length) return '';
       const who = m => m.role === 'user' ? (m.from === 'team' ? 'Team report' : m.from === 'session' ? 'Side session' : 'User')
-        : m.engine === 'codex' ? 'Codex' : 'Claude';
+        : agentName(m.engine);
       let text = missed.map(m => `[${who(m)}]\n${m.text.trim()}`).join('\n\n');
       if (text.length > MAX_CATCHUP.chars) text = '…' + text.slice(-MAX_CATCHUP.chars);
-      const other = eng === 'codex' ? 'Claude' : 'Codex';
-      return `(Earlier in this ClaudeOS chat, while ${other} was answering instead of you. You did not see these messages; they are here so you can carry on.)\n\n${text}\n\n(End of the earlier messages. The user's new message follows.)\n\n`;
+      return `(Earlier in this chat, while another agent was answering instead of you. You did not see these messages; they are here so you can carry on.)\n\n${text}\n\n(End of the earlier messages. The user's new message follows.)\n\n`;
     }
     const markSeen = (eng, msgId) => { state.lastSeen = { ...state.lastSeen, [eng]: msgId }; };
     // where the next start picks the conversation up: the whole session, or (after a rewind) only up to
@@ -615,13 +618,13 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (!text && !attached.length) return { error: 'Empty message.' };
       const eng = engine();
       // a chat Claude had before Codex existed: Claude has seen all of it so far
-      if (eng === 'codex' && state.sessionId && !state.lastSeen?.claude && state.messages.length) markSeen('claude', state.messages.at(-1).id);
+      if (eng !== 'claude' && state.sessionId && !state.lastSeen?.claude && state.messages.length) markSeen('claude', state.messages.at(-1).id);
       const asked = push(wrap ? { role: 'user', text: 'Wrap up & start fresh', wrap: true }
         : { role: 'user', text: label || text, ...(from ? { from } : {}), ...(attached.length ? { files: attached } : {}) });
 
-      const reply = push({ role: 'assistant', text: '', tools: [], streaming: true, ...(eng === 'codex' ? { engine: 'codex' } : {}) });
+      const reply = push({ role: 'assistant', text: '', tools: [], streaming: true, ...(eng !== 'claude' ? { engine: eng } : {}) });
       const missed = catchUp(eng, asked.id);
-      if (eng === 'codex') return sendCodex(text, attached, missed, { asked, reply, wrap, fromParent, onComplete });
+      if (eng !== 'claude') return sendCodex(text, attached, missed, { asked, reply, wrap, fromParent, onComplete }, eng);
       if (missed) text = missed + text;
       let me;
       try { me = ensureLive(); } catch (err) { me = null; }
@@ -648,7 +651,9 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
     // ---------- Codex ----------
     // One App Server connection per message, resuming the chat's existing thread.
-    function sendCodex(text, attached, missed, { asked, reply, wrap, fromParent, onComplete }) {
+    // Every other agent (Gemini, Copilot, Cursor…) runs the same way through ACP (acp.mjs).
+    function sendCodex(text, attached, missed, { asked, reply, wrap, fromParent, onComplete }, eng = 'codex') {
+      const acp = eng !== 'codex';
       // Codex keeps no process between messages, so Claude's warm one isn't needed meanwhile
       cool();
       const setup = servers(), opts = options();
@@ -662,9 +667,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       // Codex has no Claude permission hook for MCP calls, so the helper requests approval itself.
       if (mcpServers.claudeos) mcpServers.claudeos = codexDeskConfig(mcpServers.claudeos, state.mode);
       // linked brains stay read-only
-      setup.linked.forEach((b, i) => { if (mcpServers[`brain_${i + 1}`]) mcpServers[`brain_${i + 1}`] = { ...mcpServers[`brain_${i + 1}`], enabled_tools: READ_TOOLS }; });
+      // (ACP can't limit a server's tools, so ACP agents don't get linked brains)
+      setup.linked.forEach((b, i) => { const k = `brain_${i + 1}`; if (!mcpServers[k]) return; if (acp) delete mcpServers[k]; else mcpServers[k] = { ...mcpServers[k], enabled_tools: READ_TOOLS }; });
       // the first message of a Codex thread carries what Claude gets as its system prompt
-      const intro = state.codexThread
+      const intro = hasSessionOf(eng)
         ? state.modelGuidanceVersion === MODEL_GUIDANCE_VERSION ? '' : `<claudeos_model_selection>\n${MODEL_GUIDANCE}\n</claudeos_model_selection>\n\n`
         : `<claudeos_instructions>\n${instructions(setup, 'codex').join('\n\n')}\n</claudeos_instructions>\n\n`;
       const mentioned = mentionedFiles(text, where);
@@ -674,13 +680,20 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (mentioned.length) prompt += `\n\n(Files the user mentioned with @: ${mentioned.join(', ')})`;
       if (attached.length) prompt += `\n\nAttached (saved in the brain folder; images are already included, read the other files with your tools):\n${attached.map(f => `- ${path.join(cwd, f.path)}`).join('\n')}`;
       const images = attached.filter(f => IMAGES[path.extname(f.path).toLowerCase()]).map(f => path.join(cwd, f.path));
-      run = { live: null, codex: null, reply, asked, agents: new Map(), pending: new Map(), streamed: new Set(), items: new Set(), current: null, stopped: false, wrap, fromParent, onComplete, first: null, last: null, result: null, usage: null, engine: 'codex' };
+      run = { live: null, codex: null, reply, asked, agents: new Map(), pending: new Map(), streamed: new Set(), items: new Set(), current: null, stopped: false, wrap, fromParent, onComplete, first: null, last: null, result: null, usage: null, engine: eng };
       send1({ kind: 'busy', busy: true, any: true });
       save();
       listChanged();
       const mine = run;
       if (integrationError) { finish(integrationError); return { ok: true }; }
-      const turn = runCodexTurn({
+      const name = agentName(eng), cmd = acp ? acpCommand(eng) : null;
+      const turn = acp ? (cmd ? runAcpTurn({ ...cmd, name, cwd: where, session: state.acpSessions?.[eng], prompt, images,
+        mode: inlineActive?.headless ? 'bypassPermissions' : state.mode, mcpServers,
+        onSession: sid => { if (state.acpSessions?.[eng] !== sid) { state.acpSessions = { ...state.acpSessions, [eng]: sid }; save(); } },
+        onEvent: ev => { if (run === mine) handleCodex(ev); },
+        onApproval: request => run === mine ? requestCodexApproval(id, { ...request, agent: name }) : Promise.resolve('decline') })
+        : { proc: null, done: Promise.resolve({ error: `${name} isn't installed on this PC. Install it from Apps → Accounts.` }), stop() {} })
+      : runCodexTurn({
         cwd: where, thread: state.codexThread, prompt, images,
         model: opts.codexModel, effort: opts.codexEffort, mode: inlineActive?.headless ? 'bypassPermissions' : state.mode,
         mcpServers,
@@ -734,6 +747,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       else if (item.type === 'command_execution') line = `Shell: ${clip(shortCommand(item.command), 120)}`;
       else if (item.type === 'mcp_tool_call') line = toolSummary(`mcp__${item.server}__${item.tool}`, item.arguments || {});
       else if (item.type === 'web_search') line = `Web search: ${clip(item.query, 100)}`;
+      else if (item.type === 'acp_tool') line = clip(item.title, 160);
       else if (item.type === 'file_change') {
         if (ev.type !== 'item.completed') return; // its file list comes with the result
         const changes = item.changes || [];
@@ -904,14 +918,14 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       }
       if (run.stopped) fields.note = 'Stopped.';
       if (error && !run.reply.error) fields.error = error;
-      const usage = run.engine === 'codex' ? codexUsage() : measure();
+      const usage = run.engine && run.engine !== 'claude' ? codexUsage() : measure();
       if (usage) fields.usage = usage;
       if (inlineActive) send1({ kind: 'sphere-cache', skillId: inlineActive.skillId, cached: usage?.cached || 0, ts: Date.now() });
       update(fields);
       // this engine has the chat up to here in its own session now
-      if (!run.reply.error && (run.engine === 'codex' ? state.codexThread : state.sessionId)) markSeen(run.engine || 'claude', run.reply.id);
+      if (!run.reply.error && hasSessionOf(run.engine || 'claude')) markSeen(run.engine || 'claude', run.reply.id);
       // a killed or failed run never reaches Claude's Stop hook, so close the task in the log here
-      if ((run.stopped || run.reply.error) && state.sessionId && run.engine !== 'codex') {
+      if ((run.stopped || run.reply.error) && state.sessionId && (!run.engine || run.engine === 'claude')) {
         const ev = { ts: Date.now(), session: state.sessionId, cwd, type: 'stop', outcome: run.stopped ? 'stopped' : 'error',
           result: run.stopped ? 'Stopped from the chat.' : String(run.reply.error).slice(0, 600) };
         try { fs.appendFileSync(activityFile, JSON.stringify(ev) + '\n'); } catch { /* the board just shows it as unfinished */ }
@@ -922,7 +936,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         ? (run.stopped ? 'The session was stopped before it finished.' : run.reply.text.trim() || `It ended with an error: ${run.reply.error || 'no answer'}`) : '';
       // stopped by you: no need to tell you
       if (!run.stopped && !run.wrap) {
-        const who = state.employee?.name || (run.engine === 'codex' ? 'Codex' : 'Claude');
+        const who = state.employee?.name || agentName(run.engine);
         notify({ chat: id, title: run.reply.error ? `${who} hit an error` : `${who} answered`,
           body: (run.reply.error || run.reply.text).replace(/[#*_`>|]/g, '').replace(/s+/g, ' ').trim().slice(0, 200) || index.chats[id]?.title || '' });
       }
@@ -989,13 +1003,13 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     function codexUsage() {
       const u = run.usage;
       if (!u || !u.input_tokens) return null;
-      const model = codexModels().find(m => m.id === options().codexModel);
+      const model = run.engine === 'codex' ? codexModels().find(m => m.id === options().codexModel) : null;
       const tokens = sum(u.input_tokens, u.output_tokens);
       const prev = state.context || {};
       state.context = { tokens, base: prev.base || tokens, window: model?.window || prev.window || 272000, ttl: 300e3, at: Date.now() };
       send1({ kind: 'context', context: state.context });
       const cached = Number(u.cached_input_tokens) || 0;
-      return { sent: Number(u.input_tokens) || 0, cached, output: sum(u.output_tokens, u.reasoning_output_tokens), calls: 1, warm: u.input_tokens ? cached / u.input_tokens : 0, cost: null, engine: 'codex' };
+      return { sent: Number(u.input_tokens) || 0, cached, output: sum(u.output_tokens, u.reasoning_output_tokens), calls: 1, warm: u.input_tokens ? cached / u.input_tokens : 0, cost: null, engine: run.engine };
     }
 
     function startWith(handover) {
@@ -1006,7 +1020,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     function wrapUp() {
       if (run) return { error: 'Claude is still answering. Wait for it, or press Stop.' };
       if (state.employee) return { error: 'Wrap up is only for the Manager chats.' };
-      if (!state.sessionId && !state.codexThread) return { ok: true }; // nothing said yet, so nothing to keep
+      if (!state.sessionId && !state.codexThread && !Object.keys(state.acpSessions || {}).length) return { ok: true }; // nothing said yet, so nothing to keep
       return send(WRAP_PROMPT, { wrap: true });
     }
     // hold: keep the queued messages waiting (Stop); Send now interrupts with hold false
@@ -1031,10 +1045,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       const m = state.messages[i];
       if (m.wrap || m.from) return { error: 'Only your own messages can be edited or retried.' };
       // Codex's thread can't be cut back to an earlier message
-      if (state.codexThread) return { error: 'Edit and Retry aren\'t available once Codex has answered in a chat. Send the corrected message instead, or start a new chat.' };
+      if (state.codexThread || Object.keys(state.acpSessions || {}).length) return { error: 'Edit and Retry aren\'t available once an agent other than Claude has answered in a chat. Send the corrected message instead, or start a new chat.' };
       let prev = null;
       for (let j = i - 1; j >= 0 && !prev; j--) if (state.messages[j].role === 'assistant' && !state.messages[j].carry) prev = state.messages[j];
-      if (prev && !prev.endUuid) return { error: 'This part of the chat is from before ClaudeOS could rewind. Edit a newer message, or start a new chat.' };
+      if (prev && !prev.endUuid) return { error: 'This part of the chat is from before TerminalOS could rewind. Edit a newer message, or start a new chat.' };
       text = text == null ? m.text : String(text).trim();
       files = files == null ? (m.files || []) : files;
       if (!text && !files.length) return { error: 'Empty message.' };
@@ -1165,7 +1179,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     function btw(question) {
       question = String(question || '').trim();
       if (!question) return Promise.resolve({ error: 'Type your side question after /btw.' });
-      if (engine() === 'codex') return Promise.resolve({ error: 'Side questions need Claude: Codex cannot branch a conversation.' });
+      if (engine() !== 'claude') return Promise.resolve({ error: `Side questions need Claude: ${agentName(engine())} cannot branch a conversation.` });
       if (!state.sessionId) return Promise.resolve({ error: 'Ask something first: a side question is about the conversation so far.' });
       const opts = options(), sc = scope();
       const args = ['-p', '--output-format', 'json', '--resume', state.sessionId, ...(state.resumeAt ? ['--resume-session-at', state.resumeAt] : []),
@@ -1196,7 +1210,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     // /fork: a copy of this chat that carries on separately (Claude resumes a fork of its session)
     const forkState = () => JSON.parse(JSON.stringify(state));
     function forkFrom(src) {
-      state = { ...src, forkNext: !!src.sessionId, codexThread: null, lastSeen: src.lastSeen?.claude ? { claude: src.lastSeen.claude } : undefined,
+      state = { ...src, forkNext: !!src.sessionId, codexThread: null, acpSessions: null, lastSeen: src.lastSeen?.claude ? { claude: src.lastSeen.claude } : undefined,
         parent: null, worktree: null, schedule: undefined, carryOver: null };
       save();
     }
@@ -1511,7 +1525,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     if (r.error) return { ...r, options: index.options };
     index.options = { ...r.options, ...(index.options?.mode ? { mode: index.options.mode } : {}) };
     // the open chat's warm Claude isn't needed while Codex answers (and is started again when it is)
-    if (r.options.engine === 'codex') current().cool();
+    if (r.options.engine && r.options.engine !== 'claude') current().cool();
     saveIndex();
     emit({ kind: 'options', options: withEngine(index.options) });
     return { ok: true, options: index.options };
@@ -1539,14 +1553,16 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       const id = crypto.randomUUID();
       const choices = request.choices.filter(choice => ['accept', 'acceptForSession', 'decline', 'cancel'].includes(choice));
       const network = request.networkApprovalContext;
-      const summary = request.method === 'item/fileChange/requestApproval' ? 'Approve file changes'
+      const summary = request.method === 'acp/permission' ? String(request.title || 'Use a tool').slice(0, 200)
+        : request.method === 'item/fileChange/requestApproval' ? 'Approve file changes'
         : request.method === 'item/permissions/requestApproval' ? 'Grant requested permissions for this turn'
         : network ? `Access ${network.protocol || 'network'} host ${network.host}` : 'Run a command';
       const input = { ...(request.command ? { command: request.command } : {}), ...(request.cwd ? { cwd: request.cwd } : {}),
         ...(request.reason ? { reason: request.reason } : {}), ...(request.grantRoot ? { grantRoot: request.grantRoot } : {}),
         ...(request.permissions ? { permissions: request.permissions } : {}), ...(network ? { network } : {}) };
       if (request.changes) input.changes = request.changes;
-      const card = { id, ...(who ? { who } : { chat: chatId }), engine: 'codex', summary, input, choices };
+      if (request.paths) input.paths = request.paths;
+      const card = { id, ...(who ? { who } : { chat: chatId }), engine: 'codex', ...(request.agent ? { agent: request.agent } : {}), summary, input, choices };
       const abort = () => {
         if (!approvals.has(id)) return;
         approvals.delete(id); resolve('cancel'); emit({ kind: 'approval-done', id, allowed: false });
@@ -1557,7 +1573,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       } });
       request.signal.addEventListener('abort', abort, { once: true });
       emit({ kind: 'approval', card });
-      notify({ chat: chatId, title: 'Codex needs your OK', body: summary });
+      notify({ chat: chatId, title: `${request.agent || 'Codex'} needs your OK`, body: summary });
     });
   }
   // what the page shows of a question card (whatever Claude sent, kept to the tool's shape)
@@ -1585,7 +1601,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       return { ok: true };
     }
     approvals.delete(id);
-    a.resolve(allow ? { behavior: 'allow', updatedInput: a.input } : { behavior: 'deny', message: 'The user denied this in ClaudeOS.' });
+    a.resolve(allow ? { behavior: 'allow', updatedInput: a.input } : { behavior: 'deny', message: 'The user denied this in TerminalOS.' });
     emit({ kind: 'approval-done', id, allowed: !!allow });
     return { ok: true };
   }

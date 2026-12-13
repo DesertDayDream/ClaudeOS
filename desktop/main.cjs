@@ -48,7 +48,7 @@ function fatal(message) {
   if (fatalShown || stopping) return;
   fatalShown = true;
   if (smokeFile) fs.writeFileSync(smokeFile, JSON.stringify({ ok: false, error: message }));
-  else dialog.showErrorBox('ClaudeOS could not start', `${message}\n\nDetails: ${logFile}`);
+  else dialog.showErrorBox('TerminalOS could not start', `${message}\n\nDetails: ${logFile}`);
   app.quit();
 }
 function configure(next) {
@@ -58,7 +58,7 @@ function configure(next) {
   try { hotkeyOk = !!accelerator && globalShortcut.register(accelerator, showWindow); } catch { hotkeyOk = false; }
 }
 // macOS: a login item can't pass --background, so "Open at login" is a LaunchAgent of the user's that
-// opens the app with it: ClaudeOS starts in the menu bar only, with no window or Dock icon until asked.
+// opens the app with it: TerminalOS starts in the menu bar only, with no window or Dock icon until asked.
 // It shows in System Settings → General → Login Items under "Allow in the Background".
 const launchAgent = path.join(os.homedir(), 'Library', 'LaunchAgents', 'com.claudeos.desktop.login.plist');
 const appBundle = () => path.resolve(process.execPath, '..', '..', '..');
@@ -91,7 +91,7 @@ function createWindow() {
   let saved;
   try { saved = JSON.parse(fs.readFileSync(boundsFile, 'utf8')); } catch {}
   win = new BrowserWindow({ ...windowBounds(saved, screen.getAllDisplays()), minWidth: 900, minHeight: 640,
-    title: 'ClaudeOS', icon, show: false, backgroundColor: '#101019', autoHideMenuBar: true,
+    title: 'TerminalOS', icon, show: false, backgroundColor: '#101019', autoHideMenuBar: true,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true,
       allowRunningInsecureContent: false, webviewTag: false, navigateOnDragDrop: false, spellcheck: true } });
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -99,7 +99,7 @@ function createWindow() {
     if (benchWatchUrl(url, appUrl)) {
       const area = screen.getDisplayMatching(win.getBounds()).workArea;
       return { action: 'allow', overrideBrowserWindowOptions: { x: area.x, y: area.y, width: Math.floor(area.width / 2), height: area.height,
-        title: 'ClaudeOS benchmark', icon, backgroundColor: '#101019', autoHideMenuBar: true,
+        title: 'TerminalOS benchmark', icon, backgroundColor: '#101019', autoHideMenuBar: true,
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, navigateOnDragDrop: false } } };
     }
     openExternal(url); return { action: 'deny' };
@@ -119,7 +119,7 @@ function createWindow() {
   win.webContents.on('render-process-gone', (_event, details) => {
     log(`Window renderer stopped: ${details.reason}`);
     if (!stopping && details.reason !== 'clean-exit') {
-      dialog.showMessageBox({ type: 'error', message: 'The ClaudeOS window stopped responding.', detail: 'Agent sessions are still running. Reload the window to reconnect.', buttons: ['Reload', 'Quit'], defaultId: 0 })
+      dialog.showMessageBox({ type: 'error', message: 'The TerminalOS window stopped responding.', detail: 'Agent sessions are still running. Reload the window to reconnect.', buttons: ['Reload', 'Quit'], defaultId: 0 })
         .then(({ response }) => response === 0 ? win?.reload() : app.quit());
     }
   });
@@ -137,7 +137,7 @@ function pushUpdate(patch) { updateState = { ...updateState, ...patch }; send('d
 // macOS: electron-updater's Mac support (Squirrel.Mac) only takes Apple-signed apps, so the Mac app has
 // its own, with the same events and methods: the same GitHub releases, its own .dmg (and the .sha256
 // beside it) for this Mac's architecture, checked before it counts as downloaded. Installing is
-// installLocal(): swap the app bundle once ClaudeOS has quit, reopen it, put the old one back if it fails.
+// installLocal(): swap the app bundle once TerminalOS has quit, reopen it, put the old one back if it fails.
 const RELEASES = 'https://api.github.com/repos/DesertDayDream/ClaudeOS/releases/latest';
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 function macUpdater() {
@@ -145,7 +145,7 @@ function macUpdater() {
   const u = new EventEmitter();
   const dir = path.join(dataDir, 'updates');
   let found = null, file = null;
-  const get = async url => { const r = await fetch(url, { headers: { 'user-agent': 'ClaudeOS', accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(`GitHub answered ${r.status}`); return r; };
+  const get = async url => { const r = await fetch(url, { headers: { 'user-agent': 'TerminalOS', accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(`GitHub answered ${r.status}`); return r; };
   u.checkForUpdates = async () => {
     u.emit('checking-for-update');
     const rel = await (await get(RELEASES)).json();
@@ -192,7 +192,7 @@ function configureUpdates() {
   updater.on('error', error => pushUpdate({ phase: 'error', error: error.message, pending: false }));
   updater.on('update-available', async info => {
     pushUpdate({ phase: 'available', version: info.version });
-    const { response } = await dialog.showMessageBox({ type: 'info', message: `ClaudeOS ${info.version} is available.`, buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
+    const { response } = await dialog.showMessageBox({ type: 'info', message: `TerminalOS ${info.version} is available.`, buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
     if (response === 0) { pushUpdate({ phase: 'downloading' }); updater.downloadUpdate().catch(error => pushUpdate({ phase: 'error', error: error.message })); }
   });
   updater.on('download-progress', progress => pushUpdate({ phase: 'downloading', percent: Math.round(progress.percent) }));
@@ -205,13 +205,13 @@ function checkUpdates() {
 // Installing a local build (update_app with an installer): once the backend has stopped and this
 // process has quit, a hidden PowerShell ends anything still running from the install folder (a memory
 // server another Claude session started holds its files), runs the installer silently over this install,
-// and opens ClaudeOS again. A failed install is marked in update.json, so the next start says so.
+// and opens TerminalOS again. A failed install is marked in update.json, so the next start says so.
 const INSTALL_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 function Log($s) { Add-Content -Path $env:U_LOG -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $s) }
 function Mark($status) { try { $m = Get-Content -Raw -LiteralPath $env:U_MARK | ConvertFrom-Json; $m.status = $status; $m | ConvertTo-Json | Set-Content -LiteralPath $env:U_MARK } catch { Log "could not mark: $_" } }
 try {
-  Log "installing $env:U_SETUP; waiting for ClaudeOS (pid $env:U_PID) to quit"
+  Log "installing $env:U_SETUP; waiting for TerminalOS (pid $env:U_PID) to quit"
   try { Wait-Process -Id ([int]$env:U_PID) -Timeout 30 -ErrorAction Stop } catch { Stop-Process -Id ([int]$env:U_PID) -Force -ErrorAction SilentlyContinue }
   $dir = $env:U_DIR.TrimEnd('\') + '\'
   Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Log "ending $($_.Name) ($($_.Id))"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
@@ -222,17 +222,17 @@ try {
 if (Test-Path -LiteralPath $env:U_EXE) { Start-Process -FilePath $env:U_EXE } else { Log "$env:U_EXE is missing; run the installer by hand: $env:U_SETUP" }
 `;
 // Started through WMI, so the runner belongs to no job of ours and outlives this process even when
-// ClaudeOS was started from a terminal or sandbox. WMI passes no environment: the script sets the
-// settings this app was started with (data folder, port), so ClaudeOS opens again with them.
+// TerminalOS was started from a terminal or sandbox. WMI passes no environment: the script sets the
+// settings this app was started with (data folder, port), so TerminalOS opens again with them.
 // macOS: the same job as INSTALL_SCRIPT for a .dmg. Once this process has quit: copy the app out of the
-// .dmg, check it is a whole ClaudeOS (signature intact, our bundle id), swap it in for the running one,
+// .dmg, check it is a whole TerminalOS (signature intact, our bundle id), swap it in for the running one,
 // open it, and if its backend doesn't answer within a minute put the old app back and open that. A failed
 // install is marked in update.json, so the next start says so.
 const MAC_INSTALL_SCRIPT = `#!/bin/sh
 log() { printf '%s %s\\n' "$(date +%H:%M:%S)" "$1" >> "$U_LOG"; }
 mark() { /usr/bin/sed -i '' 's/"status":"[a-z]*"/"status":"'"$1"'"/' "$U_MARK" 2>/dev/null; }
 fail() { log "install failed: $1"; mark failed; [ -n "$MNT" ] && /usr/bin/hdiutil detach -quiet "$MNT"; rm -rf "$STAGE"; /usr/bin/open "$U_APP"; exit 1; }
-log "installing $U_SETUP over $U_APP; waiting for ClaudeOS (pid $U_PID) to quit"
+log "installing $U_SETUP over $U_APP; waiting for TerminalOS (pid $U_PID) to quit"
 i=0; while kill -0 "$U_PID" 2>/dev/null; do i=$((i+1)); [ $i -gt 60 ] && kill -9 "$U_PID" 2>/dev/null; sleep 0.5; done
 STAGE="$U_DATA/updates/stage"; OLD="$U_DATA/updates/ClaudeOS-previous.app"
 rm -rf "$STAGE" "$OLD"; mkdir -p "$STAGE"
@@ -241,7 +241,7 @@ MNT=$(/usr/bin/mktemp -d "$STAGE/mnt.XXXXXX") || fail "no folder to open the dmg
 /usr/bin/ditto "$MNT/ClaudeOS.app" "$STAGE/ClaudeOS.app" || fail "could not copy the app out of the dmg"
 /usr/bin/hdiutil detach -quiet "$MNT"; MNT=
 /usr/bin/codesign --verify --deep --strict "$STAGE/ClaudeOS.app" || fail "the new app's signature is broken"
-[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$STAGE/ClaudeOS.app/Contents/Info.plist")" = com.claudeos.desktop ] || fail "not a ClaudeOS app"
+[ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$STAGE/ClaudeOS.app/Contents/Info.plist")" = com.claudeos.desktop ] || fail "not a TerminalOS app"
 /bin/mv "$U_APP" "$OLD" || fail "could not move the running app aside"
 /bin/mv "$STAGE/ClaudeOS.app" "$U_APP" || { /bin/mv "$OLD" "$U_APP"; fail "could not put the new app in place"; }
 rm -rf "$STAGE"
@@ -260,13 +260,13 @@ function installMac(file) {
     U_LOG: path.join(dataDir, 'update.log'), U_MARK: path.join(dataDir, 'update.json') };
   const script = path.join(dataDir, 'install.sh');
   fs.writeFileSync(script, MAC_INSTALL_SCRIPT, { mode: 0o755 });
-  // its own session, so it outlives ClaudeOS quitting
+  // its own session, so it outlives TerminalOS quitting
   spawn('/bin/sh', [script], { env, detached: true, stdio: 'ignore' }).unref();
   return Promise.resolve();
 }
 function installLocal(file) {
   if (MAC) return installMac(file);
-  if (process.platform !== 'win32') return Promise.reject(new Error('Installing a build from ClaudeOS works on Windows and macOS.'));
+  if (process.platform !== 'win32') return Promise.reject(new Error('Installing a build from TerminalOS works on Windows and macOS.'));
   const q = v => `'${String(v).replace(/'/g, "''")}'`;
   const keep = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(CLAUDEOS_|CLAUDE_CONFIG_DIR$|CODEX_HOME$|PORT$|ARTIFACT_PORT$)/.test(k) && k !== 'CLAUDEOS_DESKTOP' && k !== 'CLAUDEOS_NO_OPEN'));
   const env = { ...keep, U_PID: process.pid, U_SETUP: file, U_DIR: path.dirname(process.execPath), U_EXE: process.execPath,
@@ -282,11 +282,11 @@ if ($r.ReturnValue -ne 0) { exit 1 }`;
 }
 function createTray() {
   tray = new Tray(trayIcon);
-  tray.setToolTip('ClaudeOS');
+  tray.setToolTip('TerminalOS');
   const menu = Menu.buildFromTemplate([
-    { label: 'Open ClaudeOS', click: showWindow },
+    { label: 'Open TerminalOS', click: showWindow },
     { label: 'Check for updates…', click: () => { showWindow(); checkUpdates(); } },
-    { type: 'separator' }, { label: 'Quit ClaudeOS', click: () => app.quit() },
+    { type: 'separator' }, { label: 'Quit TerminalOS', click: () => app.quit() },
   ]);
   if (MAC) {
     // menu bar icon: a click brings the window back, a right-click (or Control-click) opens the menu.
@@ -301,7 +301,7 @@ function createTray() {
 }
 function notify(value) {
   if (!settings.notify || !Notification.isSupported() || (win?.isVisible() && win.isFocused())) return;
-  const notification = new Notification({ title: String(value.title || 'ClaudeOS'), body: String(value.body || ''), icon });
+  const notification = new Notification({ title: String(value.title || 'TerminalOS'), body: String(value.body || ''), icon });
   notification.on('click', showWindow);
   notification.show();
 }
@@ -312,7 +312,7 @@ const VOICE_TYPING = 'Add-Type -Namespace W -Name K -MemberDefinition \'[DllImpo
   + '[W.K]::keybd_event(0x48,0,2,[UIntPtr]::Zero);[W.K]::keybd_event(0x5B,0,2,[UIntPtr]::Zero)';
 function voiceTyping() {
   if (process.platform !== 'win32') return { error: 'Voice typing (Win+H) is a Windows feature.' };
-  if (!win || win.isDestroyed()) return { error: 'The ClaudeOS window is not open.' };
+  if (!win || win.isDestroyed()) return { error: 'The TerminalOS window is not open.' };
   win.focus();
   return new Promise(resolve => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', VOICE_TYPING],
     { windowsHide: true, timeout: 15000 }, error => resolve(error ? { error: 'Could not start Windows voice typing.' } : { ok: true })));
@@ -345,7 +345,7 @@ async function onMessage(message) {
         if (value.installer) {
           // The backend has checked the file and waited for all agent turns.
           const file = installerPath(value.installer);
-          if (!file || !app.isPackaged) { log(`Refused installer ${value.installer}`); return pushUpdate({ pending: false, phase: 'error', error: app.isPackaged ? 'Not a ClaudeOS installer.' : 'Only the installed app can install a build.' }); }
+          if (!file || !app.isPackaged) { log(`Refused installer ${value.installer}`); return pushUpdate({ pending: false, phase: 'error', error: app.isPackaged ? 'Not a TerminalOS installer.' : 'Only the installed app can install a build.' }); }
           log(`Installing ${file}`);
           try { await installLocal(file); } catch (error) {
             log(`Could not start the installer: ${error.message}`); fs.rmSync(path.join(dataDir, 'update.json'), { force: true });
@@ -443,10 +443,10 @@ else {
     if (MAC && app.isPackaged && fs.existsSync(launchAgent) && !macLoginOn()) setMacLogin(true);
     const view = { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] };
     Menu.setApplicationMenu(Menu.buildFromTemplate(MAC ? [
-      { label: 'ClaudeOS', submenu: [{ role: 'about' }, { label: 'Check for updates…', click: checkUpdates }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+      { label: 'TerminalOS', submenu: [{ role: 'about' }, { label: 'Check for updates…', click: checkUpdates }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
       { role: 'editMenu' }, view, { role: 'windowMenu' },
     ] : [
-      { label: 'ClaudeOS', submenu: [{ label: 'Check for updates…', click: checkUpdates }, { type: 'separator' }, { role: 'quit' }] },
+      { label: 'TerminalOS', submenu: [{ label: 'Check for updates…', click: checkUpdates }, { type: 'separator' }, { role: 'quit' }] },
       { role: 'editMenu' }, view,
     ]));
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {

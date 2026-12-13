@@ -1,6 +1,6 @@
 // Claude Code hook: logs tasks, skill hand-offs and task ends to <data folder>/activity.jsonl
-// so ClaudeOS can show which employees (skills) are working and what their runs produced. The data
-// folder is passed as the first argument (ClaudeOS writes it into each brain's hooks), else ~/.claudeos.
+// so TerminalOS can show which employees (skills) are working and what their runs produced. The data
+// folder is passed as the first argument (TerminalOS writes it into each brain's hooks), else ~/.claudeos.
 // Never blocks Claude: any error is swallowed and the hook always exits 0.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import path from 'node:path';
 const DATA = process.argv[2] || process.env.CLAUDEOS_HOME || path.join(os.homedir(), '.claudeos');
 const LOG = path.join(DATA, 'activity.jsonl');
 const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-// the user's own words: drop the context ClaudeOS and Claude Code wrap around a message, and the attachment list
+// the user's own words: drop the context TerminalOS and Claude Code wrap around a message, and the attachment list
 const ask = p => String(p || '').replace(/<(claudeos-context|system-reminder|command-[a-z-]+)>[\s\S]*?<\/\1>/g, ' ').replace(/\n\s*Attached \(saved in the brain folder[\s\S]*$/, '');
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 

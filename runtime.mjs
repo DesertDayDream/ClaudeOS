@@ -1,4 +1,4 @@
-// Where ClaudeOS runs from: the app folder (`node server.mjs`), or ClaudeOS.exe, one file with
+// Where TerminalOS runs from: the app folder (`node server.mjs`), or ClaudeOS.exe, one file with
 // Node, the page, the templates, the hook and the memory server inside (see scripts/build-exe.mjs).
 // Everything that differs between the two lives here.
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ export function memoryServer(file) {
 export const isOurMemoryServer = cfg => cfg?.args?.[0] === 'memory-server' && /claudeos[^\\/]*(?:\.exe)?$/i.test(cfg.command || '');
 
 // The command each brain's hooks run. It names the data folder so the log lands in the right place,
-// and always contains "claude-os-hook" so ClaudeOS can find and re-point its own hooks.
+// and always contains "claude-os-hook" so TerminalOS can find and re-point its own hooks.
 export function hookCommand(dataDir) {
   return IS_EXE ? `${q(EXE)} claude-os-hook ${q(dataDir)}` : `node ${q(path.join(ROOT, 'hooks', 'claude-os-hook.mjs'))} ${q(dataDir)}`;
 }

@@ -37,10 +37,10 @@ events.addEventListener('message', ev => {
   if (current) {
     nameEl.textContent = current.name;
     btn.title = current.path;
-    document.title = `${current.name} · ClaudeOS`;
+    document.title = `${current.name} · TerminalOS`;
     if (modal?.dataset.kind === 'welcome') closeModal();
   } else {
-    document.title = 'ClaudeOS';
+    document.title = 'TerminalOS';
     if (!modal) needsSignIn() ? signinDialog() : welcome();
   }
   if (!menu.hidden) renderMenu();
@@ -159,8 +159,8 @@ const SUGGESTED = 'Brain';
 async function newDialog({ first = false } = {}) {
   const d = showModal(`
     ${first
-      ? `<h2>${$t.h('Welcome to ClaudeOS')}</h2>
-         <p class="sub">${$t.h('ClaudeOS gives Claude a brain you can see: a cloud that fills with what it remembers, and a team of skills you can watch work. Start by making your first brain, a folder that holds its memory, its team and your chats.')}</p>
+      ? `<h2>${$t.h('Welcome to TerminalOS')}</h2>
+         <p class="sub">${$t.h('TerminalOS gives Claude a brain you can see: a cloud that fills with what it remembers, and a team of skills you can watch work. Start by making your first brain, a folder that holds its memory, its team and your chats.')}</p>
          <div class="note warn" id="nbHealth" hidden></div>`
       : `<h2>${$t.h('New brain')}</h2><p class="sub">${$t.h('A new folder with its own empty cloud, team and chat.')}</p>`}
     <label for="nbName">${$t.h('Name your {}brain', first ? 'first ' : '')}</label>
@@ -208,17 +208,17 @@ const welcome = () => newDialog({ first: true });
 // ---------- connect an AI ----------
 // Every chat runs on an AI agent on this PC: Claude Code or Codex. A PC with neither signed in gets this
 // screen first (on a new install before the welcome screen, and on any later start): each agent can be
-// installed with its maker's own installer and signed in from here. "Skip for now" lasts until ClaudeOS
+// installed with its maker's own installer and signed in from here. "Skip for now" lasts until TerminalOS
 // is opened again.
-let agents = null; // { claude, codex } from /api/accounts
+let agents = null; // { claude, codex, others: [ACP agents] } from /api/accounts
 let signinSkipped = sessionStorage.getItem('claudeos.signinSkipped') === '1';
-const connected = () => !!agents && ['claude', 'codex'].some(k => agents[k]?.state === 'signed-in');
+const connected = () => !!agents && (['claude', 'codex'].some(k => agents[k]?.state === 'signed-in') || agents.others.some(a => a.state === 'ready'));
 const needsSignIn = () => !signinSkipped && !!agents?.claude && !!agents?.codex
-  && !['claude', 'codex'].some(k => ['signed-in', 'checking'].includes(agents[k].state));
+  && !['claude', 'codex'].some(k => ['signed-in', 'checking'].includes(agents[k].state)) && !agents.others.some(a => a.state === 'ready');
 
 function setAccounts(accounts) {
   const by = Object.fromEntries((accounts || []).map(a => [a.key, a]));
-  agents = { claude: by.claude || null, codex: by.codex || null };
+  agents = { claude: by.claude || null, codex: by.codex || null, others: (accounts || []).filter(a => a.acp) };
   if (modal?.dataset.kind === 'signin') signinDialog();
   else if ((!modal || modal.dataset.kind === 'welcome') && needsSignIn()) signinDialog();
 }
@@ -251,7 +251,7 @@ function agentRow(key) {
       : `<div class="note">${$t.h('Opening the {} sign-in page in your browser…', esc(info.name))}</div>`;
   } else {
     status = `<button class="btn primary" data-k="${key}" data-a="login">${$t.h('Sign in')}</button>`;
-    body = `<div class="note">${$t.h('Installed. Sign in with {}; the page opens in your browser and ClaudeOS never sees your password.', esc(info.plan))}</div>`;
+    body = `<div class="note">${$t.h('Installed. Sign in with {}; the page opens in your browser and TerminalOS never sees your password.', esc(info.plan))}</div>`;
   }
   return `<div class="si-agent"><div class="si-head"><div><b>${esc(info.name)}</b><span>${esc(info.by)}</span></div><div>${status}</div></div>${body}</div>`;
 }
@@ -263,7 +263,7 @@ function signinDialog() {
   const ready = connected();
   const d = showModal(`
     <h2>${$t.h('Connect your AI')}</h2>
-    <p class="sub">${$t.h('ClaudeOS runs on an AI agent on this PC: Claude, Codex, or both. Install and sign in to one to start; your Home brain is made from it.')}</p>
+    <p class="sub">${$t.h('TerminalOS runs on the AI agents on this PC: Claude, Codex, Gemini, GitHub Copilot, Cursor and more. Install and sign in to one to start. The others are in Apps → Accounts.')}</p>
     ${agentRow('claude')}${agentRow('codex')}
     <div class="actions"><span class="msg-err" id="siErr"></span>${ready ? '' : ('<button class="btn" data-skip>' + $t.h('Skip for now') + '</button>')}
       <button class="btn ${ready ? 'primary' : ''}" id="siDone" ${ready ? '' : 'disabled'}>${$t.h('Continue')}</button></div>`, 'signin');
@@ -319,7 +319,7 @@ function linkDialog() {
 async function addDialog({ back = false } = {}) {
   const d = showModal(`
     <h2>${$t.h('Add existing folder')}</h2>
-    <p class="sub">${$t.h('Open the folder you want, then press "Use this folder". ClaudeOS adds only what\'s missing (')}<code>brain/memory.jsonl</code>, <code>.mcp.json</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code>${$t.h(', hooks in')} <code>.claude/settings.json</code>${$t.h(') and never overwrites or deletes your files.')}</p>
+    <p class="sub">${$t.h('Open the folder you want, then press "Use this folder". TerminalOS adds only what\'s missing (')}<code>brain/memory.jsonl</code>, <code>.mcp.json</code>, <code>CLAUDE.md</code>, <code>AGENTS.md</code>${$t.h(', hooks in')} <code>.claude/settings.json</code>${$t.h(') and never overwrites or deletes your files.')}</p>
     <div id="afWhere"></div>
     <div class="note" id="afNote"></div>
     <div class="actions"><span class="msg-err" id="afErr"></span><button class="btn" data-cancel>${back ? $t('Back') : $t('Cancel')}</button><button class="btn primary" id="afGo" disabled>${$t.h('Use this folder')}</button></div>`, 'add');

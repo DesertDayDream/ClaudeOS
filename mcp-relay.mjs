@@ -1,4 +1,4 @@
-// A transparent MCP transport relay. ClaudeOS mediates calls before the external server sees them.
+// A transparent MCP transport relay. TerminalOS mediates calls before the external server sees them.
 import http from 'node:http';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
@@ -32,7 +32,7 @@ downstream.onmessage = message => { void upstream.send(message).catch(error => c
 upstream.onmessage = message => { void (async () => {
   if (message.method === 'notifications/cancelled') cancelled.add(message.params?.requestId);
   if (message.method === 'tools/call' && message.id != null && !(await ask(message))) {
-    await upstream.send({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'This tool call was not approved in ClaudeOS.' }], isError: true } }); return;
+    await upstream.send({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'This tool call was not approved in TerminalOS.' }], isError: true } }); return;
   }
   if (cancelled.delete(message.id) || closed) return;
   await downstream.send(message);

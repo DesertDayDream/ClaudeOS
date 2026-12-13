@@ -78,7 +78,7 @@ try {
     if (/^ClaudeOS-Setup-.*\.exe(\.blockmap)?$/i.test(name) && !name.startsWith(path.basename(report.installer))) fs.rmSync(path.join(dist, name), { force: true });
   }
   report.ok = true; report.finished = new Date().toISOString(); save();
-  console.log(`\nInstaller built and packaged smoke test passed:\n${report.installer}\n\nFrom a ClaudeOS chat, update_app with this installer closes ClaudeOS, installs it silently and opens it again on that chat.\nOr quit ClaudeOS from its tray and run the installer yourself. Your brains and chats stay where they are.\nBuild report: ${output}`);
+  console.log(`\nInstaller built and packaged smoke test passed:\n${report.installer}\n\nFrom a TerminalOS chat, update_app with this installer closes TerminalOS, installs it silently and opens it again on that chat.\nOr quit TerminalOS from its tray and run the installer yourself. Your brains and chats stay where they are.\nBuild report: ${output}`);
 } catch (error) {
   report.ok = false; report.error = error.message; save();
   console.error(`\nDesktop build stopped: ${error.message}\nReport: ${output}`); process.exitCode = 1;

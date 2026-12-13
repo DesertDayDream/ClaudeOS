@@ -135,8 +135,8 @@ if (WIN) {
   fs.writeFileSync(EXE, exe);
 }
 
-// Node's icon and "Node.js JavaScript Runtime" name swapped for ClaudeOS's (assets/icon.ico, from
-// `npm run icon`), so Explorer, the taskbar, Task Manager and the tray all show ClaudeOS.
+// Node's icon and "Node.js JavaScript Runtime" name swapped for TerminalOS's (assets/icon.ico, from
+// `npm run icon`), so Explorer, the taskbar, Task Manager and the tray all show TerminalOS.
 function brand(file) {
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const exe = ResEdit.NtExecutable.from(fs.readFileSync(file), { ignoreCert: true });
@@ -151,8 +151,8 @@ function brand(file) {
   vi.setProductVersion(major, minor, patch, 0, lang);
   for (const t of vi.getAllLanguagesForStringValues()) vi.removeAllStringValues(t);
   vi.setStringValues({ lang, codepage: 1200 }, {
-    ProductName: 'ClaudeOS', FileDescription: 'ClaudeOS', InternalName: 'ClaudeOS', OriginalFilename: 'ClaudeOS.exe',
-    CompanyName: 'ClaudeOS', FileVersion: version, ProductVersion: version,
+    ProductName: 'TerminalOS', FileDescription: 'TerminalOS', InternalName: 'TerminalOS', OriginalFilename: 'ClaudeOS.exe',
+    CompanyName: 'TerminalOS', FileVersion: version, ProductVersion: version,
     LegalCopyright: 'Includes Node.js, three.js, xterm.js and node-pty (MIT)',
   });
   vi.outputToResourceEntries(res.entries);

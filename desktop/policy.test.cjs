@@ -22,7 +22,7 @@ test('packaged terminal and MCP helpers run on the bundled Node backend, not Ele
   assert.match(spec.command, /backend[\\/]ClaudeOS-backend\.exe$/);
   assert.deepEqual(spec.args, []);
 });
-test('only a ClaudeOS installer given by full path can be run as an update', () => {
+test('only a TerminalOS installer given by full path can be run as an update', () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-installer-'));
   const good = path.join(dir, 'ClaudeOS-Setup-1.2.3.exe');
@@ -32,14 +32,14 @@ test('only a ClaudeOS installer given by full path can be run as an update', () 
   for (const bad of [path.join(dir, 'evil.exe'), path.join(dir, 'ClaudeOS-Setup-1.2.3.exe.cmd'), path.join(dir, 'ClaudeOS-Setup-9.9.9.exe'), 'ClaudeOS-Setup-1.2.3.exe', dir, null, 42]) assert.equal(installerPath(bad, fs, 'win32'), null);
   fs.rmSync(dir, { recursive: true, force: true });
 });
-test('macOS: only a ClaudeOS .dmg given by full path can be installed, and never a Windows installer', () => {
+test('macOS: only a TerminalOS .dmg given by full path can be installed, and never a Windows installer', () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-installer-'));
-  const good = path.join(dir, 'ClaudeOS-1.2.3-arm64.dmg'), exe = path.join(dir, 'ClaudeOS-Setup-1.2.3.exe');
-  for (const f of [good, exe, path.join(dir, 'evil.dmg'), path.join(dir, 'ClaudeOS-1.2.3-arm64.dmg.command')]) fs.writeFileSync(f, 'x');
+  const good = path.join(dir, 'TerminalOS-1.2.3-arm64.dmg'), exe = path.join(dir, 'ClaudeOS-Setup-1.2.3.exe');
+  for (const f of [good, exe, path.join(dir, 'evil.dmg'), path.join(dir, 'TerminalOS-1.2.3-arm64.dmg.command')]) fs.writeFileSync(f, 'x');
   assert.equal(installerPath(good, fs, 'darwin'), good);
   assert.equal(installerVersion(good, 'darwin'), '1.2.3');
-  for (const bad of [exe, path.join(dir, 'evil.dmg'), path.join(dir, 'ClaudeOS-1.2.3-arm64.dmg.command'), path.join(dir, 'ClaudeOS-9.9.9-arm64.dmg'), 'ClaudeOS-1.2.3-arm64.dmg', dir, null]) assert.equal(installerPath(bad, fs, 'darwin'), null);
+  for (const bad of [exe, path.join(dir, 'evil.dmg'), path.join(dir, 'TerminalOS-1.2.3-arm64.dmg.command'), path.join(dir, 'TerminalOS-9.9.9-arm64.dmg'), 'TerminalOS-1.2.3-arm64.dmg', dir, null]) assert.equal(installerPath(bad, fs, 'darwin'), null);
   assert.equal(installerPath(good, fs, 'win32'), null);
   fs.rmSync(dir, { recursive: true, force: true });
 });

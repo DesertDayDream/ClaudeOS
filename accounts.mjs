@@ -6,13 +6,14 @@ import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { refreshPath, findExe, codexCommand, codexHome, runInstaller, INSTALLERS } from './agents.mjs';
+import { agentList, agentInstaller, findAgent, acpCommand } from './agent-catalog.mjs';
 
 const run = (cmd, args, timeout = 20000) => new Promise(resolve =>
   execFile(cmd, args, { windowsHide: true, timeout }, (err, out, errOut) =>
     resolve({ ok: !err, missing: err?.code === 'ENOENT', text: String(out || '') + String(errOut || '') })));
 
 // Claude Code and Codex: which account each is signed in to here, with sign-in and sign-out.
-// Each CLI runs its own browser sign-in and keeps its own credentials; ClaudeOS only starts it,
+// Each CLI runs its own browser sign-in and keeps its own credentials; TerminalOS only starts it,
 // shows the link, and (for Claude) passes on a code the sign-in page shows, if it asks for one.
 const plan = p => p ? ' · ' + p[0].toUpperCase() + p.slice(1) : '';
 
@@ -96,7 +97,11 @@ export function createAccounts({ broadcast, open }) {
       key: 'codex', title: 'Codex', ...codexAcct, ai: true, flow: aiView('codex'),
       what: 'OpenAI Codex, for chats that run on Codex',
       install: 'https://developers.openai.com/codex/cli', installer: installView('codex'),
-    }];
+    }, ...agentList().map(a => ({
+      key: a.id, title: a.name, acp: true, state: a.installed ? 'ready' : 'missing', what: a.what, by: a.by, custom: a.custom,
+      install: a.site, ...(a.installer ? { installer: installView(a.id) } : {}),
+      ...(a.keyEnv ? { keyEnv: a.keyEnv, keyUrl: a.keyUrl, hasKey: a.hasKey } : {}),
+    }))];
   }
   function aiView(key) {
     const f = aiFlows[key];
@@ -107,10 +112,12 @@ export function createAccounts({ broadcast, open }) {
   const lastLines = (text, n) => text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(-n).join('\n');
   function installView(key) {
     const i = installs[key];
-    return { command: INSTALLERS[key].command, running: !!i?.proc, error: i?.error || '', log: i?.proc ? lastLines(i.text, 3).slice(-400) : '' };
+    const inst = INSTALLERS[key] || agentInstaller(key);
+    return { command: inst.display || inst.command, running: !!i?.proc, error: i?.error || '', log: i?.proc ? lastLines(i.text, 3).slice(-400) : '' };
   }
   function install(key) {
     if (installs[key]?.proc || acctOf(key).state !== 'missing') return { ok: true, already: true };
+    const name = (INSTALLERS[key] || agentInstaller(key))?.name || key;
     const i = installs[key] = { proc: null, text: '', error: '' };
     let last = 0;
     const r = runInstaller(key, d => { i.text = (i.text + d).slice(-4000); if (Date.now() - last > 500) { last = Date.now(); broadcast(); } });
@@ -120,8 +127,8 @@ export function createAccounts({ broadcast, open }) {
       i.proc = null;
       await recheck(key);
       if (res.ok) delete installs[key];
-      else i.error = `${INSTALLERS[key].name} didn't install${res.code ? ` (exit code ${res.code})` : ''}. ${lastLines(i.text, 1).slice(0, 200)}`.trim();
-      broadcast({ key, title: AI[key].name, installed: res.ok, text: res.ok ? '' : i.error });
+      else i.error = `${name} didn't install${res.code ? ` (exit code ${res.code})` : ''}. ${lastLines(i.text, 1).slice(0, 200)}`.trim();
+      broadcast({ key, title: AI[key]?.name || findAgent(key)?.name || key, installed: res.ok, text: res.ok ? '' : i.error });
     });
     broadcast();
     return { ok: true };
@@ -130,9 +137,9 @@ export function createAccounts({ broadcast, open }) {
   async function recheck(key) {
     refreshPath();
     if (key === 'claude') claudeAcct = await claudeAccount();
-    else codexAcct = codexAccount();
+    else if (key === 'codex') codexAcct = codexAccount();
   }
-  const acctOf = key => key === 'claude' ? claudeAcct : codexAcct;
+  const acctOf = key => key === 'claude' ? claudeAcct : key === 'codex' ? codexAcct : { state: acpCommand(key) ? 'ready' : 'missing' };
 
   function aiLogin(key) {
     const a = AI[key];
@@ -243,6 +250,11 @@ export function createAccounts({ broadcast, open }) {
       if (what === 'cancel') { const f = aiFlows[key]; if (f) { f.cancelled = true; stop(f.proc); } return { ok: true }; }
       if (what === 'logout') return aiLogout(key);
       if (what === 'check') { await recheck(key); broadcast(); return { ok: true }; }
+      return { error: 'Unknown action.' };
+    }
+    if (findAgent(key)) {
+      if (what === 'install' && agentInstaller(key)) return install(key);
+      if (what === 'check') { refreshPath(); broadcast(); return { ok: true }; }
       return { error: 'Unknown action.' };
     }
     if (key !== 'github') return { error: 'Unknown account.' };

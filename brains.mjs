@@ -1,4 +1,4 @@
-// Brains: the environments ClaudeOS can switch between. Each brain is a folder with its own
+// Brains: the environments TerminalOS can switch between. Each brain is a folder with its own
 // shared-brain file (brain/memory.jsonl), team (.claude/skills), CLAUDE.md and chat.
 // Setting a folder up only ever adds what is missing; it never overwrites or deletes anything.
 import fs from 'node:fs';
@@ -47,7 +47,7 @@ function writeJsonFile(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
 }
 
-// Adds missing ClaudeOS hooks and points existing ones at this copy of the app, so moving the
+// Adds missing TerminalOS hooks and points existing ones at this copy of the app, so moving the
 // app folder heals itself. Returns true if the settings changed.
 function ensureHooks(s, command) {
   let changed = false;
@@ -89,7 +89,7 @@ export function repairHooks(dir, command, memoryServer) {
   }
 }
 
-// Adds the ClaudeOS pieces a folder is missing. Returns a list of what it did, for the page.
+// Adds the TerminalOS pieces a folder is missing. Returns a list of what it did, for the page.
 export function setupBrain(dir, { name, hookCommand: command, memoryServer, template, templatesDir, home = false }) {
   const done = [];
   const creative = template === 'creative' ? path.join(templatesDir, 'creative') : null;
@@ -134,7 +134,7 @@ export function setupBrain(dir, { name, hookCommand: command, memoryServer, temp
     if (!s.enabledMcpjsonServers.includes('memory')) { s.enabledMcpjsonServers.push('memory'); changed = true; }
     if (ensureHooks(s, command)) changed = true;
     if (ensureBrainMemoryOnly(s)) changed = true;
-    if (changed) { writeJsonFile(settingsFile, s); done.push(settings ? 'added ClaudeOS settings to .claude/settings.json' : '.claude/settings.json'); }
+    if (changed) { writeJsonFile(settingsFile, s); done.push(settings ? 'added TerminalOS settings to .claude/settings.json' : '.claude/settings.json'); }
   }
 
   // Home lives in Claude's own folder (~/.claude), where a CLAUDE.md would apply to every Claude
@@ -142,8 +142,8 @@ export function setupBrain(dir, { name, hookCommand: command, memoryServer, temp
   const claudeMd = home ? path.join(dir, '.claude', 'CLAUDE.md') : path.join(dir, 'CLAUDE.md');
   const title = name || path.basename(dir);
   if (!fs.existsSync(claudeMd)) {
-    let text = home ? `# ${title}\n\nThis is the Home brain of ClaudeOS: the user's own Claude, in Claude's folder (${dir}).\n\n${BRAIN_SECTION}\n${HOME_TEAM_SECTION}`
-      : `# ${title}\n\nThis folder is a ClaudeOS brain: one Claude with its own shared brain and team.\n\n${BRAIN_SECTION}\n${TEAM_SECTION}`;
+    let text = home ? `# ${title}\n\nThis is the Home brain of TerminalOS: the user's own Claude, in Claude's folder (${dir}).\n\n${BRAIN_SECTION}\n${HOME_TEAM_SECTION}`
+      : `# ${title}\n\nThis folder is a TerminalOS brain: one Claude with its own shared brain and team.\n\n${BRAIN_SECTION}\n${TEAM_SECTION}`;
     fs.mkdirSync(path.dirname(claudeMd), { recursive: true });
     if (creative) { try { text = fs.readFileSync(path.join(creative, 'CLAUDE.md'), 'utf8').replace('{{NAME}}', title); } catch { /* generic */ } }
     fs.writeFileSync(claudeMd, text);

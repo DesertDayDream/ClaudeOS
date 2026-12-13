@@ -11,6 +11,8 @@ import { PassThrough, Writable } from 'node:stream';
 import { syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const fakeAcp = path.join(root, 'tests', 'fixtures', 'fake-acp-agent.mjs');
+const { createFakeAgent } = await import(pathToFileURL(fakeAcp).href);
 // Account/connector discovery is outside this test. Treat every external CLI as
 // absent, without touching the user's authenticated Claude, Codex, or GitHub.
 function absentCli(...args) {
@@ -21,6 +23,20 @@ function absentCli(...args) {
 }
 childProcess.execFile = childProcess.exec = absentCli;
 childProcess.spawn = (command, args) => {
+  // the test ACP agent runs in-process: its replies come back on the fake process's stdout
+  if (args?.some(a => String(a).includes('fake-acp-agent.mjs'))) {
+    const proc = new EventEmitter(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough(); proc.exitCode = null;
+    const onLine = createFakeAgent(text => proc.stdout.write(text), {});
+    let buffered = '';
+    proc.stdin = new Writable({ write(chunk, _encoding, callback) {
+      buffered += chunk; let i;
+      while ((i = buffered.indexOf(String.fromCharCode(10))) >= 0) { const line = buffered.slice(0, i); buffered = buffered.slice(i + 1); if (line.trim()) queueMicrotask(() => onLine(line)); }
+      callback();
+    } });
+    proc.stdin.on('finish', () => { proc.exitCode = 0; proc.emit('close', 0); });
+    proc.kill = () => { proc.exitCode = 1; proc.emit('close', 1); };
+    return proc;
+  }
   if (!String(command).endsWith('codex.exe') || !args.includes('app-server')) throw new Error('Unexpected external process in isolated backend test');
   const proc = new EventEmitter(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough(); proc.exitCode = null;
   const send = data => proc.stdout.write(JSON.stringify(data) + '\n');
@@ -134,8 +150,9 @@ try {
   const deniedRollback = (await api('/api/update', { rollback: true })).value;
   assert.match(deniedRollback.error, /no earlier version/);
   const waitFor = async predicate => {
-    for (let i = 0; i < 60; i++) { const state = (await api('/api/chat')).value; if (predicate(state)) return state; await new Promise(resolve => setTimeout(resolve, 30)); }
-    throw new Error('Timed out waiting for lab chat state');
+    let state;
+    for (let i = 0; i < 200; i++) { state = (await api('/api/chat')).value; if (predicate(state)) return state; await new Promise(resolve => setTimeout(resolve, 30)); }
+    throw new Error('Timed out waiting for lab chat state: ' + JSON.stringify({ busy: state?.busy, approvals: state?.approvals, last: state?.messages?.at(-1) }).slice(0, 1500));
   };
   assert.equal((await api('/api/chat/options', { engine: 'codex' })).value.error, undefined);
   assert.equal((await api('/api/chat', { text: 'Lab approval test' })).value.ok, true);
@@ -158,6 +175,29 @@ try {
   const stopped = await waitFor(state => !state.busy);
   assert.equal(stopped.approvals.length, 0);
   console.log('PASS: Codex approval card, available choices, invalid/stale answer rejection, allowed command, and cancellation cleanup through HTTP.');
+  // any other agent through ACP: a test agent added by its command, picked in the chat box, answering with an approval
+  assert.ok((await api('/api/agents')).value.agents.some(a => a.id === 'gemini'), 'The built-in agents are listed');
+  assert.match((await api('/api/agents', { act: 'add', name: '', command: 'x' })).value.error, /name/);
+  const addedAgent = (await api('/api/agents', { act: 'add', name: 'Lab Agent', command: `"${process.execPath}" "${fakeAcp}"` })).value;
+  assert.equal(addedAgent.id, 'custom-lab-agent');
+  assert.match((await api('/api/chat/options', { engine: 'no-such-agent' })).value.error, /Unknown engine/);
+  assert.equal((await api('/api/chat/options', { engine: 'custom-lab-agent' })).value.error, undefined);
+  await api('/api/chat/new', {});
+  assert.equal((await api('/api/chat', { text: 'Lab ACP test' })).value.ok, true);
+  const acpPending = await waitFor(state => state.approvals.length === 1);
+  const acpCard = acpPending.approvals[0];
+  assert.equal(acpCard.agent, 'Lab Agent'); assert.equal(acpCard.summary, 'Run npm test'); assert.equal(acpCard.input.command, 'npm test');
+  assert.deepEqual(acpCard.choices, ['accept', 'acceptForSession', 'decline', 'cancel']);
+  assert.equal((await api('/api/approval/answer', { id: acpCard.id, decision: 'acceptForSession' })).value.ok, true);
+  const acpDone = await waitFor(state => !state.busy);
+  const acpReply = acpDone.messages.at(-1);
+  assert.equal(acpReply.engine, 'custom-lab-agent');
+  assert.match(acpReply.text, /Permission: always\./);
+  assert.ok(acpReply.tools.some(t => /npm test/.test(String(t))) && acpReply.tools.some(t => t === 'Read README.md'));
+  assert.deepEqual(acpDone.todos.map(t => t.status), ['completed', 'in_progress']);
+  assert.equal((await api('/api/agents', { act: 'remove', id: 'custom-lab-agent' })).value.ok, true);
+  await api('/api/chat/options', { engine: 'codex' });
+  console.log('PASS: an ACP agent added by command answers a chat, with its approval card, tool lines and plan, then is removed.');
   const chatId = stopped.id;
   const compact = (await api('/api/desk/compact_brain', { chat: chatId })).value;
   assert.match(compact.text, /already compact/);
@@ -176,7 +216,7 @@ try {
   const beforeBench = (await api('/api/chat')).value;
   const offered = (await api('/benchmark/api/state')).value.contestants;
   const benchA = offered.find(c => c.id.startsWith('claudeos-codex:'))?.id;
-  assert.ok(benchA && offered.some(c => c.id === 'desktop-codex'), 'Benchmark offers ClaudeOS on Codex and the Codex setup');
+  assert.ok(benchA && offered.some(c => c.id === 'desktop-codex'), 'Benchmark offers TerminalOS on Codex and the Codex setup');
   assert.equal((await api('/benchmark/api/prepare', {a: benchA, b: 'desktop-codex'})).value.ok, true);
   const benchmarkRun = (await api('/benchmark/api/run', {prompt:'Fixture benchmark. Reply OK.'})).value;
   assert.equal(benchmarkRun.results[0].start, 'started');

@@ -1,4 +1,4 @@
-// Computer use for a ClaudeOS chat: a small stdio MCP server that takes screenshots of this PC's
+// Computer use for a TerminalOS chat: a small stdio MCP server that takes screenshots of this PC's
 // screen and moves the mouse and keyboard, through PowerShell on Windows; on macOS through
 // screencapture, CoreGraphics mouse events and System Events keystrokes (JavaScript for Automation). A chat gets it only
 // when the user turns "Computer use" on for that chat. Coordinates are in the last screenshot's
@@ -101,7 +101,7 @@ const TOOLS = [
 // ---------- macOS ----------
 // Screenshots are of the main display, in real (Retina) pixels, scaled down to MAX_W; the mouse works
 // in points, so frame.scale maps image pixels to points. macOS asks once for two permissions for
-// ClaudeOS: Screen Recording (else screencapture shows only the wallpaper) and Accessibility (else
+// TerminalOS: Screen Recording (else screencapture shows only the wallpaper) and Accessibility (else
 // mouse and keys are silently dropped). Both are checked first, with a clear message.
 const MAC = process.platform === 'darwin';
 function jxa(script) {
@@ -123,7 +123,7 @@ async function macPermissions() {
   const missing = [!r.screen && 'Screen Recording', !r.ax && 'Accessibility'].filter(Boolean);
   if (missing.length) {
     if (!r.screen) jxa(`${PERMS} $.CGRequestScreenCaptureAccess()`).catch(() => {});
-    throw new Error(`Computer use needs macOS permission first: System Settings → Privacy & Security → ${missing.join(' and ')}, turn on ClaudeOS (add it with + from Applications if it isn't listed), then quit and reopen ClaudeOS. Tell the user this.`);
+    throw new Error(`Computer use needs macOS permission first: System Settings → Privacy & Security → ${missing.join(' and ')}, turn on TerminalOS (add it with + from Applications if it isn't listed), then quit and reopen TerminalOS. Tell the user this.`);
   }
   permsOk = true;
 }

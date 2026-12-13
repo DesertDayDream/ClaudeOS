@@ -1,5 +1,5 @@
 // A private stdio App Server per turn. Approval decisions come only from the
-// authenticated ClaudeOS UI; the model never gets an approval-granting tool.
+// authenticated TerminalOS UI; the model never gets an approval-granting tool.
 import { spawn } from 'node:child_process';
 
 export function codexPermissions(mode, cwd, addDirs = []) {
@@ -56,8 +56,8 @@ export function runAppServerTurn({ command, args = [], env = {}, cwd, thread, pr
     const methods = ['item/commandExecution/requestApproval', 'item/fileChange/requestApproval', 'item/permissions/requestApproval'];
     if (!methods.includes(message.method)) {
       // Unsupported questions/elicitation fail closed and explain the missing UI.
-      emit({ type: 'item.completed', item: { id: `unsupported-${message.id}`, type: 'error', message: `Codex requested ${message.method}, which ClaudeOS cannot display yet. No permission was granted.` } });
-      return write({ id: message.id, error: { code: -32601, message: 'This request is not supported by ClaudeOS.' } });
+      emit({ type: 'item.completed', item: { id: `unsupported-${message.id}`, type: 'error', message: `Codex requested ${message.method}, which TerminalOS cannot display yet. No permission was granted.` } });
+      return write({ id: message.id, error: { code: -32601, message: 'This request is not supported by TerminalOS.' } });
     }
     const controller = new AbortController(); approvals.set(message.id, controller);
     try {
@@ -119,7 +119,7 @@ export function runAppServerTurn({ command, args = [], env = {}, cwd, thread, pr
   proc.on('close', code => { clearTimeout(exitTimer); finish(stderr.trim().split('\n').at(-1) || `Codex App Server exited before completing the turn (${code}).`); });
   const permissions = codexPermissions(mode, cwd, addDirs);
   void (async () => {
-    await request('initialize', { clientInfo: { name: 'claudeos', title: 'ClaudeOS', version: '0.3.1' } });
+    await request('initialize', { clientInfo: { name: 'claudeos', title: 'TerminalOS', version: '0.3.1' } });
     write({ method: 'initialized' });
     const config = { cwd, approvalPolicy: permissions.approvalPolicy, sandbox: permissions.sandbox, approvalsReviewer: 'user', ...(model ? { model } : {}) };
     const result = await request(thread ? 'thread/resume' : 'thread/start', { ...config, ...(thread ? { threadId: thread } : {}) });

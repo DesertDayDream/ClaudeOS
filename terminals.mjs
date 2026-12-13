@@ -104,7 +104,7 @@ export function createTerminals({ broadcast, data }) {
   function start(t) {
     let proc;
     try {
-      const opts = { name: 'xterm-256color', cols: t.cols, rows: t.rows, cwd: t.cwd, env: { ...process.env, TERM_PROGRAM: 'ClaudeOS', COLORTERM: 'truecolor' } };
+      const opts = { name: 'xterm-256color', cols: t.cols, rows: t.rows, cwd: t.cwd, env: { ...process.env, TERM_PROGRAM: 'TerminalOS', COLORTERM: 'truecolor' } };
       if (WIN) {
         proc = nodePty().spawn(powershell(), ['-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PWSH_INIT, 'utf16le').toString('base64')],
           { ...opts, useConpty: true, useConptyDll: true });

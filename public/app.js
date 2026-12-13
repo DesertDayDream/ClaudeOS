@@ -1,4 +1,4 @@
-// ClaudeOS front end: the brain cloud, memory dots, and skill "employees".
+// TerminalOS front end: the brain cloud, memory dots, and skill "employees".
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -1285,7 +1285,7 @@ function apply(next) {
 const liveFeed = [];
 function pushFeed(ev) { liveFeed.push(ev); }
 
-const SOURCE_TITLES = { personal: 'Your skills', project: 'ClaudeOS team', plugin: 'Plugin skills', contractor: 'Contractors (built-in)' };
+const SOURCE_TITLES = { personal: 'Your skills', project: 'TerminalOS team', plugin: 'Plugin skills', contractor: 'Contractors (built-in)' };
 function renderPanel() {
   document.getElementById('nMem').textContent = memories.size;
   drawCompact(state.memorySize);
@@ -1750,7 +1750,7 @@ let shareState = null; // { id, step: 'ask' | 'busy' | 'done', url, err }
 function shareHtml(s) {
   if (shareState?.id !== s.id) return '';
   const st = shareState;
-  if (st.step === 'done') return `<div class="share-box"><b>${$t.h('Share link')}</b><div class="k">${$t.h('Send this to your friend. In ClaudeOS they press')} <b>${$t.h('+ From link')}</b> ${$t.h('and paste it.')}</div>
+  if (st.step === 'done') return `<div class="share-box"><b>${$t.h('Share link')}</b><div class="k">${$t.h('Send this to your friend. In TerminalOS they press')} <b>${$t.h('+ From link')}</b> ${$t.h('and paste it.')}</div>
     <div class="row"><input class="f" readonly value="${esc(st.url)}" onclick="this.select()"><button class="btn" data-skill="sharecopy">${$t.h('Copy')}</button><button class="btn" data-skill="unshare">${$t.h('Done')}</button></div></div>`;
   return `<div class="share-box"><b>${$t.h('Share {}?', esc(employeeName(s)))}</b><div class="k">${$t.h('Their skill folder ({}: SKILL.md and any scripts in it) goes into a', esc(s.name))} <b>${$t.h('secret gist')}</b> ${$t.h('on your GitHub account. Secret gists aren\'t listed or searchable, but anyone who has the link can read them. Their name, file cabinet, chats and memories stay here. You can delete the gist on GitHub at any time.')}</div>${st.err ? `<span class="msg-err">${esc(st.err)}</span>` : ''}
     <div class="row"><button class="btn" data-skill="unshare">${$t.h('Cancel')}</button><button class="btn primary" data-skill="sharego" ${st.step === 'busy' ? 'disabled' : ''}>${st.step === 'busy' ? $t('Uploading…') : $t('Make link')}</button></div></div>`;
@@ -1962,7 +1962,7 @@ events.addEventListener('account-login', e => {
     r.ok ? (r.key === 'claude' ? $t('Your chats and employees run on this account.') : r.key === 'codex' ? $t('Codex chats run on this account.') : $t('git push, pull requests and CI work from now on.')) : r.text);
 });
 // another part of the page (the Git tab) asks for the Apps panel
-document.addEventListener('claudeos:open-apps', () => openApps());
+document.addEventListener('claudeos:open-apps', e => { if (e.detail?.view) appsPanel.view = e.detail.view; openApps(); });
 events.addEventListener('integration-login', e => {
   const r = JSON.parse(e.data);
   if (r.cancelled) return;
@@ -1982,8 +1982,25 @@ const apMatch = (c, q) => !q || `${appMeta(c.key).title} ${c.desc || ''} ${(c.ca
 
 function accountsHtml(d) {
   let html = '<div class="apps-l">';
+  let agentsHead = false;
   for (const a of d.accounts || []) {
-    const st = a.state === 'signed-in' ? `<em class="connected">${$t.h('signed in')}</em><button class="btn mini" data-ap="acct" data-act="logout" data-key="${esc(a.key)}" title="${$t.a('Sign {} out of {} on this PC', esc(a.user), esc(a.title))}">${$t.h('Sign out')}</button>`
+    if (a.acp) {
+      // every other agent: installed (ready) or not, its API key if it takes one, and yours can be removed
+      if (!agentsHead) { agentsHead = true; html += `</div><h3 class="apx-h">${$t.h('More agents')}</h3><p class="apx-sub">${$t.h('Any of these can answer a chat: pick it in the chat box. They connect through the Agent Client Protocol and sign in with their own accounts the first time you use them.')}</p><div class="apps-l">`; }
+      const st = a.state === 'ready' ? `<em class="connected">${$t.h('ready')}</em>`
+        : a.installer?.running ? ('<em>' + $t.h('installing…') + '</em>')
+        : a.installer ? `<em class="failed">${$t.h('not installed')}</em><button class="btn mini primary" data-ap="acct" data-act="install" data-key="${esc(a.key)}" title="${$t.a('Runs: {}', esc(a.installer.command))}">${$t.h('Install')}</button>`
+        : a.install ? `<em class="failed">${$t.h('not found')}</em><a class="btn mini" href="${esc(a.install)}" target="_blank" rel="noopener">${$t.h('Get it')}</a>`
+        : `<em class="failed">${$t.h('not found')}</em>`;
+      const rm = a.custom ? `<button class="btn mini" data-ap="agentdel" data-key="${esc(a.key)}" title="${$t.a('Remove this agent from TerminalOS (it stays installed)')}">${$t.h('Remove')}</button>` : '';
+      html += `<div class="row">${logo(a.key, a.title, a.state !== 'ready')}<div><b>${esc(a.title)}</b><span title="${esc(a.by || '')}">${esc(a.what)}</span></div><div class="acts">${st}${rm}</div></div>`;
+      if (a.installer?.running && a.installer.log) html += `<div class="ap-box ap-code">${$t.h('Installing {}…', esc(a.title))}<div class="note">${esc(a.installer.log)}</div></div>`;
+      else if (a.state === 'missing' && a.installer?.error) html += `<div class="ap-box ap-code">${esc(a.installer.error)}</div>`;
+      if (a.keyEnv) html += `<div class="ap-box ap-key"><div class="note">${a.hasKey ? $t.h('An API key is set ({}).', esc(a.keyEnv)) : $t.h('Optional: paste an API key ({}) instead of signing in.', esc(a.keyEnv))} <a href="${esc(a.keyUrl)}" target="_blank" rel="noopener">${$t.h('Get a key')}</a></div>
+        <div class="code-line"><input class="f" type="password" data-keyin="agent-${esc(a.key)}" placeholder="${esc(a.keyEnv)}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="agentkey" data-key="${esc(a.key)}">${$t.h('Save')}</button>${a.hasKey ? `<button class="btn mini" data-ap="agentkey" data-clear="1" data-key="${esc(a.key)}">${$t.h('Remove')}</button>` : ''}</div></div>`;
+      continue;
+    }
+    const st =a.state === 'signed-in' ? `<em class="connected">${$t.h('signed in')}</em><button class="btn mini" data-ap="acct" data-act="logout" data-key="${esc(a.key)}" title="${$t.a('Sign {} out of {} on this PC', esc(a.user), esc(a.title))}">${$t.h('Sign out')}</button>`
       : a.state === 'missing' && a.installer?.running ? ('<em>' + $t.h('installing…') + '</em>')
       : a.state === 'missing' && a.installer ? `<em class="failed">${$t.h('not installed')}</em><button class="btn mini primary" data-ap="acct" data-act="install" data-key="${esc(a.key)}" title="${$t.a('Runs the official installer: {}', esc(a.installer.command))}">${$t.h('Install')}</button>`
       : a.state === 'missing' ? `<em class="failed">${$t.h('not installed')}</em><a class="btn mini" href="${esc(a.install)}" target="_blank" rel="noopener">${$t.h('Get it')}</a>`
@@ -2007,8 +2024,10 @@ function accountsHtml(d) {
       <div class="note">${$t.h('Then click Authorize. This finishes by itself, and git push uses the same sign-in.')}</div></div>`;
     else if (a.flow) html += `<div class="ap-box ap-code">${$t.h('Asking GitHub for a code…')}</div>`;
   }
-
-  return html + '</div>';
+  // any other agent that speaks ACP: its name and the command that starts it in ACP mode
+  html += `</div><div class="ap-box ap-add"><b>${$t.h('Add an agent')}</b><div class="note">${$t.h('Any agent that supports the Agent Client Protocol works. Type the command that starts it in ACP mode, for example {} or {}.', '<code>goose acp</code>', '<code>kiro-cli acp</code>')} <a href="https://agentclientprotocol.com/overview/agents" target="_blank" rel="noopener">${$t.h('See the list of agents')}</a></div>
+    <div class="code-line"><input class="f" data-keyin="agent-name" placeholder="${$t.a('Name')}" autocomplete="off" spellcheck="false" style="max-width:140px"><input class="f" data-keyin="agent-cmd" placeholder="${$t.a('Command, e.g. goose acp')}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="agentadd">${$t.h('Add')}</button></div></div>`;
+  return html;
 }
 
 // one connected app: its row (status, Sign in / Sign out, remove) and any sign-in or key box under it
@@ -2039,7 +2058,7 @@ function connectedRowHtml(i) {
         <div class="note">${$t.h('If the browser ends on a page that won\'t load, copy its address and paste it here:')}</div>
         <div class="code-line"><input class="f" data-keyin="redirect-${s}" placeholder="http://localhost:…/callback?code=…" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="login-redirect" data-server="${s}">${$t.h('Continue')}</button></div>`
       : $t('Opening the {} sign-in page in your browser…', esc(m.title))}</div>`;
-    // apps that sign in with an API key: paste it once, ClaudeOS keeps it as a Windows user variable
+    // apps that sign in with an API key: paste it once, TerminalOS keeps it as a Windows user variable
     for (const k of on && !keyMissing ? [] : keys) {
       html += `<div class="ap-box ap-key"><div><b>${esc(m.title)}</b> ${$t.h('signs in with a key,')} <code>${esc(k.name)}</code>. ${k.set ? $t('One is saved, but it was refused: paste a new one.') : $t('Paste yours and it works from your next message.')}${k.help ? ` <a href="${esc(k.help)}" target="_blank" rel="noopener">${$t.h('Get a key')}</a>` : ''}</div>
         <div class="code-line"><input class="f" type="password" data-keyin="${esc(k.name)}" placeholder="${esc(k.name)}" autocomplete="off" spellcheck="false"><button class="btn mini primary" data-ap="savekey" data-name="${esc(k.name)}">${$t.h('Save')}</button>${k.set ? `<button class="btn mini" data-ap="rmkey" data-name="${esc(k.name)}" title="${$t.a('Delete the saved key from this PC')}">${$t.h('Remove')}</button>` : ''}</div></div>`;
@@ -2105,7 +2124,7 @@ function renderAppsPanel(el) {
     html += `</div>`;
   }
 
-  if (view === 'accounts') html += `<p class="apx-sub">${$t.h('The accounts ClaudeOS works with on this PC.')}</p>` + accountsHtml(d);
+  if (view === 'accounts') html += `<p class="apx-sub">${$t.h('The accounts TerminalOS works with on this PC.')}</p>` + accountsHtml(d);
 
   if (view === 'detail') {
     html += `<button class="btn mini apx-back" data-ap="back">${$t.h('← All apps')}</button>`;
@@ -2167,10 +2186,23 @@ document.getElementById('detail').addEventListener('click', async e => {
   if (act === 'plugins') return document.dispatchEvent(new CustomEvent('claudeos:plugins'));
   if (act === 'acct') {
     if (btn.dataset.key === 'claude' && btn.dataset.act === 'logout'
-      && !confirm($t('Sign out of Claude on this PC? Every chat and employee in ClaudeOS runs on this sign-in, so they stop working until you sign in again (Apps → Accounts → Sign in).'))) return;
+      && !confirm($t('Sign out of Claude on this PC? Every chat and employee in TerminalOS runs on this sign-in, so they stop working until you sign in again (Apps → Accounts → Sign in).'))) return;
     const r = await api('/api/integrations/account', { key: btn.dataset.key, act: btn.dataset.act });
     if (r.error) toast(r.error);
     return;
+  }
+  if (act === 'agentkey' || act === 'agentadd' || act === 'agentdel') {
+    const box = btn.closest('.ap-box');
+    const val = k => box?.querySelector(`[data-keyin="${k}"]`)?.value || '';
+    if (act === 'agentdel' && !confirm($t('Remove this agent from TerminalOS? It stays installed on this PC.'))) return;
+    btn.disabled = true;
+    const r = await api('/api/agents', act === 'agentadd' ? { act: 'add', name: val('agent-name'), command: val('agent-cmd') }
+      : act === 'agentdel' ? { act: 'remove', id: btn.dataset.key }
+      : { act: 'key', id: btn.dataset.key, key: btn.dataset.clear ? '' : val(`agent-${btn.dataset.key}`) });
+    btn.disabled = false;
+    if (r.error) return toast(r.error);
+    box?.querySelectorAll('[data-keyin]').forEach(i => { i.value = ''; });
+    return toast(act === 'agentadd' ? $t('Added. Pick it in the chat box.') : act === 'agentdel' ? $t('Removed') : $t('Saved'));
   }
   if (act === 'acctcode') {
     const input = btn.closest('.ap-box')?.querySelector('[data-keyin]');

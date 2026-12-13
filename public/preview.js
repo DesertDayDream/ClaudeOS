@@ -175,7 +175,7 @@ export async function preview(what) {
   draw(r);
 }
 // A running web app (a dev server on localhost) beside the chat, with an address bar. It is its own
-// site in the frame, so it can't reach ClaudeOS; most dev servers reload it themselves on changes.
+// site in the frame, so it can't reach TerminalOS; most dev servers reload it themselves on changes.
 export function previewUrl(url) {
   url = String(url || '').trim();
   if (!/^https?:\/\//i.test(url)) url = `http://${url}`;

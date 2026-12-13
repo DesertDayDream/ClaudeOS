@@ -4,7 +4,7 @@ import { preview, previewUrl, loadLocalImages } from '/preview.js';
 import { enableReview } from '/review.js';
 import { openWhiteboard } from '/whiteboard.js';
 import * as mx from '/messenger.js';
-// ClaudeOS chat panel: send requests to Claude in the active brain's folder, stream replies,
+// TerminalOS chat panel: send requests to Claude in the active brain's folder, stream replies,
 // and answer tool approvals with Allow/Deny.
 const TOKEN = window.CLAUDEOS_TOKEN;
 const log = document.getElementById('log');
@@ -98,7 +98,7 @@ function render(msg) {
   } else {
     entry.el.innerHTML =
       `<div class="says">${$t.h('{} says:', `<b>${esc(employee?.name || $t('Manager'))}</b>`)}</div>` +
-      (msg.engine === 'codex' ? ('<div class="engine" title="' + $t.a('Answered by Codex') + '">Codex</div>') : '') +
+      (msg.engine && msg.engine !== 'claude' ? ('<div class="engine" title="' + $t.a('Answered by {}', esc(agentLabel(msg.engine))) + '">' + esc(agentLabel(msg.engine)) + '</div>') : '') +
       (msg.carry ? ('<div class="head">' + $t.h('Fresh start · handover from your last chat (the details are saved in the brain\'s memory)') + '</div>') : '') +
       (msg.thinking ? `<details class="think" data-k="${esc(msg.id)}:think"><summary>${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')}</summary><div>${markdown(msg.thinking)}</div></details>`
         : msg.thinkTokens ? `<div class="think"><span title="${$t.a('Claude thought before answering (Claude Code reports its size, not the words)')}">${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')} · ~${msg.thinkTokens >= 1000 ? (msg.thinkTokens / 1000).toFixed(1) + 'k' : msg.thinkTokens} tokens</span></div>` : '') +
@@ -369,7 +369,7 @@ function renderApproval(card) {
   el.id = 'ap-' + card.id;
   // a chat you left can still ask; its card shows here, saying which chat it's from
   const elsewhere = card.chat && card.chat !== currentId ? `<span class="in">${$t.h('From the chat “{}”', esc(chatList.find(c => c.id === card.chat)?.title || 'another chat'))}</span>` : '';
-  el.innerHTML = `${elsewhere}<b>${$t.h('{} wants to: {}', esc(card.who || (card.engine === 'codex' ? 'Codex' : 'Claude')), esc(card.summary))}</b>
+  el.innerHTML = `${elsewhere}<b>${$t.h('{} wants to: {}', esc(card.who || card.agent || (card.engine === 'codex' ? 'Codex' : 'Claude')), esc(card.summary))}</b>
     <div class="what">${esc(JSON.stringify(card.input))}</div>
     ${card.engine === 'codex' ? (card.choices || []).map(choice => `<button class="btn ${choice === 'accept' ? 'primary' : ''}" data-decision="${esc(choice)}">${esc({ accept: 'Allow once', acceptForSession: 'Allow for session', decline: 'Deny', cancel: 'Cancel turn' }[choice] || choice)}</button>`).join(' ') : ('<button class="btn primary" data-allow="1">' + $t.h('Allow') + '</button> <button class="btn" data-allow="0">' + $t.h('Deny') + '</button>')}`;
   el.addEventListener('click', e => {
@@ -680,6 +680,25 @@ const CLAUDE_MODELS = [['fable', 'Fable'], ['opus', 'Opus'], ['sonnet', 'Sonnet'
 const CLAUDE_EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']];
 const EFFORT_NAMES = Object.fromEntries([...CLAUDE_EFFORTS, ['ultra', 'Ultra']]);
 let opts = {};
+// The other agents a chat can run on (Gemini, Copilot, Cursor… and ones you added), from /api/agents
+let acpAgents = [];
+const isAcp = e => !!e && e !== 'codex' && e !== 'claude';
+const agentLabel = e => e === 'codex' ? 'Codex' : !e || e === 'claude' ? 'Claude' : acpAgents.find(a => a.id === e)?.name || e;
+function fillEngines() {
+  const keep = opts.engine || '';
+  engineSel.innerHTML = '<option value="">Claude</option><option value="codex">Codex</option>'
+    + acpAgents.map(a => `<option value="${esc(a.id)}">${esc(a.name)}${a.installed ? '' : ' ' + esc($t('(install)'))}</option>`).join('')
+    + `<option value="__add">${esc($t('+ More agents…'))}</option>`;
+  if (keep && ![...engineSel.options].some(o => o.value === keep)) engineSel.insertAdjacentHTML('beforeend', `<option value="${esc(keep)}">${esc(keep)}</option>`);
+  engineSel.value = keep;
+}
+async function loadAgents() {
+  const r = await api('/api/agents').catch(() => null);
+  if (r?.agents) { acpAgents = r.agents; fillEngines(); }
+}
+loadAgents();
+events.addEventListener('accounts', () => loadAgents());
+const openAccounts = () => document.dispatchEvent(new CustomEvent('claudeos:open-apps', { detail: { view: 'accounts' } }));
 let codex = null; // { models, installed, signedIn, text } once asked
 async function codexInfo(fresh = false) {
   if (!codex || fresh) codex = await api('/api/codex');
@@ -693,12 +712,15 @@ function fill(sel, first, list, value) {
 }
 function showOptions(o = {}) {
   opts = o || {};
-  const cx = opts.engine === 'codex';
-  engineSel.value = cx ? 'codex' : '';
-  engineSel.classList.toggle('set', cx);
-  advisorSel.hidden = cx; // Codex has no advisor
+  const cx = opts.engine === 'codex', other = isAcp(opts.engine);
+  if (other && !acpAgents.some(a => a.id === opts.engine)) fillEngines();
+  engineSel.value = opts.engine || '';
+  engineSel.classList.toggle('set', cx || other);
+  advisorSel.hidden = cx || other; // only Claude has an advisor
+  // other agents pick their own model in their own settings
+  modelSel.hidden = effortSel.hidden = other;
   const fb = document.getElementById('fastBtn');
-  if (fb) { fb.hidden = cx; fb.classList.toggle('on', !!opts.fast); fb.title = opts.fast ? $t('Fast mode is on: faster replies on models that offer it, at a higher price. Click to turn it off.') : $t('Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.'); }
+  if (fb) { fb.hidden = cx || other; fb.classList.toggle('on', !!opts.fast); fb.title = opts.fast ? $t('Fast mode is on: faster replies on models that offer it, at a higher price. Click to turn it off.') : $t('Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.'); }
   if (!cx) {
     fill(modelSel, 'Default model', CLAUDE_MODELS, opts.model);
     fill(effortSel, 'Default effort', CLAUDE_EFFORTS, opts.effort);
@@ -723,6 +745,15 @@ async function saveOptions(change) {
   showOptions(r.options || opts);
 }
 engineSel.addEventListener('change', async () => {
+  if (engineSel.value === '__add') { showOptions(opts); return openAccounts(); }
+  const agent = acpAgents.find(a => a.id === engineSel.value);
+  if (agent && !agent.installed) {
+    if (agent.installer && confirm($t('{} isn\'t installed on this PC yet. Install it now? This runs its official installer and takes a minute or two; Apps → Accounts shows how it goes.', agent.name))) {
+      const r = await api('/api/accounts', { key: agent.id, act: 'install' });
+      if (r.error) alert(r.error); else openAccounts();
+    } else if (!agent.installer) openAccounts();
+    return showOptions(opts);
+  }
   if (engineSel.value === 'codex') {
     const c = await codexInfo(true);
     if (!c.installed) {
@@ -1022,7 +1053,7 @@ todosEl.addEventListener('click', e => {
 });
 
 // ---------- / commands and @ files ----------
-// Typing / at the start lists ClaudeOS's own commands, Claude Code's commands and the skills; @ lists
+// Typing / at the start lists TerminalOS's own commands, Claude Code's commands and the skills; @ lists
 // the files in the chat's folder. Up/Down picks, Enter or Tab takes it, Esc closes.
 const suggestEl = document.getElementById('suggest');
 let commands = [];
@@ -1038,7 +1069,7 @@ const BUILTIN = [
   { name: 'new', hint: $t('Start a new chat'), run: () => newBtn.click() },
   { name: 'clear', hint: $t('Start a new chat (this one stays in Chats)'), run: () => newBtn.click() },
   { name: 'wrap', hint: $t('Save what matters to the brain and start fresh'), run: () => wrap() },
-  { name: 'engine', arg: 'claude · codex', hint: $t('Who answers: Claude or Codex'), run: a => pick(engineSel, a, { claude: '', codex: 'codex' }) },
+  { name: 'engine', arg: 'claude · codex · gemini · copilot · …', hint: $t('Which agent answers'), run: a => (String(a || '').trim().toLowerCase() === 'claude' ? pick(engineSel, a, { claude: '' }) : pick(engineSel, a)) },
   { name: 'model', arg: 'fable · opus · sonnet · haiku (or a Codex model)', hint: $t('Model for the next replies'), run: a => pick(modelSel, a) },
   { name: 'effort', arg: 'low · medium · high · xhigh · max', hint: $t('Effort for the next replies'), run: a => pick(effortSel, a) },
   { name: 'mode', arg: 'ask · edits · auto · plan · dontask', hint: $t('How much Claude asks first'), run: a => pick(modeSel, a, MODE_WORDS) },
@@ -1079,8 +1110,8 @@ function exportChat() {
   const list = [...messages.values()].map(x => x.msg).filter(m => (m.text || '').trim());
   if (!list.length) return alert($t('Nothing to export yet.'));
   const title = titleEl.textContent || 'Chat';
-  const who = m => m.role === 'user' ? (m.from ? m.from[0].toUpperCase() + m.from.slice(1) : 'You') : m.engine === 'codex' ? 'Codex' : 'Claude';
-  const md = [`# ${title}`, `_Exported from ClaudeOS ${new Date().toLocaleString()}_`, ...list.map(m => `## ${who(m)}\n\n${m.text.trim()}`)].join('\n\n') + '\n';
+  const who = m => m.role === 'user' ? (m.from ? m.from[0].toUpperCase() + m.from.slice(1) : 'You') : agentLabel(m.engine);
+  const md = [`# ${title}`, `_Exported from TerminalOS ${new Date().toLocaleString()}_`, ...list.map(m => `## ${who(m)}\n\n${m.text.trim()}`)].join('\n\n') + '\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }));
   a.download = title.replace(/[\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.md';
@@ -1132,7 +1163,7 @@ function updateSuggest() {
   sug.t = t;
   if (t.kind === 'cmd') {
     const q = t.q.toLowerCase(), seen = new Set();
-    const all = [...BUILTIN.map(b => ({ name: b.name, hint: b.hint, arg: b.arg, tag: 'ClaudeOS' })),
+    const all = [...BUILTIN.map(b => ({ name: b.name, hint: b.hint, arg: b.arg, tag: 'TerminalOS' })),
       ...commands.map(c => ({ name: c.name, hint: c.kind === 'skill' ? $t('Use this skill') : $t('Claude Code command'), tag: c.kind }))]
       .filter(x => !seen.has(x.name) && seen.add(x.name) && x.name.toLowerCase().includes(q));
     sug.items = all.sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q))).slice(0, 14);
@@ -1217,6 +1248,8 @@ function windows() {
   });
 }
 function showLimits() {
+  // other agents don't report plan limits to us
+  if (isAcp(opts.engine)) { limitsEl.hidden = true; return; }
   const ws = windows(), who = isCodex() ? 'Codex' : 'Claude', src = isCodex() ? codexLim : limits;
   limitsEl.hidden = false;
   limitsEl.title = $t('Your {} plan usage (click for details)', who);
@@ -1275,7 +1308,7 @@ micBtn.addEventListener('click', async () => {
     autosize();
   };
   rec.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert($t('ClaudeOS can\'t use the microphone. Allow it for this page (the icon at the right of the address bar, or Windows Settings → Privacy → Microphone).'));
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert($t('TerminalOS can\'t use the microphone. Allow it for this page (the icon at the right of the address bar, or Windows Settings → Privacy → Microphone).'));
     else if (e.error === 'network') alert($t('Dictation could not reach the speech service. Use your system\'s dictation instead: Win + H on Windows, or press Fn twice (Edit → Start Dictation) on a Mac.'));
   };
   rec.onend = () => { rec = null; micBtn.classList.remove('on'); micBtn.title = $t('Dictate (click again to stop)'); input.focus(); };

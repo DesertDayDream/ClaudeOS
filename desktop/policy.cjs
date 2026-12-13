@@ -31,9 +31,9 @@ function backendSpec({ packaged, resources, root, node, platform }) {
   if (packaged) return { command: path.join(resources, 'backend', platform === 'win32' ? 'ClaudeOS-backend.exe' : 'ClaudeOS-backend'), args: [] };
   return { command: node || 'node', args: [path.join(root, 'server.mjs')] };
 }
-// A local installer ClaudeOS may run on itself: only a file named like the ones the desktop build makes
+// A local installer TerminalOS may run on itself: only a file named like the ones the desktop build makes
 // (Windows: ClaudeOS-Setup-<version>.exe; macOS: ClaudeOS-<version>-<arch>.dmg), as a full path, that exists.
-const INSTALLERS = { win32: /^ClaudeOS-Setup-(\d+\.\d+\.\d+)\.exe$/i, darwin: /^ClaudeOS-(\d+\.\d+\.\d+)-(?:arm64|x64)\.dmg$/i };
+const INSTALLERS = { win32: /^(?:ClaudeOS|TerminalOS)-Setup-(\d+\.\d+\.\d+)\.exe$/i, darwin: /^(?:ClaudeOS|TerminalOS)-(\d+\.\d+\.\d+)-(?:arm64|x64)\.dmg$/i };
 const installerRe = platform => INSTALLERS[platform] || INSTALLERS.win32;
 function installerPath(value, fs = require('node:fs'), platform = process.platform) {
   if (typeof value !== 'string' || !path.isAbsolute(value)) return null;

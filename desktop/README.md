@@ -1,4 +1,4 @@
-# ClaudeOS desktop
+# TerminalOS desktop
 
 The Electron shell owns desktop integration. The existing Node backend runs as a
 separate process so agent sessions and native terminal modules do not depend on
@@ -30,7 +30,7 @@ subsequent clean installs should use `npm --prefix desktop ci`.
 Run a lab instance with its own data and account configuration:
 
 ```powershell
-$labDir = Join-Path $env:TEMP ('ClaudeOS-Desktop-' + [guid]::NewGuid())
+$labDir = Join-Path $env:TEMP ('TerminalOS-Desktop-' + [guid]::NewGuid())
 $env:CLAUDEOS_HOME = Join-Path $labDir 'data'
 $env:CLAUDE_CONFIG_DIR = Join-Path $labDir 'claude'
 $env:CODEX_HOME = Join-Path $labDir 'codex'
@@ -105,8 +105,8 @@ ditto dist/desktop/mac-arm64/ClaudeOS.app /Applications/ClaudeOS.app
   (a LaunchAgent that starts it in the menu bar only). Terminals run zsh.
 - Updates work as on Windows: ⚙ or the menu bar's *Check for updates…* looks at the latest GitHub release
   for `ClaudeOS-<version>-<arch>.dmg` and its `.sha256`, downloads and checks it, and installs it once every
-  chat is done (ClaudeOS quits, the app in Applications is swapped, it reopens; if the new one doesn't start
+  chat is done (TerminalOS quits, the app in Applications is swapped, it reopens; if the new one doesn't start
   the old one is put back). The version before is kept for *Roll back*. `update_app` installs a local build
   (`dist/desktop/ClaudeOS-<version>-<arch>.dmg`). A release only needs the `.dmg` and `.sha256` beside the
   Windows files; each platform takes only its own.
-- Computer use needs Screen Recording and Accessibility for ClaudeOS (System Settings → Privacy & Security).
+- Computer use needs Screen Recording and Accessibility for TerminalOS (System Settings → Privacy & Security).

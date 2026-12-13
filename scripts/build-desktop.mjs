@@ -40,14 +40,14 @@ const platformConfig = MAC ? {
   // runs on this Mac. Another Mac's Gatekeeper asks once (System Settings → Privacy & Security → Open Anyway).
   mac: { icon: path.join(assets, 'icon.icns'), category: 'public.app-category.productivity', identity: null, hardenedRuntime: false,
     target: dirOnly ? ['dir'] : ['dmg'], artifactName: 'ClaudeOS-${version}-${arch}.${ext}',
-    extendInfo: { NSMicrophoneUsageDescription: 'ClaudeOS uses the microphone for voice dictation in the chat.', LSApplicationCategoryType: 'public.app-category.productivity' } },
-  dmg: { title: 'ClaudeOS ${version}', artifactName: 'ClaudeOS-${version}-${arch}.${ext}' },
+    extendInfo: { NSMicrophoneUsageDescription: 'TerminalOS uses the microphone for voice dictation in the chat.', LSApplicationCategoryType: 'public.app-category.productivity' } },
+  dmg: { title: 'TerminalOS ${version}', artifactName: 'ClaudeOS-${version}-${arch}.${ext}' },
   publish: null,
 } : {
   extraResources: [{ from: backend, to: 'backend/ClaudeOS-backend.exe' }, { from: path.join(root, 'assets', 'icon.ico'), to: 'icon.ico' }],
   win: { icon: path.join(root, 'assets', 'icon.ico'), artifactName: 'ClaudeOS-Setup-${version}.${ext}' },
   nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true,
-    createDesktopShortcut: true, createStartMenuShortcut: true, shortcutName: 'ClaudeOS', deleteAppDataOnUninstall: false },
+    createDesktopShortcut: true, createStartMenuShortcut: true, shortcutName: 'TerminalOS', deleteAppDataOnUninstall: false },
   publish: [{ provider: 'github', owner: 'DesertDayDream', repo: 'ClaudeOS', releaseType: 'release' }],
 };
 const arch = MAC ? (process.arch === 'arm64' ? builder.Arch.arm64 : builder.Arch.x64) : builder.Arch.x64;
@@ -76,7 +76,7 @@ if (MAC) {
     execFileSync('ditto', [appDir, path.join(dmgDir, 'ClaudeOS.app')]);
     fs.symlinkSync('/Applications', path.join(dmgDir, 'Applications'));
     fs.rmSync(dmg, { force: true });
-    execFileSync('hdiutil', ['create', '-volname', `ClaudeOS ${version}`, '-srcfolder', dmgDir, '-ov', '-format', 'UDZO', dmg], { stdio: 'inherit' });
+    execFileSync('hdiutil', ['create', '-volname', `TerminalOS ${version}`, '-srcfolder', dmgDir, '-ov', '-format', 'UDZO', dmg], { stdio: 'inherit' });
     fs.rmSync(dmgDir, { recursive: true, force: true });
     console.log(`Built ${dmg}`);
   }

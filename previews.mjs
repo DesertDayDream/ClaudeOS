@@ -1,7 +1,7 @@
 // Previews: a file Claude made or linked, shown rendered beside the chat the way Claude Desktop
 // does (a page, an SVG, a PDF, an image, Markdown, a CSV, code), and code blocks Claude wrote
 // (```html, ```svg, ```mermaid). Pages are served from the artifacts port under a sandbox CSP, so
-// their scripts can never reach ClaudeOS's page or its API. A previewed file is watched, and the
+// their scripts can never reach TerminalOS's page or its API. A previewed file is watched, and the
 // panel reloads when Claude changes it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';

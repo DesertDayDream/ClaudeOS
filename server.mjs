@@ -1,4 +1,4 @@
-// ClaudeOS — local server that turns Claude's memory and skills into a live "brain".
+// TerminalOS — local server that turns Claude's memory and skills into a live "brain".
 // Shows the active brain (see brains.mjs): its shared-brain file (brain/memory.jsonl), its team in
 // .claude/skills, Claude's own memories for that folder, personal and plugin skills from ~/.claude,
 // and the activity log written by hooks/claude-os-hook.mjs. Pushes changes over SSE.
@@ -36,6 +36,7 @@ import { ensureCabinet, findCabinet, cabinetTree } from './cabinets.mjs';
 import { appsInText, appForServer } from './public/apps.js';
 import { CATALOG, CONNECTORS_URL, KEY_HELP, addIntegration, removeIntegration, loginIntegration, isSigningIn, signInLink, cancelLogin, sendLoginRedirect, logoutIntegration, keysFor, saveKey, setPtyLoader } from './integrations.mjs';
 import { createAccounts } from './accounts.mjs';
+import { agentList, addCustomAgent, removeCustomAgent, setAgentKey } from './agent-catalog.mjs';
 import { refreshPath, findExe } from './agents.mjs';
 import { createRegistry, setupBrain, repairHooks, listFolder, slugFor, samePath, inside } from './brains.mjs';
 import { IS_EXE, helper, memoryServer, hookCommand, templatesDir, pageFile, loadNodePty, appVersion, benchmarkDir } from './runtime.mjs';
@@ -314,7 +315,7 @@ function saveNames() {
   try { fs.mkdirSync(path.dirname(NAMES_FILE), { recursive: true }); fs.writeFileSync(NAMES_FILE, JSON.stringify(names, null, 2)); } catch { /* names still work this session */ }
 }
 
-// Home: the brain ClaudeOS opens with, in Claude's own folder. Made once; it takes over reading
+// Home: the brain TerminalOS opens with, in Claude's own folder. Made once; it takes over reading
 // Claude's memories from every folder, and the personal skills keep the names they had.
 function ensureHome() {
   let home = brains.home();
@@ -371,7 +372,7 @@ function snapshot() {
 
 // The integrations (MCP servers) Claude has in the active brain, from `claude mcp list`. It starts
 // every server to check it, so it runs in the background now and then, never per page update.
-// ClaudeOS's own servers (memory, claudeos, brain_N) aren't integrations.
+// TerminalOS's own servers (memory, claudeos, brain_N) aren't integrations.
 const INTEGRATIONS_TTL = 10 * 60 * 1000;
 let integrations = { brainId: null, at: 0, list: [], running: false };
 function checkIntegrations(brain, force) {
@@ -465,7 +466,7 @@ const browserServer = () => ({ command: 'npx', args: ['-y', '@playwright/mcp@lat
 const chatOwning = id => [...chats.values()].find(c => c.owns(id));
 async function desk(tool, a) {
   const owner = chatOwning(String(a.chat || ''));
-  if (!owner) return { error: 'This chat is not running in ClaudeOS anymore.' };
+  if (!owner) return { error: 'This chat is not running in TerminalOS anymore.' };
   if (tool === 'compact_brain') {
     const brainId = [...chats.entries()].find(([, c]) => c === owner)?.[0], brain = brains.find(brainId);
     if (!brain) return { error: 'This brain is no longer registered.' };
@@ -500,16 +501,16 @@ async function desk(tool, a) {
   if (tool === 'terminal_stop') { const r = a.close ? terminals.close(a.tab) : terminals.stop(a.tab); return r.error ? r : { text: a.close ? 'Stopped and closed.' : 'Stopped.' }; }
   if (tool === 'publish_artifact') {
     const r = artifacts.publish({ file: a.file_path, title: a.title, description: a.description, id: a.id, chat: a.chat });
-    return r.error ? r : { text: `${r.updated ? 'Updated' : 'Published'} “${r.artifact.title}” (id ${r.artifact.id}): ${r.artifact.url}\nIt shows in the ClaudeOS Artifacts tab. Give the user this link.` };
+    return r.error ? r : { text: `${r.updated ? 'Updated' : 'Published'} “${r.artifact.title}” (id ${r.artifact.id}): ${r.artifact.url}\nIt shows in the TerminalOS Artifacts tab. Give the user this link.` };
   }
   if (tool === 'update_app') {
     const brain = [...chats.entries()].find(([, c]) => c === owner)?.[0] || '';
     const r = updater.request({ chat: a.chat, brain, kind: a.rollback ? 'rollback' : 'update', installer: a.installer });
-    if (IS_DESKTOP && !r.error && a.rollback) return { text: `ClaudeOS goes back to ${r.version} ${r.waiting ? 'as soon as every chat (this one included) has finished its turn' : 'now'}: it closes, installs it and opens again on this chat. The version it leaves is kept, so updating again brings it back. End your turn now.` };
-    if (IS_DESKTOP && !r.error && a.installer) return { text: `ClaudeOS installs ${r.version} ${r.waiting ? 'as soon as every chat (this one included) has finished its turn' : 'now'}: it closes, installs and opens again on this chat, where you get a message to finish up. End your turn now.` };
-    if (IS_DESKTOP && !r.error) return { text: updater.status().ready ? 'The desktop app will install the downloaded release after working chats finish their turns.' : 'Checking GitHub for a desktop release. If one is available, ClaudeOS will offer to download it.' };
-    if (!r.error && a.rollback) return { text: `ClaudeOS goes back to the previous build ${r.waiting ? 'as soon as every chat (this one included) has finished its turn' : 'now'}. End your turn now; the page reloads by itself.` };
-    return r.error ? r : { text: r.waiting ? 'ClaudeOS restarts into the new build as soon as every chat (this one included) has finished its turn. End your turn now; the page reloads by itself, and the user sees which build is running.' : 'ClaudeOS is restarting into the new build now.' };
+    if (IS_DESKTOP && !r.error && a.rollback) return { text: `TerminalOS goes back to ${r.version} ${r.waiting ? 'as soon as every chat (this one included) has finished its turn' : 'now'}: it closes, installs it and opens again on this chat. The version it leaves is kept, so updating again brings it back. End your turn now.` };
+    if (IS_DESKTOP && !r.error && a.installer) return { text: `TerminalOS installs ${r.version} ${r.waiting ? 'as soon as every chat (this one included) has finished its turn' : 'now'}: it closes, installs and opens again on this chat, where you get a message to finish up. End your turn now.` };
+    if (IS_DESKTOP && !r.error) return { text: updater.status().ready ? 'The desktop app will install the downloaded release after working chats finish their turns.' : 'Checking GitHub for a desktop release. If one is available, TerminalOS will offer to download it.' };
+    if (!r.error && a.rollback) return { text: `TerminalOS goes back to the previous build ${r.waiting ? 'as soon as every chat (this one included) has finished its turn' : 'now'}. End your turn now; the page reloads by itself.` };
+    return r.error ? r : { text: r.waiting ? 'TerminalOS restarts into the new build as soon as every chat (this one included) has finished its turn. End your turn now; the page reloads by itself, and the user sees which build is running.' : 'TerminalOS is restarting into the new build now.' };
   }
   if (tool === 'show_preview') {
     const url = String(a.url || '').trim();
@@ -520,7 +521,7 @@ async function desk(tool, a) {
   if (tool === 'schedule_task') {
     const folder = owner.chatFolder(a.chat);
     const r = schedules.save(brainOfChat(owner), { title: a.title, prompt: a.prompt, repeat: a.repeat, time: a.time, date: a.date, day: a.day, every: a.every_hours, folder: a.folder || folder });
-    return r.error ? r : { text: `Scheduled “${r.task.title}” (id ${r.task.id}): ${r.task.when}. Next run ${r.task.nextRun ? new Date(r.task.nextRun).toLocaleString() : 'never'}. Each run is a new chat in this brain; ClaudeOS must be running. The user can change it from the ⏰ button in the chat.` };
+    return r.error ? r : { text: `Scheduled “${r.task.title}” (id ${r.task.id}): ${r.task.when}. Next run ${r.task.nextRun ? new Date(r.task.nextRun).toLocaleString() : 'never'}. Each run is a new chat in this brain; TerminalOS must be running. The user can change it from the ⏰ button in the chat.` };
   }
   if (tool === 'list_scheduled') {
     const l = schedules.list(brainOfChat(owner));
@@ -828,6 +829,8 @@ async function handleApi(req, res, url) {
   if (url.pathname === '/api/health' && req.method === 'GET') return json(res, 200, await health());
   // sign-ins for this PC (Claude, Codex, GitHub); the sign-in screen uses them before any brain exists
   if (url.pathname === '/api/accounts' && req.method === 'GET') return json(res, 200, { accounts: accounts.view() });
+  // every agent a chat can run on besides Claude and Codex (ACP: agent-catalog.mjs)
+  if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, { agents: agentList() });
   const active = brains.active();
   const chat = active ? chatFor(active) : null;
   if (url.pathname === '/api/memory' && req.method === 'GET') {
@@ -895,6 +898,12 @@ async function handleApi(req, res, url) {
     return json(res, 200, await chat.upload(req, url.searchParams.get('name')));
   }
   const body = await readJson(req);
+  // add or remove an agent of your own, or set a built-in one's API key
+  if (url.pathname === '/api/agents') {
+    const r = body.act === 'add' ? addCustomAgent(body) : body.act === 'remove' ? removeCustomAgent(String(body.id || '')) : body.act === 'key' ? setAgentKey(String(body.id || ''), body.key) : { error: 'Unknown action.' };
+    accounts.check();
+    return json(res, 200, r);
+  }
   if (url.pathname === '/api/accounts') return json(res, 200, await accounts.act(String(body.key || ''), String(body.act || ''), body.code));
   // the desk tools a chat's Claude calls (approval-mcp.mjs), for whichever brain that chat is in
   if (url.pathname.startsWith('/api/desk/')) return json(res, 200, await desk(url.pathname.slice('/api/desk/'.length), body));
@@ -1122,7 +1131,7 @@ async function handleApi(req, res, url) {
 const benchmark = createBenchmark({ kit: benchmarkDir(DATA), dataDir: DATA, port: PORT, token: TOKEN,
   context: () => { const b = brains.active(); const c = b && chatFor(b); return b ? {brainId:b.id, brainName:b.name, version:appVersion(), options:c.optionsFor(c.currentId()), mode:c.snapshot().mode || ''} : null; },
   start: async (side, text, ctx) => {
-    // each ClaudeOS contestant runs in its own brain, with the benchmark's model, effort and permissions
+    // each TerminalOS contestant runs in its own brain, with the benchmark's model, effort and permissions
     const b = brains.find(side.brainId || ctx?.brainId);
     if (!b) throw new Error('That brain is gone. Pick the contestants again.');
     if (anyBusy()) throw new Error('Finish or stop current work before running a benchmark.');
@@ -1134,15 +1143,15 @@ const benchmark = createBenchmark({ kit: benchmarkDir(DATA), dataDir: DATA, port
     return 'started';
   },
   stop: async side => { const b = brains.find(side.brainId); if (b && side.chatId) { managerFor(b).stopChatSpecialists(side.chatId); chatFor(b).stopBenchmark(side.chatId); } },
-  // the environments on this PC a benchmark can compare: every brain in ClaudeOS, and the user's own Claude Code / Codex setup
+  // the environments on this PC a benchmark can compare: every brain in TerminalOS, and the user's own Claude Code / Codex setup
   environments: () => ({ brains: brains.list().map(b => ({ id: b.id, name: b.name, active: brains.active()?.id === b.id })),
     claude: findExe('claude') ? { command: findExe('claude'), args: [], env: {} } : null, codex: codexCommand() }),
   launcher: helper('bench-window'),
   watch: side => { const b = brains.find(side.brainId); return b && side.chatId ? chatFor(b).benchmarkSnapshot(side.chatId) : { error: 'Not started yet.' }; },
-  // Harbor benchmarks: what a ClaudeOS chat in the active brain gets, for the ClaudeOS contestant's container
+  // Harbor benchmarks: what a TerminalOS chat in the active brain gets, for the TerminalOS contestant's container
   harbor: { loadPty: () => loadNodePty(DATA), harness: () => {
     const b = brains.active();
-    if (!b) return { error: 'Select a brain in ClaudeOS first.' };
+    if (!b) return { error: 'Select a brain in TerminalOS first.' };
     const c = chatFor(b);
     const h = c.benchmarkHarness({ folder: '/app', options: c.optionsFor(c.currentId()), mode: c.snapshot().mode || '' });
     return h.error ? h : { ...h, brainDir: b.path, brainName: b.name, memoryFile: memoryFileOf(b) };
@@ -1152,7 +1161,7 @@ const server = http.createServer((req, res) => {
   if (!LOCAL_HOSTS.has(req.headers.host)) { res.writeHead(421); return res.end('wrong host'); }
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/benchmark' || url.pathname.startsWith('/benchmark/')) return benchmark.handle(req, res, url);
-  if (url.pathname.startsWith('/api/chat') || url.pathname.startsWith('/api/approval') || url.pathname.startsWith('/api/brains') || url.pathname.startsWith('/api/memory') || url.pathname === '/api/handoff' || url.pathname.startsWith('/api/skill') || url.pathname.startsWith('/api/integrations') || url.pathname === '/api/fs' || url.pathname === '/api/health' || url.pathname === '/api/accounts'
+  if (url.pathname.startsWith('/api/chat') || url.pathname.startsWith('/api/approval') || url.pathname.startsWith('/api/brains') || url.pathname.startsWith('/api/memory') || url.pathname === '/api/handoff' || url.pathname.startsWith('/api/skill') || url.pathname.startsWith('/api/integrations') || url.pathname === '/api/fs' || url.pathname === '/api/health' || url.pathname === '/api/accounts' || url.pathname === '/api/agents'
     || url.pathname.startsWith('/api/inbox') || url.pathname === '/api/manager' || url.pathname === '/api/brief' || url.pathname === '/api/org' || url.pathname === '/api/grade' || url.pathname.startsWith('/api/employee')
     || url.pathname.startsWith('/api/desk/') || url.pathname.startsWith('/api/terminal') || url.pathname === '/api/git' || url.pathname.startsWith('/api/git/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/open-file' || url.pathname === '/api/voice-typing' || url.pathname === '/api/preview' || url.pathname === '/api/settings' || url.pathname === '/api/update' || url.pathname === '/api/limits' || url.pathname.startsWith('/api/codex') || url.pathname.startsWith('/api/schedules') || url.pathname.startsWith('/api/plugins')) {
     return handleApi(req, res, url).catch(err => json(res, 500, { error: err.message }));
@@ -1220,16 +1229,16 @@ function resumeAfterUpdate() {
     switchTo(b);
     const c = chatFor(b);
     if (c.open(u.chat).error) return;
-    const what = u.version ? `ClaudeOS ${u.version} (build ${u.to})` : `build ${u.to}`;
+    const what = u.version ? `TerminalOS ${u.version} (build ${u.to})` : `build ${u.to}`;
     const back = u.kind === 'rollback';
     c.report(u.chat, u.ok ? `${back ? 'Rolled back' : 'Updated'} to ${what}` : `The ${back ? 'rollback' : 'update'} did not install`,
-      u.ok ? back ? `ClaudeOS closed, went back to ${what} and opened again (it was build ${u.from}). Check that it works and tell me in a line or two.`
-        : `ClaudeOS closed, installed ${what} and opened again (it was build ${u.from}). Check that it works, finish the shipping steps that come after installing, and tell me in a line or two.`
-        : `The installer failed, so ClaudeOS is still on build ${u.to}. Read update.log in the ClaudeOS data folder, tell me why in a line or two, and fix it if you can.`, 'update');
+      u.ok ? back ? `TerminalOS closed, went back to ${what} and opened again (it was build ${u.from}). Check that it works and tell me in a line or two.`
+        : `TerminalOS closed, installed ${what} and opened again (it was build ${u.from}). Check that it works, finish the shipping steps that come after installing, and tell me in a line or two.`
+        : `The installer failed, so TerminalOS is still on build ${u.to}. Read update.log in the TerminalOS data folder, tell me why in a line or two, and fix it if you can.`, 'update');
   } catch (e) { console.error('Could not reopen the chat after the update:', e.message); }
 }
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`ClaudeOS running at ${PAGE_URL}  (data: ${DATA})`);
+  console.log(`TerminalOS running at ${PAGE_URL}  (data: ${DATA})`);
   resumeAfterUpdate();
   if (IS_DESKTOP) desktopEvent('desktop-ready', { url: PAGE_URL, settings: desktop.settings() });
   if (process.argv.includes('--open')) openPage(PAGE_URL);
@@ -1239,9 +1248,9 @@ server.listen(PORT, '127.0.0.1', () => {
   }
 });
 server.on('error', err => {
-  if (IS_DESKTOP) { desktopEvent('desktop-error', { message: err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Quit the previous ClaudeOS app, then try again.` : err.message }); return quit(); }
+  if (IS_DESKTOP) { desktopEvent('desktop-error', { message: err.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Quit the previous TerminalOS app, then try again.` : err.message }); return quit(); }
   if (err.code === 'EADDRINUSE') {
-    console.log(`ClaudeOS is already running at http://localhost:${PORT}`);
+    console.log(`TerminalOS is already running at http://localhost:${PORT}`);
     // double-clicking ClaudeOS.exe again just brings the page back
     const bye = () => setTimeout(() => process.exit(0), 500);
     if (IS_EXE) showWindow(PAGE_URL, { appWindow: desktop.settings().appWindow }, bye); else bye();

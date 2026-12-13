@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 
 const job = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-process.title = job.title || 'ClaudeOS benchmark';
+process.title = job.title || 'TerminalOS benchmark';
 process.stdout.write(`\x1b]0;${process.title}\x07`);
 try { fs.writeFileSync(job.pidFile, String(process.pid)); } catch { /* the benchmark can still find the session by its tag */ }
 const env = { ...process.env, ...(job.env || {}) };

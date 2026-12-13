@@ -1,4 +1,4 @@
-// Draws the ClaudeOS icon, a glowing cloud of memory dots around a bright core on the page's
+// Draws the TerminalOS icon, a glowing cloud of memory dots around a bright core on the page's
 // night background, and writes assets/icon.ico (16 to 256 px) and public/favicon.png.
 // Run with `npm run icon`; the build embeds assets/icon.ico in ClaudeOS.exe.
 import fs from 'node:fs';
