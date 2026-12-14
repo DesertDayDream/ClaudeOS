@@ -697,7 +697,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (mentioned.length) prompt += `\n\n(Files the user mentioned with @: ${mentioned.join(', ')})`;
       if (attached.length) prompt += `\n\nAttached (saved in the brain folder; images are already included, read the other files with your tools):\n${attached.map(f => `- ${path.join(cwd, f.path)}`).join('\n')}`;
       const images = attached.filter(f => IMAGES[path.extname(f.path).toLowerCase()]).map(f => path.join(cwd, f.path));
-      run = { live: null, codex: null, reply, asked, agents: new Map(), pending: new Map(), streamed: new Set(), items: new Set(), current: null, stopped: false, wrap, fromParent, onComplete, first: null, last: null, result: null, usage: null, engine: eng };
+      run = { live: null, codex: null, reply, asked, agents: new Map(), pending: new Map(), streamed: new Set(), items: new Set(), current: null, stopped: false, wrap, fromParent, onComplete, first: null, last: null, result: null, usage: null, engine: eng,
+        activity: `${eng}-${id}-${Date.now()}` };
+      // Claude's hook logs its own tasks; for every other agent the chat logs them, so the office shows who ran what
+      logRun({ type: 'task', prompt: clip(asked.text, 160) });
       send1({ kind: 'busy', busy: true, any: true });
       save();
       listChanged();
@@ -781,7 +784,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (run.items.has(item.id)) return;
       let line = null;
       const skill = item.type === 'command_execution' && codexSkill(item.command);
-      if (skill) line = skillEntry(skill, crewNow());
+      if (skill) { line = skillEntry(skill, crewNow()); logRun({ type: 'skill', skill }); }
       else if (item.type === 'command_execution') line = `Shell: ${clip(shortCommand(item.command), 120)}`;
       else if (item.type === 'mcp_tool_call') line = toolSummary(`mcp__${item.server}__${item.tool}`, item.arguments || {});
       else if (item.type === 'web_search') line = `Web search: ${clip(item.query, 100)}`;
@@ -794,6 +797,13 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (!line) return;
       run.items.add(item.id);
       update({ tools: [...run.reply.tools, line] });
+    }
+
+    // a line in the activity log for a run Claude's hook doesn't see (Codex and the ACP agents), marked with
+    // the agent that really ran it: the office shows each employee in that agent's uniform at its building
+    function logRun(ev, r = run) {
+      if (!r?.activity) return;
+      try { fs.appendFileSync(activityFile, JSON.stringify({ ts: Date.now(), session: r.activity, cwd, agent: r.engine, ...ev }) + '\n'); } catch { /* the office just shows less */ }
     }
 
     // whose skills this chat can use: the team, or the employee whose desk this is
@@ -964,10 +974,12 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (!run.reply.error && hasSessionOf(run.engine || 'claude')) markSeen(run.engine || 'claude', run.reply.id);
       // a killed or failed run never reaches Claude's Stop hook, so close the task in the log here
       if ((run.stopped || run.reply.error) && state.sessionId && (!run.engine || run.engine === 'claude')) {
-        const ev = { ts: Date.now(), session: state.sessionId, cwd, type: 'stop', outcome: run.stopped ? 'stopped' : 'error',
+        const ev = { ts: Date.now(), session: state.sessionId, cwd, agent: 'claude', type: 'stop', outcome: run.stopped ? 'stopped' : 'error',
           result: run.stopped ? 'Stopped from the chat.' : String(run.reply.error).slice(0, 600) };
         try { fs.appendFileSync(activityFile, JSON.stringify(ev) + '\n'); } catch { /* the board just shows it as unfinished */ }
       }
+      logRun({ type: 'stop', outcome: run.stopped ? 'stopped' : run.reply.error ? 'error' : 'done',
+        result: clip(run.stopped ? 'Stopped from the chat.' : run.reply.error || run.reply.text, 600) });
       const handover = run.wrap && !run.stopped && !run.reply.error ? run.reply.text.trim() : '';
       // a side session's answer to the chat that started it goes back there
       const back = state.parent && run.fromParent

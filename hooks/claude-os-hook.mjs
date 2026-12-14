@@ -75,7 +75,7 @@ process.stdin.on('data', d => { input += d; });
 process.stdin.on('end', () => {
   try {
     const h = JSON.parse(input);
-    const base = { ts: Date.now(), session: h.session_id, cwd: h.cwd };
+    const base = { ts: Date.now(), session: h.session_id, cwd: h.cwd, agent: 'claude' };
     let ev = null;
     if (h.hook_event_name === 'UserPromptSubmit') {
       ev = { ...base, type: 'task', prompt: clip(ask(h.prompt), 160) };

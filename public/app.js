@@ -838,6 +838,10 @@ function addEmployee(skill, delay) {
     depthWrite: false, blending: THREE.AdditiveBlending }));
   aura.scale.setScalar(3.4);
   root.add(aura);
+  const uniform = buildUniform();
+  av.group.add(uniform.cap);
+  const agentBadge = badgeSprite();
+  body.add(agentBadge);
   const { station, screen, cabinet, cubicle } = buildStation(color, skill.source !== 'contractor');
   root.add(station);
   // the monitor opens their computer (activity and logs), the cabinet their files
@@ -860,7 +864,7 @@ function addEmployee(skill, delay) {
   }
   root.scale.setScalar(0.0001);
   empGroup.add(root);
-  employees.set(skill.id, { root, body, sphere, head, eyes, cubicle, label, brainIcon, bubble, appStrip, color, aura, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
+  employees.set(skill.id, { root, body, sphere, head, eyes, cubicle, label, brainIcon, bubble, appStrip, color, aura, uniform, agentBadge, shirtBase: new THREE.Color(color), awayAmt: 0, siteId: null, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
     slot: 0, busyAmt: 0, blinkAt: performance.now() + 1500 + Math.random() * 4000, phase: Math.random() * 6 });
 }
 
@@ -985,7 +989,7 @@ function layoutEmployees(org) {
   const width = Math.max(total, hive.w, 8);
   // frame the whole office, deep and wide, again whenever it grows or shrinks, until you move the view yourself
   // (the view left of the side panel is about as wide as it is tall, so width counts a bit more)
-  const span = Math.max(5.2 - TL.z, width * 1.25);
+  const span = Math.max(5.2 - TL.z, (width + 7) * 1.25); // (+ the agents' buildings on each side)
   if (!userMoved && framed !== span.toFixed(2)) {
     framed = span.toFixed(2);
     controls.target.copy(HOME);
@@ -995,9 +999,156 @@ function layoutEmployees(org) {
   const key = JSON.stringify([bounds, plan.map(p => [p.d.id, p.d.name, p.d.color, p.w, p.depth, p.angle.toFixed(3), p.members.length,
     p.d.projects.filter(x => x.status === 'active').map(x => x.name)])]);
   if (key !== roomsKey) { roomsKey = key; buildRooms(plan, bounds); }
+  officeBounds = bounds;
+  layoutAgentSites();
 }
 let framed = '', userMoved = false;
 controls.addEventListener('start', () => { userMoved = true; });
+
+// ---------- the agents' buildings ----------
+// One small building per agent this PC can run (Claude, Codex, Gemini…), along both sides of the office.
+// When an agent runs an employee's skill (the activity log says which agent loaded it: Claude's hook, or
+// the chat for every other agent), the employee walks over to that agent's building and wears its uniform:
+// a cap and shirt in the agent's colour and a badge naming it. A run whose agent isn't known (a queued
+// brief before any agent has picked it up) keeps the employee at their desk.
+const AGENT_COLORS = { claude: 0xd97757, codex: 0x10a37f, gemini: 0x4285f4, antigravity: 0x8b6cf6, copilot: 0x8957e5, cursor: 0xb8bcc6, opencode: 0xf5a524, qwen: 0x615ced };
+const agentColor = id => AGENT_COLORS[id] ?? new THREE.Color().setHSL((hashSeed(id) % 360) / 360, 0.6, 0.6).getHex();
+let agentInfo = [{ id: 'claude', name: 'Claude', status: 'ready' }];
+const agentLabel = id => agentInfo.find(a => a.id === id)?.name || (id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : id);
+const busyAgent = id => work.busy.get(id)?.agents?.[id] || null;
+const agentSites = new Map(); // agent id -> { group, sign, info, out, center, door }
+let sitesKey = '', officeBounds = null;
+async function loadAgentInfo() {
+  const [acp, cx] = await Promise.all([api('/api/agents').catch(() => null), api('/api/codex').catch(() => null)]);
+  const list = [{ id: 'claude', name: 'Claude', status: 'ready' }];
+  if (cx?.installed) list.push({ id: 'codex', name: 'Codex', status: cx.signedIn === false ? 'not signed in' : 'ready' });
+  for (const a of acp?.agents || []) if (a.installed) list.push({ id: a.id, name: a.name, status: a.signedIn === false ? 'not signed in' : 'ready' });
+  agentInfo = list;
+  layoutAgentSites();
+}
+events.addEventListener('open', loadAgentInfo);
+events.addEventListener('accounts', loadAgentInfo);
+const SITE = { w: 3.2, h: 2.3, d: 2.6 };
+function layoutAgentSites() {
+  if (!officeBounds) return;
+  // the installed agents, and any other one that's running a skill right now
+  const list = [...agentInfo];
+  for (const id of employees.keys()) { const a = busyAgent(id); if (a && !list.some(x => x.id === a)) list.push({ id: a, name: agentLabel(a), status: 'ready' }); }
+  const b = officeBounds, key = JSON.stringify([b, list.map(a => [a.id, a.name, a.status])]);
+  if (key === sitesKey) return;
+  sitesKey = key;
+  for (const s of agentSites.values()) { building.remove(s.group); disposeTree(s.group); }
+  agentSites.clear();
+  list.forEach((a, i) => {
+    const left = i % 2 === 0, row = Math.floor(i / 2);
+    const x = left ? b.x0 - 3.2 : b.x1 + 3.2, z = b.z1 - 3 - row * 5;
+    const site = buildAgentSite(a);
+    site.group.position.set(x, FLOOR_Y, z);
+    site.group.rotation.y = left ? Math.PI / 2 : -Math.PI / 2; // its door (+z) faces the office
+    building.add(site.group);
+    const out = new THREE.Vector3(left ? 1 : -1, 0, 0);
+    agentSites.set(a.id, { ...site, info: a, out, center: new THREE.Vector3(x, 0.2, z),
+      door: new THREE.Vector3(x, -0.6, z).addScaledVector(out, SITE.d / 2 + 1.1) });
+  });
+}
+function buildAgentSite(a) {
+  const col = new THREE.Color(agentColor(a.id)), off = a.status !== 'ready';
+  const g = new THREE.Group();
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(SITE.w, SITE.h, SITE.d), new THREE.MeshStandardMaterial({ color: col, emissive: col,
+    emissiveIntensity: off ? 0.04 : 0.18, roughness: 0.6, transparent: true, opacity: off ? 0.3 : 0.8 }));
+  walls.position.y = SITE.h / 2;
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(walls.geometry), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: off ? 0.35 : 0.9, toneMapped: false }));
+  edges.position.y = SITE.h / 2;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(SITE.w * 0.78, 1, 4), new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.55), roughness: 0.7, transparent: true, opacity: off ? 0.35 : 1 }));
+  roof.position.y = SITE.h + 0.5;
+  roof.rotation.y = Math.PI / 4;
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.45), new THREE.MeshBasicMaterial({ color: 0x14172a }));
+  door.position.set(0, 0.73, SITE.d / 2 + 0.01);
+  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12), new THREE.MeshBasicMaterial({ color: col, toneMapped: false, transparent: true, opacity: off ? 0.3 : 1 }));
+  lamp.position.set(0, 1.62, SITE.d / 2 + 0.01);
+  const sign = siteSign();
+  sign.position.set(0, SITE.h + 1.75, 0);
+  g.add(walls, edges, roof, door, lamp, sign);
+  drawSiteSign(sign, a, 0);
+  return { group: g, sign };
+}
+// the agent's name over its building, with whether it's ready and how many employees are in
+function siteSign() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 160;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  s.scale.set(3.6, 1.12, 1);
+  s.userData = { canvas: c, key: '' };
+  return s;
+}
+function drawSiteSign(sprite, a, n) {
+  const line = n ? $t('{} working here', n) : $t(a.status); // (an agent at work is plainly reachable)
+  const key = a.name + '|' + line;
+  if (sprite.userData.key === key) return;
+  sprite.userData.key = key;
+  const c = sprite.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = 'rgba(14,17,30,0.82)';
+  g.strokeStyle = hex(agentColor(a.id));
+  g.lineWidth = 5;
+  g.beginPath(); g.roundRect(16, 12, c.width - 32, c.height - 24, 26); g.fill(); g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 50px system-ui, Segoe UI, sans-serif';
+  g.fillStyle = hex(agentColor(a.id));
+  g.fillText(a.name.length > 16 ? a.name.slice(0, 15) + '…' : a.name, c.width / 2, 62);
+  g.font = '30px system-ui, Segoe UI, sans-serif';
+  g.fillStyle = a.status !== 'ready' && !n ? '#f0a35e' : '#c9cee8';
+  g.fillText(line, c.width / 2, 112);
+  sprite.material.map.needsUpdate = true;
+}
+// an employee's uniform: a cap in the agent's colour (the shirt changes colour too)
+const UNIFORM_GEO = { cap: new THREE.SphereGeometry(0.49, 32, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), brim: new THREE.CylinderGeometry(0.3, 0.3, 0.035, 24, 1, false, -Math.PI / 2, Math.PI) };
+function buildUniform() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.12 });
+  const cap = new THREE.Group();
+  const dome = new THREE.Mesh(UNIFORM_GEO.cap, mat);
+  dome.rotation.x = -0.12;
+  const brim = new THREE.Mesh(UNIFORM_GEO.brim, mat);
+  brim.position.set(0, 0.17, 0.36);
+  brim.rotation.x = 0.12;
+  brim.scale.set(1.25, 1, 1.1);
+  cap.add(dome, brim);
+  cap.position.y = 0.33;
+  cap.visible = false;
+  return { cap, mat };
+}
+// the badge over an employee in uniform: their name and the agent they're working for
+function badgeSprite() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 88;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0 }));
+  s.scale.set(3.2, 0.55, 1);
+  s.position.y = 1.25;
+  s.visible = false;
+  s.userData = { canvas: c, key: '' };
+  return s;
+}
+function drawBadge(sprite, who, agentId) {
+  const text = $t('{} · on {}', who, agentLabel(agentId));
+  if (sprite.userData.key === text + agentId) return;
+  sprite.userData.key = text + agentId;
+  const c = sprite.userData.canvas, g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  g.font = '600 38px system-ui, Segoe UI, sans-serif';
+  const label = text.length > 30 ? text.slice(0, 29) + '…' : text;
+  const w = Math.min(c.width - 8, g.measureText(label).width + 48), x = (c.width - w) / 2;
+  g.fillStyle = hex(agentColor(agentId));
+  g.beginPath(); g.roundRect(x, 10, w, 68, 34); g.fill();
+  g.fillStyle = '#10131f';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, c.width / 2, 45);
+  sprite.material.map.needsUpdate = true;
+}
+const siteLook = new THREE.Vector3(), agentTint = new THREE.Color();
 
 function disposeTree(o) {
   o.traverse(x => { x.geometry?.dispose(); x.material?.map?.dispose(); x.material?.dispose(); });
@@ -1165,7 +1316,7 @@ function deriveWork(activity, skills, grades = {}) {
     }
     if (ev.type === 'task' || !task) {
       task = { key: `${ev.session}:${ev.ts}`, prompt: ev.type === 'task' ? ev.prompt : '', start: ev.ts, last: ev.ts, end: 0,
-        outcome: '', result: '', files: [], tools: 0, bySkill: {}, skills: [], calledAs: {} };
+        outcome: '', result: '', files: [], tools: 0, bySkill: {}, skills: [], calledAs: {}, agents: {} };
       tasks.push(task);
       open.set(ev.session, task);
       latest.set(ev.session, task);
@@ -1181,6 +1332,8 @@ function deriveWork(activity, skills, grades = {}) {
       }
       if (!task.skills.includes(sk.id)) task.skills.push(sk.id);
       task.calledAs[sk.id] = ev.skill;
+      // the agent that really loaded the skill (Claude's hook, or the chat for the others); none: unknown
+      if (ev.agent) task.agents[sk.id] = ev.agent;
       load.set(sk.id, (load.get(sk.id) || 0) + 1);
     }
     if (ev.type === 'stop') {
@@ -1194,7 +1347,8 @@ function deriveWork(activity, skills, grades = {}) {
     t.status = t.end ? t.outcome : now - t.last > BUSY_WINDOW_MS ? 'unfinished' : 'working';
     t.grade = grades[t.key] || null; // how good the work was (grades.mjs)
     for (const id of t.skills) {
-      if (t.status === 'working' && !busy.has(id)) busy.set(id, t);
+      // a run whose agent is known beats one that isn't (a brief's own entry names no agent)
+      if (t.status === 'working' && (!busy.has(id) || (t.agents[id] && !busy.get(id).agents?.[id]))) busy.set(id, t);
       if (!runs.has(id)) runs.set(id, []);
       runs.get(id).push(t);
     }
@@ -2533,7 +2687,7 @@ canvas.addEventListener('pointermove', ev => {
   if (!u) { tip.style.display = 'none'; canvas.style.cursor = ''; return; }
   canvas.style.cursor = 'pointer';
   let title, sub;
-  if (u.kind === 'employee') { const s = employees.get(u.id).data; title = `${employeeName(s)} · ${s.name}${u.view === 'computer' ? ' · computer' : u.view === 'cabinet' ? ' · file cabinet' : ''}`; const b = work.busy.get(s.id); sub = b ? 'Working on: ' + (b.prompt || 'a task') : `${work.load.get(s.id) || 0} jobs done`; }
+  if (u.kind === 'employee') { const s = employees.get(u.id).data; title = `${employeeName(s)} · ${s.name}${u.view === 'computer' ? ' · computer' : u.view === 'cabinet' ? ' · file cabinet' : ''}`; const b = work.busy.get(s.id); const ag = busyAgent(s.id); sub = b ? 'Working on: ' + (b.prompt || 'a task') + (ag ? ` · on ${agentLabel(ag)}` : '') : `${work.load.get(s.id) || 0} jobs done`; }
   else if (u.kind === 'manager') { title = 'Manager · briefs & splits the work'; sub = bossLine() || 'Talk to the Manager in the Chat tab. Queue requests there to brief the team on several at once.'; }
   else if (u.kind === 'dept') { const d = deptById(u.id.slice(5)); if (!d) return; title = `${d.name} department`; sub = `${d.employees.filter(id => employees.has(id)).length} people · ${d.projects.filter(p => p.status === 'active').length} active projects. Click to open it.`; }
   else if (u.kind === 'linked') { title = `${u.memory.name} · ${u.brain.name}`; sub = u.memory.description; }
@@ -2597,6 +2751,10 @@ function animate() {
   cloud.updateMatrixWorld();
   brainWorld.copy(TL).setY(TL.y + 0.8);
   brainLight.position.copy(brainWorld);
+  // who is at each agent's building (their place in the line there), and the count on its sign
+  const sitePeople = new Map();
+  for (const e of employees.values()) if (e.siteId) { if (!sitePeople.has(e.siteId)) sitePeople.set(e.siteId, []); sitePeople.get(e.siteId).push(e.data.id); }
+  for (const [id, s] of agentSites) drawSiteSign(s.sign, s.info, (sitePeople.get(id) || []).filter(x => busyAgent(x) === id).length);
   for (const e of employees.values()) {
     const age = (now - e.born) / 1000;
     if (age < 0) continue;
@@ -2636,6 +2794,30 @@ function animate() {
         }
       }
     }
+    // an agent running their skill: over to its building in its uniform, and back to the desk when done
+    const agent = busy ? busyAgent(e.data.id) : null;
+    if (agent && agentSites.has(agent)) e.siteId = agent;
+    e.awayAmt += ((agent && agentSites.has(agent) ? 1 : 0) - e.awayAmt) * Math.min(1, dt * 0.9);
+    const site = e.siteId && agentSites.get(e.siteId);
+    if (site && e.awayAmt > 0.003) {
+      const line = sitePeople.get(e.siteId) || [], n = Math.max(1, line.length), k = Math.max(0, line.indexOf(e.data.id));
+      visitSpot.copy(site.door);
+      visitSpot.z += (k - (n - 1) / 2) * 1.25;
+      visitSpot.sub(e.home).divideScalar(e.root.scale.x);
+      const f = e.awayAmt * e.awayAmt * (3 - 2 * e.awayAmt);
+      e.body.position.lerp(visitSpot, f);
+      e.body.position.y += Math.sin(f * Math.PI) * 1.2;
+      if (f > 0.85) look = siteLook.copy(site.center);
+    } else if (!agent) e.siteId = null;
+    // the uniform: the agent's colour on the shirt and cap while they work for it
+    const dressed = !!e.siteId && e.awayAmt > 0.5;
+    agentTint.set(dressed ? agentColor(e.siteId) : e.shirtBase);
+    e.sphere.material.color.lerp(agentTint, Math.min(1, dt * 4));
+    e.sphere.material.emissive.lerp(agentTint, Math.min(1, dt * 4));
+    e.uniform.cap.visible = dressed;
+    if (dressed) { e.uniform.mat.color.copy(agentTint); e.uniform.mat.emissive.copy(agentTint); drawBadge(e.agentBadge, employeeName(e.data), e.siteId); }
+    e.agentBadge.material.opacity = e.siteId ? Math.min(1, e.awayAmt * 1.4) : 0;
+    e.agentBadge.visible = e.agentBadge.material.opacity > 0.01;
     // a colleague at your desk: turn to them (unless you're busy)
     const guest = e.visitor && now < e.visitor.until && employees.get(e.visitor.id);
     if (guest && !busy) look = guest.body.getWorldPosition(visitLook);

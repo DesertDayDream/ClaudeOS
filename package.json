@@ -1,6 +1,6 @@
 {
   "name": "claude-os",
-  "version": "0.3.68",
+  "version": "0.3.69",
   "private": true,
   "type": "module",
   "description": "TerminalOS: the home for all your AI agents (Claude, Codex, Gemini, Copilot, Cursor and any ACP agent), with a shared brain you can see.",
@@ -13,7 +13,7 @@
     "desktop:finish": "node scripts/finish-desktop.mjs",
     "test:desktop": "node --test --test-isolation=none desktop/*.test.cjs",
     "test:desktop-backend": "node scripts/test-desktop-backend.mjs",
-    "test:codex": "node --test --test-isolation=none tests/acp.test.mjs tests/codex-app-server.test.mjs tests/codex-desk.test.mjs tests/codex-integrations.test.mjs",
+    "test:codex": "node --test --test-isolation=none tests/acp.test.mjs tests/codex-app-server.test.mjs tests/codex-desk.test.mjs tests/codex-integrations.test.mjs tests/agent-office.test.mjs",
     "test:benchmark": "node scripts/build-benchmark.mjs && node --test --test-isolation=none tests/benchmark.test.mjs",
     "test:models": "node --test --test-isolation=none tests/model-routing.test.mjs tests/warm-queue.test.mjs tests/push-now.test.mjs tests/parity.test.mjs tests/memory-compact.test.mjs tests/spanish-mode.test.mjs tests/memory-dir.test.mjs",
     "icon": "node scripts/make-icon.mjs",

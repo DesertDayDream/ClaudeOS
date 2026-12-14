@@ -1149,5 +1149,7 @@
  "{} doesn't report its plan limits to other apps. Check them in {}'s own app or website.": "{} no informa los límites de su plan a otras apps. Revísalos en la app o el sitio web de {}.",
  "{} limits: see its own app": "Límites de {}: revisa su propia app",
  "Rename this brain (its folder keeps its name)": "Cambiar el nombre de este cerebro (su carpeta conserva el nombre)",
- "New name for \"{}\" (its folder keeps its name):": "Nuevo nombre para \"{}\" (su carpeta conserva el nombre):"
+ "New name for \"{}\" (its folder keeps its name):": "Nuevo nombre para \"{}\" (su carpeta conserva el nombre):",
+ "{} working here": "{} trabajando aquí",
+ "{} · on {}": "{} · en {}"
 }

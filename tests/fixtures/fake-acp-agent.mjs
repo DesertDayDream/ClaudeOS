@@ -39,6 +39,11 @@ export function createFakeAgent(out, env = process.env) {
       const text = p.prompt.find(b => b.type === 'text').text, images = p.prompt.filter(b => b.type === 'image').length;
       update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Got "${text}" with ${images} image(s). ` } });
       if (text === 'hang') return; // waits to be cancelled
+      if (text.includes('use a skill')) {
+        // opens a skill the way agents without a Skill tool do: by reading its SKILL.md
+        update(s, { sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Read skill', kind: 'execute', status: 'completed', rawInput: { command: 'cat .claude/skills/researcher/SKILL.md' } });
+        return send({ id: m.id, result: { stopReason: 'end_turn' } });
+      }
       update(s, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Thinking it over.' } });
       update(s, { sessionUpdate: 'usage_update', used: 1234, size: 100000, cost: { amount: 0.05, currency: 'USD' } });
       update(s, { sessionUpdate: 'subagent_update', sessionId: 'sub-1', title: 'Explorer', description: 'Looks around', state: 'running' });
