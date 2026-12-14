@@ -76,7 +76,8 @@ function popOut(at) {
 }
 function dock() { win = null; applyWin(); saveWin(); }
 popBtn.addEventListener('click', () => (win ? dock() : popOut()));
-popBtn.addEventListener('pointerdown', e => e.stopPropagation());
+// the bar's buttons are buttons, not a place to grab the window
+document.getElementById('asideCtl').addEventListener('pointerdown', e => e.stopPropagation());
 // dragging the bar moves the window; dragging it while docked tears the chat off into a window
 bar.addEventListener('pointerdown', e => {
   if (e.button !== 0 || narrow()) return;
@@ -99,7 +100,33 @@ bar.addEventListener('pointerdown', e => {
   bar.addEventListener('pointerup', up, { once: true });
   bar.addEventListener('pointercancel', up, { once: true });
 });
-bar.addEventListener('dblclick', e => { if (e.target !== popBtn && !narrow()) (win ? dock() : popOut()); });
+bar.addEventListener('dblclick', e => { if (!e.target.closest('#asideCtl') && !narrow()) (win ? dock() : popOut()); });
+
+// Minimize (title bar only), full screen (the chat fills the window) and close (💬 Chat brings it back),
+// remembered on this PC
+const STATE_KEY = 'claudeos.chatState';
+const minBtn = document.getElementById('asideMin'), maxBtn = document.getElementById('asideMax');
+const closeBtn = document.getElementById('asideClose'), reopenBtn = document.getElementById('chatReopen');
+// a chat window of its own has the OS's own buttons, so it ignores these
+let view = root.classList.contains('solo-chat') ? '' : localStorage.getItem(STATE_KEY) || '';
+function applyView() {
+  for (const k of ['min', 'max', 'closed']) root.classList.toggle(`chat-${k}`, view === k);
+  minBtn.textContent = view === 'min' ? '▭' : '–';
+  minBtn.title = view === 'min' ? $t('Restore the chat') : $t('Minimize: fold the chat down to its title bar');
+  maxBtn.textContent = view === 'max' ? '❐' : '□';
+  maxBtn.title = view === 'max' ? $t('Restore the chat to its size') : $t('Full screen: the chat fills the whole window');
+  reopenBtn.hidden = view !== 'closed';
+  if (root.classList.contains('solo-chat')) return;
+  if (view) localStorage.setItem(STATE_KEY, view); else localStorage.removeItem(STATE_KEY);
+}
+const setView = v => { view = view === v ? '' : v; applyView(); };
+minBtn.addEventListener('click', () => setView('min'));
+maxBtn.addEventListener('click', () => setView('max'));
+closeBtn.addEventListener('click', () => setView('closed'));
+reopenBtn.addEventListener('click', () => { view = ''; applyView(); document.getElementById('input')?.focus(); });
+// a minimized chat opens again from a click on its title bar
+bar.addEventListener('click', e => { if (view === 'min' && !e.target.closest('#asideCtl')) { view = ''; applyView(); } });
+applyView();
 // edges and corners resize the floating window
 for (const edge of aside.querySelectorAll('.win-edge')) {
   edge.addEventListener('pointerdown', e => {

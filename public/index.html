@@ -53,8 +53,15 @@
   #asideBar i { width: 46px; height: 4px; border-radius: 2px; background: var(--line); }
   #asideBar:hover i { background: #d97757; }
   #asideBar.drag { cursor: grabbing; }
-  #asidePop { position: absolute; right: 8px; top: 1px; height: 16px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--dim); font: 11px/16px inherit; font-family: inherit; cursor: pointer; }
-  #asidePop:hover { color: var(--text); background: rgba(255,255,255,.08); }
+  /* the chat panel's window controls: new window, pop out, minimize, full screen, close */
+  #asideCtl { position: absolute; right: 6px; top: 1px; display: flex; gap: 2px; }
+  #asideCtl button { height: 16px; padding: 0 7px; border: 0; border-radius: 5px; background: none; color: var(--dim); font: 11px/16px inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+  #asideCtl button.wc { min-width: 22px; padding: 0 5px; font-size: 12px; }
+  #asideCtl button:hover { color: var(--text); background: rgba(255,255,255,.08); }
+  #asideCtl button.close:hover { color: #fff; background: #d9443a; }
+  #chatReopen { position: fixed; right: 18px; bottom: 18px; z-index: 30; padding: 9px 16px; border-radius: 22px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+  #chatReopen:hover { border-color: #d97757; }
   .win-edge { display: none; position: absolute; z-index: 6; touch-action: none; }
   @media (min-width: 761px) {
     :root.chat-float body > aside { left: var(--win-x) !important; top: var(--win-y) !important; width: var(--win-w) !important; height: var(--win-h) !important;
@@ -62,7 +69,7 @@
     :root.chat-float #asideGrip { display: none; }
     :root.chat-float .win-edge { display: block; }
     :root.chat-float #asideBar { height: 22px; }
-    :root.chat-float #asidePop { top: 3px; }
+    :root.chat-float #asideCtl { top: 3px; }
     .win-edge[data-edge="n"] { top: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
     .win-edge[data-edge="s"] { bottom: 0; left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
     .win-edge[data-edge="e"] { right: 0; top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
@@ -77,7 +84,7 @@
     :root.chat-float #plugins { right: 16px; width: min(760px, calc(100vw - 32px)); }
     :root.chat-float #preview { right: 16px; width: min(820px, calc(100vw - 32px)); }
   }
-  @media (max-width: 760px) { #asidePop { display: none; } #asideBar { cursor: default; } }
+  @media (max-width: 760px) { #asidePop, #newWindow { display: none; } #asideBar { cursor: default; } }
   aside.bench-wide { width: max(var(--aside-w, 380px), 760px); }
   aside header { overflow-x: auto; flex-shrink: 0; display: flex; border-bottom: 1px solid var(--line); }
   aside header button { flex: 1; min-width: max-content; padding-left: 8px !important; padding-right: 8px !important; background: none; border: 0; color: var(--dim); padding: 12px 0; font: inherit; cursor: pointer; }
@@ -1039,14 +1046,15 @@
     --mf-strip: linear-gradient(180deg, #1a2742 0%, #141f36 100%); --mf-hot: linear-gradient(180deg, rgba(255,214,120,.28) 0%, rgba(255,190,70,.18) 100%); --mf-hotline: rgba(255,200,90,.55);
     background: linear-gradient(180deg, #16223b 0%, #111a2f 100%); box-shadow: 0 12px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); }
   /* the title bar: glossy, with the window's title; drag it to float the window as before */
-  :root[data-theme] #asideBar { height: 28px; justify-content: flex-start; padding: 0 92px 0 10px; background: var(--mf-bar); border-bottom: 1px solid var(--mf-line); }
+  :root[data-theme] #asideBar { height: 28px; justify-content: flex-start; padding: 0 300px 0 10px; background: var(--mf-bar); border-bottom: 1px solid var(--mf-line); }
   :root[data-theme] #asideBar > i { display: none; }
   #asideBar .wtitle { display: none; }
   :root[data-theme] #asideBar .wtitle { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--mf-ink); font-size: 12px; }
   #asideBar .wtitle b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wicon { flex: none; width: 16px; height: 14px; position: relative; border-radius: 8px 8px 8px 3px; background: linear-gradient(160deg, #9fe3ff 0%, #2f9be0 55%, #1d6fc0 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 1px 1px rgba(0,40,90,.35); }
   .wicon::after { content: ""; position: absolute; right: -5px; bottom: -3px; width: 10px; height: 9px; border-radius: 5px 5px 2px 5px; background: linear-gradient(160deg, #c8f59b 0%, #58c23a 60%, #2f9a1e 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.8); }
-  :root[data-theme] #asidePop { top: 6px; color: var(--mf-ink); }
+  :root[data-theme] #asideCtl { top: 6px; }
+  :root[data-theme] #asideCtl button { color: var(--mf-ink); }
   /* the tabs: a toolbar of big icons with their names under them */
   :root[data-theme] aside header { background: var(--mf-strip); border-bottom: 1px solid var(--mf-line); padding: 3px 4px; gap: 2px; }
   :root[data-theme] aside header button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 6px !important; font-size: 11px; color: var(--mf-ink); border: 1px solid transparent; border-radius: 4px; box-shadow: none; font-weight: 400; }
@@ -1199,11 +1207,18 @@
   :root[data-theme="dark"] #pvDockBtn .pv-x { border-color: #2d4469; }
   /* a chat window of its own: only the chat, filling the window */
   html.solo-chat #scene, html.solo-chat .hud, html.solo-chat #projectBar, html.solo-chat .ops-panel, html.solo-chat #opsStream,
-  html.solo-chat aside > header, html.solo-chat #asideBar, html.solo-chat #asideGrip, html.solo-chat .win-edge, html.solo-chat #asidePop { display: none !important; }
+  html.solo-chat aside > header, html.solo-chat #asideBar, html.solo-chat #asideGrip, html.solo-chat .win-edge, html.solo-chat #asidePop, html.solo-chat #chatReopen { display: none !important; }
   html.solo-chat aside { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important;
     transform: none !important; border-radius: 0 !important; margin: 0 !important; }
   html.solo-chat aside > .tab, html.solo-chat #newWindow { display: none !important; }
   html.solo-chat aside > #chat { display: flex !important; flex-direction: column; flex: 1; min-height: 0; }
+  /* the chat panel minimized (title bar only), full screen, or closed (💬 Chat brings it back) */
+  :root.chat-min body > aside > :not(#asideBar) { display: none !important; }
+  :root.chat-min body > aside { bottom: auto !important; height: auto !important; min-height: 0 !important; }
+  :root.chat-max body > aside { left: 0 !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: auto !important;
+    max-width: none !important; border-radius: 0 !important; z-index: 25 !important; }
+  :root.chat-max body > aside > .win-edge, :root.chat-max #asideGrip { display: none !important; }
+  :root.chat-closed body > aside { display: none !important; }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -1237,9 +1252,10 @@
 <section class="ops-panel" id="opsLeft" aria-label="Your brain"><h2>Your brain</h2><h3>Memory</h3><div id="opsMemory" class="ops-memory"></div><h3>Ground rules</h3><p id="opsFoundationStatus" class="ops-muted">Loading…</p><details><summary>Read the ground rules</summary><pre id="opsFoundations"></pre></details><h3>Work in progress</h3><div id="opsQueue" aria-live="polite">Loading…</div></section>
 <section class="ops-panel" id="opsRight" aria-label="Your team"><h2>Your team</h2><p class="ops-muted">Ranked by how you rated their work</p><div id="opsRoster"></div></section>
 <section id="opsStream" aria-label="What the team is doing"><div id="opsGrip" title="Drag to make the chat taller or shorter (double-click: back to normal)"></div><h2>What the team is doing <span id="opsStreamState"></span></h2><div id="opsTicker" role="log" aria-live="off">Nothing running right now.</div></section>
+<button type="button" id="chatReopen" hidden title="Open the chat again">💬 Chat</button>
 <aside>
   <div id="asideGrip" title="Drag to make the panel wider (double-click: back to normal)"></div>
-  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><span class="wtitle"><span class="wicon" aria-hidden="true"></span><b>Manager - Conversation</b></span><i aria-hidden="true"></i><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button></div>
+  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><span class="wtitle"><span class="wicon" aria-hidden="true"></span><b>Manager - Conversation</b></span><i aria-hidden="true"></i><span id="asideCtl"><button type="button" id="newWindow" title="Open a new chat in a window of its own, to watch two chats answer at the same time">⧉ New window</button><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button><button type="button" class="wc" id="asideMin" title="Minimize: fold the chat down to its title bar">–</button><button type="button" class="wc" id="asideMax" title="Full screen: the chat fills the whole window">□</button><button type="button" class="wc close" id="asideClose" title="Close the chat (the 💬 Chat button brings it back)">✕</button></span></div>
   <div class="win-edge" data-edge="n"></div><div class="win-edge" data-edge="s"></div><div class="win-edge" data-edge="e"></div><div class="win-edge" data-edge="w"></div>
   <div class="win-edge" data-edge="ne"></div><div class="win-edge" data-edge="nw"></div><div class="win-edge" data-edge="se"></div><div class="win-edge" data-edge="sw"></div>
   <header>
@@ -1301,7 +1317,6 @@
         <button type="button" class="btn" id="boardBtn" title="Whiteboard: sketch a visual change (or draw on a screenshot) and attach it">✏️</button>
         <button type="button" class="btn" id="wrapChat" title="Save what matters to the brain's memory, then start a fresh, cheaper chat that gets a short handover">Wrap up</button>
         <button type="button" class="btn" id="newChat" title="Start a fresh conversation">New chat</button>
-        <button type="button" class="btn" id="newWindow" title="Open a new chat in a window of its own, to watch two chats answer at the same time">⧉ New window</button>
         <button type="button" class="btn" id="stop" hidden>Stop</button>
         <button type="button" class="btn" id="queueBtn" title="Save this request for the team without sending it yet. Queue several, then press Send to team: the Manager briefs them all at once and splits the work.">Queue</button>
         <button type="submit" class="btn primary" id="send" title="Enter to send · Shift+Enter for a new line">Send</button>
