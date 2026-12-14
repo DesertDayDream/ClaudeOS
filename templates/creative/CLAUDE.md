@@ -1,6 +1,6 @@
 # {{NAME}}
 
-This folder is a ClaudeOS brain: one Claude with a shared brain and a team of skills. The ClaudeOS app shows it live and lets you chat with it.
+This folder is a TerminalOS brain: one AI agent with a shared brain and a team of skills. The TerminalOS app shows it live and lets you chat with it.
 
 ## The shared brain
 Long-term memory lives in the `memory` MCP server (`brain/memory.jsonl`). Other agents (Codex, Claude Desktop) may read and write the same file.

@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClaudeOS Lab benchmark</title><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TerminalOS Lab benchmark</title><style>
 :root{color-scheme:dark;--bg:#13151c;--card:#1c202b;--line:#33394b;--dim:#a0a8ba;--text:#edf0f7;--accent:#96b3ff;--good:#7fd6a0;--warn:#f2c46d;--bad:#ff9c9c}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.5 system-ui}main{max-width:1100px;margin:auto;padding:20px}h1{font-size:23px;margin:0 0 6px}h2{font-size:16px;margin:18px 0 6px}p{margin:6px 0 12px}.dim,small{color:var(--dim)}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}button,select,input{font:inherit;padding:7px 11px;border-radius:7px;border:1px solid var(--line);color:var(--text);background:var(--card)}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}.primary{background:#315d44}a{color:var(--accent)}label{display:flex;gap:6px;align-items:center}.card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:12px 14px;margin:10px 0}.check{display:grid;grid-template-columns:16px 170px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.check:last-child{border-bottom:0}.dot{width:10px;height:10px;border-radius:50%;background:var(--dim)}.dot.ready{background:var(--good)}.dot.busy{background:var(--warn);animation:p 1s infinite alternate}@keyframes p{to{opacity:.3}}.dot.missing,.dot.stopped,.dot.broken{background:var(--bad)}.err{color:var(--bad)}.ok{color:var(--good)}.code{display:flex;gap:6px;margin-top:6px}.code input{flex:1;min-width:160px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-weight:500}.table{overflow:auto}#msg{color:var(--accent);white-space:pre-wrap}.verdict{font-size:15px;font-weight:600;margin:8px 0}@media(max-width:640px){.check{grid-template-columns:14px 1fr;}.check .act{grid-column:2}}
 .switch{display:flex;gap:6px;margin:0 0 14px;padding:4px;background:#0e1118;border:1px solid var(--line);border-radius:10px;width:max-content;max-width:100%;flex-wrap:wrap}.switch a{padding:8px 14px;border-radius:7px;color:var(--dim);text-decoration:none;font-weight:600}.switch a small{font-weight:400;margin-left:6px}.switch a:hover{color:var(--text);background:var(--card)}.switch a.on{color:var(--text);background:#2c3b63}
 </style></head><body><main>
 <nav class="switch" aria-label="Benchmark kind"><a href="/">Your setups<small>side by side, in their own windows</small></a><a href="/harbor" class="on" aria-current="page">Lab benchmark<small>Terminal-Bench, clean containers</small></a><a href="/history">History</a></nav>
 <h1>Lab benchmark</h1>
-<p class="dim">The method professional AI labs use (Harbor, the Terminal-Bench harness): ClaudeOS and plain Claude Code (what Claude Desktop runs) each do the same task several times, every attempt in a fresh container with the same model and effort. The results are checked automatically.</p>
+<p class="dim">The method professional AI labs use (Harbor, the Terminal-Bench harness): TerminalOS and plain Claude Code (what Claude Desktop runs) each do the same task several times, every attempt in a fresh container with the same model and effort. The results are checked automatically.</p>
 <p class="dim">Runs use your Claude subscription sign-in, never an API key. They count toward your plan's usage limits, so they run one at a time.</p>
 
 <h2>Setup</h2>
@@ -15,7 +15,7 @@
   <div class="row">
     <label>Task <select id="task"></select></label>
     <label>Attempts each <select id="trials"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option></select></label>
-    <label><input type="checkbox" id="c-claudeos" checked> ClaudeOS</label>
+    <label><input type="checkbox" id="c-claudeos" checked> TerminalOS</label>
     <label><input type="checkbox" id="c-claude-code" checked> Claude Code</label>
   </div>
   <div class="row"><button id="run" class="primary" disabled>Run benchmark</button><button id="stop" disabled>Stop</button></div>
@@ -30,8 +30,8 @@
 <details><summary>How to read the results</summary>
 <p><b>Solved</b>: every gate passes (the page loads, has the required hooks, no console errors, no external requests) and all behaviour tests pass in a real browser. <b>Score</b>: behaviour tests (65) and robustness checks (10), out of 100; the appearance judge isn't part of the lab run.</p>
 <p><b>API-price cost</b>: what the attempt's tokens would cost at Anthropic's API prices, as estimated by Claude Code. You pay nothing extra: this is the fairest single number for comparing efficiency, because cached input is much cheaper than fresh input and output costs most.</p>
-<p><b>Chance ClaudeOS is cheaper / better</b>: how often ClaudeOS comes out ahead when the attempts are resampled 2,000 times (bootstrap). Around 50% means no real difference. Look for 90% or more, and run more attempts if it's close.</p>
-<p>The ClaudeOS contestant gets what a ClaudeOS chat adds to Claude Code: the foundations in CLAUDE.md, the runtime context, the brain's instructions and skills, and the shared memory (a copy). ClaudeOS's desk tools (terminal, artifacts, approval cards) aren't in the container.</p>
+<p><b>Chance TerminalOS is cheaper / better</b>: how often TerminalOS comes out ahead when the attempts are resampled 2,000 times (bootstrap). Around 50% means no real difference. Look for 90% or more, and run more attempts if it's close.</p>
+<p>The TerminalOS contestant gets what a TerminalOS chat adds to Claude Code: the foundations in CLAUDE.md, the runtime context, the brain's instructions and skills, and the shared memory (a copy). TerminalOS's desk tools (terminal, artifacts, approval cards) aren't in the container.</p>
 </details>
 </main><script>
 const $=s=>document.querySelector(s);
@@ -61,7 +61,7 @@ function jobView(j){
   const by=j.summary?.by||{};const names=s.agents;
   const rows=Object.entries(by).map(([k,v])=>`<tr><td>${esc(v.name)}</td><td>${v.runs}</td><td>${v.solved}/${v.runs}</td><td>${num(v.score)}</td><td>${secs(v.seconds)}</td><td>${num(v.input)}</td><td>${num(v.cached)}</td><td>${num(v.output)}</td><td>${money(v.cost)}</td><td>${money(v.costPerSolved)}</td></tr>`).join('');
   const sum=j.summary||{};
-  const verdict=sum.cheaper==null?'Results appear after at least 2 finished attempts each.':`Chance ClaudeOS is cheaper: ${pct(sum.cheaper)} · chance it scores higher: ${pct(sum.better)}${Math.max(sum.cheaper,1-sum.cheaper)<.9?' · not a clear difference yet':''}`;
+  const verdict=sum.cheaper==null?'Results appear after at least 2 finished attempts each.':`Chance TerminalOS is cheaper: ${pct(sum.cheaper)} · chance it scores higher: ${pct(sum.better)}${Math.max(sum.cheaper,1-sum.cheaper)<.9?' · not a clear difference yet':''}`;
   const trials=j.trials.map(t=>`<tr><td>${esc(names[t.agent]||t.agent)} #${t.n}</td><td>${esc(t.status)}${t.error?` <span class="err" title="${esc(t.error)}">!</span>`:''}${t.note?` <span class="dim">${esc(t.note)}</span>`:''}</td><td>${t.solved?'<span class="ok">yes</span>':t.status==='done'?'no':'—'}</td><td>${num(t.score)}</td><td>${secs(t.seconds)}</td><td>${num(t.input)}</td><td>${num(t.cached)}</td><td>${num(t.output)}</td><td>${money(t.cost)}</td></tr>`).join('');
   return `<h2>${j.status==='running'?'Running':'Latest run'}: ${esc(j.task)} <small>${new Date(j.started).toLocaleString()} · ${esc(j.status)}${j.model?` · ${esc(j.model)}`:''}${j.effort?` · ${esc(j.effort)} effort`:''}</small></h2>
   <div class="card">${j.note?`<p class="${j.status==='failed'?'err':'dim'}">${esc(j.note)}</p>`:''}<div class="verdict">${verdict}</div>
@@ -71,7 +71,7 @@ function jobView(j){
 }
 function history(){
   const list=s.jobs||[];
-  $('#history').innerHTML=list.length?'<tr><th>Started</th><th>Task</th><th>Status</th><th>Attempts</th><th>ClaudeOS cheaper</th><th>ClaudeOS better</th></tr>'+list.map(j=>`<tr><td>${new Date(j.started).toLocaleString()}</td><td>${esc(j.task)}</td><td>${esc(j.status)}</td><td>${j.trials.filter(t=>t.status==='done').length}</td><td>${pct(j.summary?.cheaper)}</td><td>${pct(j.summary?.better)}</td></tr>`).join(''):'<tr><td class="dim">No lab runs yet.</td></tr>';
+  $('#history').innerHTML=list.length?'<tr><th>Started</th><th>Task</th><th>Status</th><th>Attempts</th><th>TerminalOS cheaper</th><th>TerminalOS better</th></tr>'+list.map(j=>`<tr><td>${new Date(j.started).toLocaleString()}</td><td>${esc(j.task)}</td><td>${esc(j.status)}</td><td>${j.trials.filter(t=>t.status==='done').length}</td><td>${pct(j.summary?.cheaper)}</td><td>${pct(j.summary?.better)}</td></tr>`).join(''):'<tr><td class="dim">No lab runs yet.</td></tr>';
 }
 async function refresh(){
   try{s=await api('/api/harbor');}catch(e){say(e.message,true);return;}

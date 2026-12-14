@@ -950,6 +950,15 @@ async function handleApi(req, res, url) {
   if (url.pathname === '/api/voice-typing') return json(res, 200, IS_DESKTOP ? await desktopRequest('desktop-voice-typing') : { error: 'Not the desktop app.' });
   if (url.pathname === '/api/open-file') return json(res, 200, await openFile(body.path, chat ? chat.chatFolder(chat.currentId()) : HOME));
   if (url.pathname === '/api/artifacts/delete') return json(res, 200, artifacts.remove(String(body.id || '')));
+  // a brain's name is only a label (its folder stays), so it can change while chats work
+  if (url.pathname === '/api/brains/rename') {
+    const name = String(body.name || '').replace(/\s+/g, ' ').trim();
+    if (!name || name.length > 60) return json(res, 200, { error: 'Give the brain a name of up to 60 characters.' });
+    const b = brains.update(String(body.id || ''), { name });
+    if (!b) return json(res, 200, { error: 'Unknown brain.' });
+    refresh();
+    return json(res, 200, { ok: true, name: b.name });
+  }
   if (url.pathname.startsWith('/api/brains/')) {
     if (anyBusy()) return json(res, 200, { error: 'Claude is still answering. Wait for it, or press Stop, before changing brains.' });
     try {

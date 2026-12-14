@@ -1,6 +1,6 @@
-// Built-in ClaudeOS benchmark: mounted at /benchmark on the authenticated app server.
-//   Pair buttons  -> fresh blank working folders + windows side by side (ClaudeOS left, the other app right, panel below)
-//   Run           -> starts ClaudeOS through its local API and pastes the same prompt into the other app
+// Built-in TerminalOS benchmark: mounted at /benchmark on the authenticated app server.
+//   Pair buttons  -> fresh blank working folders + windows side by side (TerminalOS left, the other app right, panel below)
+//   Run           -> starts TerminalOS through its local API and pastes the same prompt into the other app
 //   Live metrics  -> read from each app's own session log and from its working folder
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -24,7 +24,7 @@ const DRY_JUDGE = process.env.BENCH_NO_JUDGE === '1';
 const here = path.join(kit, 'panel');
 const PORT = port;
 const LIVE = path.resolve(process.env.BENCH_HOME || path.join(dataDir, 'benchmarks'));
-const DRY = process.env.BENCH_DRY === '1'; // tests: don't touch windows or the real ClaudeOS
+const DRY = process.env.BENCH_DRY === '1'; // tests: don't touch windows or the real TerminalOS
 const MAC = process.platform === 'darwin';
 const NOWIN = DRY || process.env.BENCH_NO_WINDOWS === '1'; // tests: don't move or type into windows
 
@@ -39,22 +39,22 @@ try { round = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { /* first
 const save = () => fs.writeFileSync(stateFile, JSON.stringify(round));
 if (round?.grading) { round.grading = null; round.gradeError = 'Grading was interrupted. Retry grading to finish.'; save(); }
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a);
-// Harbor: repeated, isolated runs of ClaudeOS and Claude Code in containers (setup and jobs from buttons)
+// Harbor: repeated, isolated runs of TerminalOS and Claude Code in containers (setup and jobs from buttons)
 const harbor = createHarbor({ kit, home: path.join(LIVE, 'harbor'), loadPty: harborDeps.loadPty, loadTask, log,
-  harness: harborDeps.harness || (() => ({ error: 'Harbor benchmarks need the ClaudeOS app.' })),
+  harness: harborDeps.harness || (() => ({ error: 'Harbor benchmarks need the TerminalOS app.' })),
   gradeWeb: async (...a) => (await webGrader()).gradeWeb(...a) });
 
 // ---------- the environments that can compete ----------
-// Every ClaudeOS brain (Claude or Codex engine), and the user's own Claude Code / Codex setup
+// Every TerminalOS brain (Claude or Codex engine), and the user's own Claude Code / Codex setup
 // (what Claude Desktop's Code tab and the Codex app run), each in a window of its own.
 function contestantList() {
   const e = environments ? environments() : { brains: [], claude: null, codex: null };
   const list = [];
-  for (const b of e.brains) list.push({ id: `claudeos:${b.id}`, name: `ClaudeOS · ${b.name}`, engine: 'claude', via: 'claudeos', brainId: b.id, active: b.active });
+  for (const b of e.brains) list.push({ id: `claudeos:${b.id}`, name: `TerminalOS · ${b.name}`, engine: 'claude', via: 'claudeos', brainId: b.id, active: b.active });
   if (e.claude) list.push({ id: 'desktop-claude', name: 'Claude Desktop settings', engine: 'claude', via: 'window',
     note: 'Claude Code with your own setup (plugins, MCP servers, skills, CLAUDE.md, sign-in), in its own window. The first time, answer its question about trusting the benchmark folder.' });
   if (e.codex) {
-    for (const b of e.brains) list.push({ id: `claudeos-codex:${b.id}`, name: `ClaudeOS · ${b.name} (Codex engine)`, engine: 'codex', via: 'claudeos', brainId: b.id });
+    for (const b of e.brains) list.push({ id: `claudeos-codex:${b.id}`, name: `TerminalOS · ${b.name} (Codex engine)`, engine: 'codex', via: 'claudeos', brainId: b.id });
     list.push({ id: 'desktop-codex', name: 'Codex settings', engine: 'codex', via: 'window', note: 'Codex with your own setup and ChatGPT sign-in, in its own window' });
   }
   return list;
@@ -84,7 +84,7 @@ function startWindow(side, text) {
   const job = { title: `Benchmark ${side.id}: ${side.name}`, command: cli.command, args: [...cli.args, ...args], env: cli.env || {}, cwd: side.dir, pidFile: winFile(side, 'pid') };
   fs.writeFileSync(winFile(side, 'json'), JSON.stringify(job));
   if (NOWIN) return 'DRY';
-  if (!launcher) throw new Error('This ClaudeOS build cannot open benchmark windows.');
+  if (!launcher) throw new Error('This TerminalOS build cannot open benchmark windows.');
   if (MAC) {
     // macOS: a .command file opens in a Terminal window of its own and runs the helper there
     const sh = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -154,7 +154,7 @@ function prepare(body = {}) {
   else if (start.startsWith('folder:')) {
     folder = path.resolve(start.slice(7));
     try { if (!fs.statSync(folder).isDirectory()) throw 0; } catch { return { error: `No such folder: ${folder}` }; }
-    if (inside(LIVE, folder) || inside(folder, LIVE)) return { error: "Pick a project folder outside ClaudeOS's benchmark folder." };
+    if (inside(LIVE, folder) || inside(folder, LIVE)) return { error: "Pick a project folder outside TerminalOS's benchmark folder." };
   } else if (start) return { error: 'Unknown starting files.' };
   // the same model, effort and permissions for both sides
   const ctx = context() || {};
@@ -162,7 +162,7 @@ function prepare(body = {}) {
   const options = { model: set.model ?? base.model ?? '', effort: set.effort ?? base.effort ?? '', codexModel: set.codexModel ?? base.codexModel ?? '', codexEffort: set.codexEffort ?? base.codexEffort ?? '' };
   for (const k of Object.keys(options)) if (!options[k]) delete options[k];
   const mode = String(set.mode ?? ctx.mode ?? '');
-  // two ClaudeOS chats can't work at once; a single app (an editor, a device) may need one at a time too
+  // two TerminalOS chats can't work at once; a single app (an editor, a device) may need one at a time too
   const order = A.via === 'claudeos' && B.via === 'claudeos' ? 'sequence' : body.order === 'sequence' ? 'sequence' : 'together';
   const repeats = Math.max(1, Math.min(10, Number(body.repeats) || 1));
   closeWindows(round);
@@ -453,7 +453,7 @@ function report(res, id) {
   const r = f.live ? record(f.r) : f.r;
   const evidence = JSON.stringify(r, null, 2);
   res.setHeader('content-disposition', `attachment; filename="benchmark-${r.runId}.html"`);
-  return send(res, 200, `<!doctype html><meta charset="utf-8"><title>ClaudeOS Benchmark</title><style>body{font:16px/1.6 system-ui;max-width:1000px;margin:40px auto;padding:20px}pre{white-space:pre-wrap;background:#f1f3f5;padding:20px}h1{font-size:28px}</style><h1>ClaudeOS Benchmark</h1><p>${esc(r.runId)} ? ${esc(r.verdict?.why || 'No final verdict')}</p><p>${esc(r.accounting)}</p><p>Scoring weights are provisional. A custom prompt without task checks does not receive a quality score. Settings in the competing app must be matched manually. This report contains local paths and your prompt; review before sharing.</p><h2>Prompt</h2><pre>${esc(r.prompt)}</pre><h2>Recorded evidence</h2><pre>${esc(evidence)}</pre>`, 'text/html; charset=utf-8');
+  return send(res, 200, `<!doctype html><meta charset="utf-8"><title>TerminalOS Benchmark</title><style>body{font:16px/1.6 system-ui;max-width:1000px;margin:40px auto;padding:20px}pre{white-space:pre-wrap;background:#f1f3f5;padding:20px}h1{font-size:28px}</style><h1>TerminalOS Benchmark</h1><p>${esc(r.runId)} ? ${esc(r.verdict?.why || 'No final verdict')}</p><p>${esc(r.accounting)}</p><p>Scoring weights are provisional. A custom prompt without task checks does not receive a quality score. Settings in the competing app must be matched manually. This report contains local paths and your prompt; review before sharing.</p><h2>Prompt</h2><pre>${esc(r.prompt)}</pre><h2>Recorded evidence</h2><pre>${esc(evidence)}</pre>`, 'text/html; charset=utf-8');
 }
 const monitor = setInterval(() => {
   try { if (round?.runId && !round.saved) { state(); advance().catch(e => log('benchmark next side', e.message)); } else repeat().catch(e => log('benchmark repeat', e.message)); }

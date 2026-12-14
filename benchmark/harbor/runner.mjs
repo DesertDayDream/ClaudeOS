@@ -17,7 +17,7 @@ const TOKEN_RE = /sk-ant-oat01-[A-Za-z0-9_-]{20,}/;
 const LIMIT_RE = /usage limit|limit reached|rate[_ ]limit|\b429\b|out of (?:extra )?usage/i;
 const AGENTS = {
   'claude-code': { name: 'Claude Code (as in Claude Desktop)', args: () => ['-a', 'claude-code'] },
-  claudeos: { name: 'ClaudeOS', args: (bundle, advisor) => ['-a', 'claudeos_agent:ClaudeOS', '--ak', `bundle=${bundle}`, ...(advisor ? ['--ak', `advisor=${advisor}`] : [])] },
+  claudeos: { name: 'TerminalOS', args: (bundle, advisor) => ['-a', 'claudeos_agent:ClaudeOS', '--ak', `bundle=${bundle}`, ...(advisor ? ['--ak', `advisor=${advisor}`] : [])] },
 };
 const win = process.platform === 'win32';
 const mac = process.platform === 'darwin';
@@ -89,7 +89,7 @@ export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, 
   let signin = null; // the Connect flow: { proc, url, buf, error }
   let jobs = [];
   try { jobs = JSON.parse(fs.readFileSync(jobsFile, 'utf8')); } catch { /* none yet */ }
-  for (const j of jobs) if (j.status === 'running') { j.status = 'stopped'; j.note = 'ClaudeOS closed while it ran.'; }
+  for (const j of jobs) if (j.status === 'running') { j.status = 'stopped'; j.note = 'TerminalOS closed while it ran.'; }
   let current = null; // { job, proc, stopped }
   const saveJobs = () => { fs.writeFileSync(jobsFile + '.tmp', JSON.stringify(jobs.slice(-30), null, 1)); fs.renameSync(jobsFile + '.tmp', jobsFile); };
   const changed = () => { try { onChange(); } catch { /* the page polls too */ } };
@@ -183,7 +183,7 @@ export function createHarbor({ kit, home, loadPty, harness, loadTask, gradeWeb, 
 
   async function claudeConnect() {
     if (signin) return { ok: true, already: true };
-    if (!loadPty) return { error: 'This ClaudeOS build has no terminal support.' };
+    if (!loadPty) return { error: 'This TerminalOS build has no terminal support.' };
     const pty = await loadPty();
     const env = { ...process.env };
     for (const k of STRIP) delete env[k];

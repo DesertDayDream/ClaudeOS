@@ -52,6 +52,7 @@ function renderMenu() {
       <span class="check">${b.id === current?.id ? '●' : ''}</span>
       <span class="nm">${esc(b.name)}${current?.links?.includes(b.id) ? ' <em class="lk">linked</em>' : ''}</span>
       ${current?.links?.includes(b.id) ? `<button class="btn mini" data-unlink="${esc(b.id)}" title="${$t.a('Unlink {} from {}', esc(b.name), esc(current.name))}">${$t.h('Unlink')}</button>` : ''}
+      <button class="rm" data-rn="${esc(b.id)}" title="${$t.a('Rename this brain (its folder keeps its name)')}">✎</button>
       <button class="rm" data-rm="${esc(b.id)}" title="${$t.a('Remove from this list (the folder stays)')}">×</button>
       <span class="pt">${esc(b.path)}</span>
     </div>`).join('') + `
@@ -86,6 +87,16 @@ menu.addEventListener('click', async e => {
       toast($t('Unlinked {} from {}', target.name, source.name), $t('Both brains and their files stay in place.'));
     } catch (err) { alert($t('Could not unlink brain: {}', err.message)); }
     finally { unlink.disabled = false; }
+    return;
+  }
+  const rn = e.target.closest('[data-rn]');
+  if (rn) {
+    e.stopPropagation();
+    const b = list.find(x => x.id === rn.dataset.rn);
+    const name = b && prompt($t('New name for "{}" (its folder keeps its name):', b.name), b.name);
+    if (!name || name.trim() === b.name) return;
+    const r = await api('/api/brains/rename', { id: b.id, name });
+    if (r.error) alert(r.error);
     return;
   }
   const rm = e.target.closest('[data-rm]');

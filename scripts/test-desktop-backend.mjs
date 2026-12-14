@@ -120,6 +120,12 @@ try {
   assert.ok(fs.existsSync(path.join(peerFolder, 'brain', 'memory.jsonl')));
   assert.match((await api('/api/handoff', { brain: peer.id, task: 'must be rejected' })).value.error, /isn't linked/);
   console.log('PASS: unlink removes access, keeps both brains and files, and preserves the reverse link.');
+  // renaming a brain changes only its label, even while a chat works
+  assert.match((await api('/api/brains/rename', { id: peer.id, name: '  ' })).value.error, /name/);
+  assert.equal((await api('/api/brains/rename', { id: peer.id, name: 'Peer  Renamed' })).value.name, 'Peer Renamed');
+  assert.equal((await api('/api/state')).value.brains.find(b => b.id === peer.id).name, 'Peer Renamed');
+  assert.ok(fs.existsSync(peerFolder));
+  console.log('PASS: rename a brain: label only, folder untouched.');
   // sharing an employee with a friend: a gist link (GitHub stubbed here, so nothing is uploaded)
   const { packEmployee } = await import(pathToFileURL(path.join(source, 'share.mjs')).href);
   const friendSkill = path.join(peerFolder, '.claude', 'skills', 'lab-sharer');
