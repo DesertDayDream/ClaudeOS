@@ -2917,9 +2917,11 @@ function frameGap(now) {
   if (now - lastInput < 2000) return 0;
   return work.busy.size || managerState.chatting || [...employees.values()].some(e => e.visit) ? 1000 / 30 - 2 : 1000 / 20 - 2;
 }
+// a chat window of its own (⧉ New window) shows only the chat: the office isn't drawn there
+const soloChat = document.documentElement.classList.contains('solo-chat');
 function frame(now) {
   frameReq = 0;
-  if (document.hidden) return;
+  if (document.hidden || soloChat) return;
   frameReq = requestAnimationFrame(frame);
   if (now - lastFrame < frameGap(now)) return;
   lastFrame = now;
