@@ -536,7 +536,17 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (state.benchmark) return { ...state.options };
       const base = { ...(index.options || {}) };
       if (state.pinned) delete base.engine; // its own agent (no engine: Claude)
-      return withEngine({ ...base, ...(state.employee || state.pinned ? state.options || {} : {}) });
+      const o = withEngine({ ...base, ...(state.employee || state.pinned ? state.options || {} : {}) });
+      // a Manager chat keeps the agent it works with ('' is Claude), so picking another agent in a new
+      // chat while this one works leaves this one alone
+      if (ownsAgent() && state.agent !== undefined) o.engine = state.agent;
+      return o;
+    }
+    const ownsAgent = () => !state.benchmark && !state.pinned && !state.employee;
+    function setAgent(eng) {
+      if (!ownsAgent()) return;
+      state.agent = eng === 'claude' ? '' : String(eng || '');
+      if (state.messages.length) save();
     }
     // the workspace's ports and paths, for the agent's own commands
     const wsEnv = () => state.workspace?.env || {};
@@ -672,6 +682,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       }
       if (!text && !attached.length) return { error: 'Empty message.' };
       const eng = engine();
+      if (state.agent === undefined) setAgent(eng);
       // a chat Claude had before Codex existed: Claude has seen all of it so far
       if (eng !== 'claude' && state.sessionId && !state.lastSeen?.claude && state.messages.length) markSeen('claude', state.messages.at(-1).id);
       const asked = push(wrap ? { role: 'user', text: 'Wrap up & start fresh', wrap: true }
@@ -1466,7 +1477,7 @@ ${question}`;
     }
     // the text a search looks through
     const text = () => state.messages.map(m => m.text).join('\n');
-    return { id, send, enqueue, unqueue, pushNow, forkState, forkFrom, addDir, btw, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, parentOf, warm, cool, file,
+    return { id, send, enqueue, unqueue, pushNow, forkState, forkFrom, addDir, btw, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, setAgent, parentOf, warm, cool, file,
       folder: () => state.folder || cwd, tools: () => state.tools || {}, options,
       busy: () => !!run, empty: () => !state.messages.length, employee: () => state.employee,
       idleSince: () => (live && !run ? live.since : null) };
@@ -1745,10 +1756,12 @@ ${question}`;
     const r = cleanOptions(picked);
     if (r.error) return { ...r, options: index.options };
     index.options = { ...r.options, ...(index.options?.mode ? { mode: index.options.mode } : {}) };
+    // the agent picked is the open chat's own (and the default for new chats); other chats keep theirs
+    current().setAgent(withEngine(index.options).engine || '');
     // the open chat's warm Claude isn't needed while Codex answers (and is started again when it is)
     if (r.options.engine && r.options.engine !== 'claude') current().cool();
     saveIndex();
-    emit({ kind: 'options', options: withEngine(index.options) });
+    emit({ kind: 'options', options: current().options() });
     return { ok: true, options: index.options };
   }
 

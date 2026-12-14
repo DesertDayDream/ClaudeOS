@@ -84,3 +84,29 @@ test('Claude Code parity: thinking shows, /fork resumes a forked session, /add-d
     fs.rmSync(extra, { recursive: true, force: true });
   }
 });
+
+test('each chat keeps its own agent: picking another one in a new chat leaves the busy chat alone', async () => {
+  const lab = fs.mkdtempSync(path.join(os.tmpdir(), 'parity-agent-'));
+  const chat = createChat({ cwd: lab, dir: path.join(lab, 'chats'), memoryFile: path.join(lab, 'memory.jsonl'), globalClaudeDir: path.join(lab, 'home-claude'),
+    activityFile: path.join(lab, 'activity.jsonl'), helper: () => ({ command: 'test' }), memoryServer: () => ({ command: 'test' }),
+    broadcast: () => {}, team: () => [], spawnProcess: () => {
+      const proc = new EventEmitter();
+      proc.stdout = new PassThrough(); proc.stderr = new PassThrough();
+      proc.stdin = new Writable({ write(chunk, enc, cb) { cb(); } });
+      return proc;
+    } });
+  chat.setOptions({ engine: 'claude' });
+  try {
+    const first = chat.currentId();
+    assert.equal(chat.send('A long task').ok, true);
+    assert.equal(chat.snapshot().busy, true);
+    assert.equal(chat.newChat().ok, true);
+    assert.notEqual(chat.currentId(), first);
+    chat.setOptions({ engine: 'codex' });
+    assert.equal(chat.snapshot().options.engine, 'codex');
+    chat.open(first);
+    assert.equal(chat.snapshot().options.engine || '', '', 'the working chat still answers with Claude');
+    assert.equal(chat.newChat().ok, true);
+    assert.equal(chat.snapshot().options.engine, 'codex', 'a new chat starts with the last agent picked');
+  } finally { chat.stopAll?.(); }
+});
