@@ -1140,5 +1140,12 @@
  "TerminalOS runs on the AI agents on this PC: Claude, Codex, Gemini, GitHub Copilot, Cursor and more. Install and sign in to one to start. The others are in Apps → Accounts.": "TerminalOS funciona con los agentes de IA de esta PC: Claude, Codex, Gemini, GitHub Copilot, Cursor y más. Instala uno e inicia sesión para empezar. Los demás están en Apps → Cuentas.",
  "Which agent answers": "Qué agente responde",
  "Works in ClaudeOS.exe": "Funciona en ClaudeOS.exe",
- "Works in ClaudeOS.exe (the tray listens for it)": "Funciona en ClaudeOS.exe (la bandeja lo escucha)"
+ "Works in ClaudeOS.exe (the tray listens for it)": "Funciona en ClaudeOS.exe (la bandeja lo escucha)",
+ "Starts {} and signs in the way it offers: a page in your browser, or the API key saved here": "Inicia {} y lo conecta como él lo ofrezca: una página en tu navegador o la clave de API guardada aquí",
+ "What {} says this conversation has cost so far": "Lo que {} indica que ha costado esta conversación hasta ahora",
+ "Session cost so far: {}": "Costo de la sesión hasta ahora: {}",
+ "Model for {}": "Modelo para {}",
+ "{} lists its models once it has started and signed in; send it a message first.": "{} muestra sus modelos cuando ya se inició y tiene la sesión iniciada; envíale un mensaje primero.",
+ "{} doesn't report its plan limits to other apps. Check them in {}'s own app or website.": "{} no informa los límites de su plan a otras apps. Revísalos en la app o el sitio web de {}.",
+ "{} limits: see its own app": "Límites de {}: revisa su propia app"
 }

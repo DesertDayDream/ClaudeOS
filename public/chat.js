@@ -36,9 +36,11 @@ const kTok = n => n >= 1000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : St
 const mins = ms => ms >= 3600e3 ? `${Math.round(ms / 3600e3)} h` : `${Math.max(1, Math.round(ms / 60e3))} min`;
 
 function usageLine(u) {
+  // an agent that reports only what its session has cost so far
+  if (u.sessionCost && !u.sent) return `<div class="usage" title="${esc($t('What {} says this conversation has cost so far', agentLabel(u.engine)))}">${$t.h('Session cost so far: {}', '$' + u.cost.toFixed(u.cost < 0.1 ? 3 : 2))}</div>`;
   const pct = u.sent ? Math.round((u.cached / u.sent) * 100) : 0;
   const cost = u.cost != null ? ` · ≈$${u.cost.toFixed(u.cost < 0.1 ? 3 : 2)} at API prices` : '';
-  const tip = `${u.engine === 'codex' ? 'Codex' : 'Claude'} read ${u.sent.toLocaleString()} tokens over ${u.calls} step${u.calls === 1 ? '' : 's'}, ${u.cached.toLocaleString()} of them from cache (cheap), and wrote ${u.output.toLocaleString()}.` +
+  const tip = `${agentLabel(u.engine)} read ${u.sent.toLocaleString()} tokens over ${u.calls} step${u.calls === 1 ? '' : 's'}, ${u.cached.toLocaleString()} of them from cache (cheap), and wrote ${u.output.toLocaleString()}.` +
     (u.warm < 0.5 ? ' The cache had expired, so the conversation was sent again at full price.' : '');
   return `<div class="usage" title="${esc(tip)}">${$t.h('{} read · {}% from cache · {} written{}', kTok(u.sent), pct, kTok(u.output), cost)}</div>`;
 }
@@ -204,8 +206,13 @@ const SIGN_IN = [
 ];
 function signInFix(msg) {
   if (msg.role === 'user' || msg.carry) return '';
-  const engine = msg.engine === 'codex' ? 'codex' : 'claude';
   const short = (msg.text || '').length < 600 ? msg.text || '' : '';
+  // another agent's sign-in: Accounts starts it and signs in the way it offers
+  if (isAcp(msg.engine) && /auth|sign ?in|log ?in|credential|api key|unauthori[sz]ed|401|forbidden/i.test((msg.error || '') + '\n' + short)) {
+    const name = agentLabel(msg.engine);
+    return `<div class="signin-fix"><button type="button" class="btn mini primary" data-signin="${esc(msg.engine)}" title="${$t.a('Starts the {} sign-in: your browser opens, and Apps → Accounts shows how it goes', esc(name))}">${esc($t('Sign in to {} again', name))}</button><span>${$t.h('then send your message again')}</span></div>`;
+  }
+  const engine = msg.engine === 'codex' ? 'codex' : 'claude';
   for (const s of SIGN_IN) {
     if (s.engine && s.engine !== engine) continue;
     const hay = (msg.error || '') + '\n' + (s.anyLength ? msg.text || '' : short);
@@ -682,6 +689,7 @@ const EFFORT_NAMES = Object.fromEntries([...CLAUDE_EFFORTS, ['ultra', 'Ultra']])
 let opts = {};
 // The other agents a chat can run on (Gemini, Copilot, Cursor… and ones you added), from /api/agents
 let acpAgents = [];
+const probed = new Set(); // agents asked for their model list this session
 const isAcp = e => !!e && e !== 'codex' && e !== 'claude';
 const agentLabel = e => e === 'codex' ? 'Codex' : !e || e === 'claude' ? 'Claude' : acpAgents.find(a => a.id === e)?.name || e;
 function fillEngines() {
@@ -717,11 +725,18 @@ function showOptions(o = {}) {
   engineSel.value = opts.engine || '';
   engineSel.classList.toggle('set', cx || other);
   advisorSel.hidden = cx || other; // only Claude has an advisor
-  // other agents pick their own model in their own settings
-  modelSel.hidden = effortSel.hidden = other;
+  modelSel.hidden = effortSel.hidden = false;
   const fb = document.getElementById('fastBtn');
   if (fb) { fb.hidden = cx || other; fb.classList.toggle('on', !!opts.fast); fb.title = opts.fast ? $t('Fast mode is on: faster replies on models that offer it, at a higher price. Click to turn it off.') : $t('Fast mode: faster replies on models that offer it (such as Opus 5.5), at a higher price.'); }
-  if (!cx) {
+  if (other) {
+    // the agent's own models and thought levels, as it listed them when it last started
+    const a = acpAgents.find(x => x.id === opts.engine) || {}, pick = opts.agentPicks?.[opts.engine] || {};
+    fill(modelSel, 'Default model', (a.models || []).map(x => [x.id, x.name]), pick.model);
+    fill(effortSel, 'Default effort', (a.efforts || []).map(x => [x.id, x.name]), pick.effort);
+    effortSel.hidden = !(a.efforts || []).length && !pick.effort;
+    modelSel.title = (a.models || []).length ? $t('Model for {}', a.name || '') : $t('{} lists its models once it has started and signed in; send it a message first.', a.name || '');
+    if (a.installed && !(a.models || []).length && !probed.has(opts.engine)) { probed.add(opts.engine); api('/api/agents', { act: 'probe', id: opts.engine }).then(r => { if (r.ok) loadAgents().then(() => showOptions(opts)); }); }
+  } else if (!cx) {
     fill(modelSel, 'Default model', CLAUDE_MODELS, opts.model);
     fill(effortSel, 'Default effort', CLAUDE_EFFORTS, opts.effort);
     advisorSel.value = opts.advisor || '';
@@ -773,8 +788,10 @@ engineSel.addEventListener('change', async () => {
   }
   saveOptions({ engine: engineSel.value });
 });
-modelSel.addEventListener('change', () => saveOptions(opts.engine === 'codex' ? { codexModel: modelSel.value } : { model: modelSel.value }));
-effortSel.addEventListener('change', () => saveOptions(opts.engine === 'codex' ? { codexEffort: effortSel.value } : { effort: effortSel.value }));
+// another agent's picks are kept per agent: { agentPicks: { gemini: { model, effort } } }
+const pickFor = (key, value) => ({ agentPicks: { ...opts.agentPicks, [opts.engine]: { ...opts.agentPicks?.[opts.engine], [key]: value } } });
+modelSel.addEventListener('change', () => saveOptions(isAcp(opts.engine) ? pickFor('model', modelSel.value) : opts.engine === 'codex' ? { codexModel: modelSel.value } : { model: modelSel.value }));
+effortSel.addEventListener('change', () => saveOptions(isAcp(opts.engine) ? pickFor('effort', effortSel.value) : opts.engine === 'codex' ? { codexEffort: effortSel.value } : { effort: effortSel.value }));
 advisorSel.addEventListener('change', () => saveOptions({ advisor: advisorSel.value }));
 // Fast mode (Claude Code's /fast): faster output on models that offer it, at its higher price
 const fastBtn = document.getElementById('fastBtn');
@@ -1248,8 +1265,13 @@ function windows() {
   });
 }
 function showLimits() {
-  // other agents don't report plan limits to us
-  if (isAcp(opts.engine)) { limitsEl.hidden = true; return; }
+  // other agents have no standard way to report plan limits, so the meter says so (their own app shows them)
+  if (isAcp(opts.engine)) {
+    limitsEl.hidden = false;
+    limitsEl.title = $t('{} doesn\'t report its plan limits to other apps. Check them in {}\'s own app or website.', agentLabel(opts.engine), agentLabel(opts.engine));
+    limitsEl.innerHTML = `<span class="lim na">${$t.h('{} limits: see its own app', esc(agentLabel(opts.engine)))}</span>`;
+    return;
+  }
   const ws = windows(), who = isCodex() ? 'Codex' : 'Claude', src = isCodex() ? codexLim : limits;
   limitsEl.hidden = false;
   limitsEl.title = $t('Your {} plan usage (click for details)', who);

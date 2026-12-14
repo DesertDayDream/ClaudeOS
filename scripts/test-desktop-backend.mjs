@@ -195,6 +195,28 @@ try {
   assert.match(acpReply.text, /Permission: always\./);
   assert.ok(acpReply.tools.some(t => /npm test/.test(String(t))) && acpReply.tools.some(t => t === 'Read README.md'));
   assert.deepEqual(acpDone.todos.map(t => t.status), ['completed', 'in_progress']);
+  // its thinking, subagent row, context meter and session cost, like Claude's
+  assert.equal(acpReply.thinking, 'Thinking it over.');
+  assert.ok(acpReply.tools.some(t => t?.agent?.type === 'Explorer' && t.agent.state === 'done'));
+  assert.equal(acpDone.context.window, 100000); assert.equal(acpReply.usage.cost, 0.05);
+  // the models it listed are offered, and the one picked reaches it
+  const listed = (await api('/api/agents')).value.agents.find(a => a.id === 'custom-lab-agent');
+  assert.deepEqual(listed.models.map(m => m.id), ['fake-pro', 'fake-flash']);
+  assert.match((await api('/api/chat/options', { engine: 'custom-lab-agent', agentPicks: { 'custom-lab-agent': { model: 'bad model!' } } })).value.options.agentPicks?.['custom-lab-agent']?.model || 'dropped', /dropped/);
+  assert.equal((await api('/api/chat/options', { engine: 'custom-lab-agent', agentPicks: { 'custom-lab-agent': { model: 'fake-flash', effort: 'high' } } })).value.options.agentPicks['custom-lab-agent'].model, 'fake-flash');
+  // a side question on it: a separate turn with no tools
+  const side = (await api('/api/chat/btw', { text: 'what did we run?' })).value;
+  assert.match(side.answer, /Settings: plan\/fake-flash\/high/);
+  assert.match(side.answer, /what did we run\?/);
+  // Retry on it: every agent starts over with the chat up to there as a transcript
+  const asked = acpDone.messages.filter(m => m.role === 'user').at(-1);
+  assert.match((await api('/api/chat/rewind', { id: asked.id, restoreFiles: true })).value.error, /only Claude/);
+  assert.equal((await api('/api/chat/rewind', { id: asked.id })).value.ok, true);
+  const retryCard = (await waitFor(state => state.approvals.length === 1)).approvals[0];
+  await api('/api/approval/answer', { id: retryCard.id, decision: 'accept' });
+  const retried = await waitFor(state => !state.busy);
+  assert.equal(retried.messages.filter(m => m.role === 'user').length, 1);
+  assert.match(retried.messages.at(-1).text, /fake-flash\/high/);
   assert.equal((await api('/api/agents', { act: 'remove', id: 'custom-lab-agent' })).value.ok, true);
   await api('/api/chat/options', { engine: 'codex' });
   console.log('PASS: an ACP agent added by command answers a chat, with its approval card, tool lines and plan, then is removed.');

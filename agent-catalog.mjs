@@ -58,6 +58,17 @@ export function setAgentKey(id, key) {
   return { ok: true };
 }
 
+// What an agent offered the last time it was started (models, thought levels, modes) and whether it was
+// signed in, so the chat box can list its models before the next message.
+export function agentInfo(id) { return readSettings()[id]?.info || null; }
+export function saveAgentInfo(id, info, extra = {}) {
+  if (!findAgent(id)) return;
+  const s = readSettings();
+  const keep = list => (Array.isArray(list) ? list : []).slice(0, 60).map(m => ({ id: String(m.id).slice(0, 120), name: String(m.name || m.id).slice(0, 120) }));
+  s[id] = { ...s[id], info: { ...(s[id]?.info || {}), ...(info ? { models: keep(info.models), efforts: keep(info.efforts), modes: keep(info.modes) } : {}), ...extra, at: Date.now() } };
+  try { fs.mkdirSync(dataDir(), { recursive: true }); fs.writeFileSync(path.join(dataDir(), 'agent-settings.json'), JSON.stringify(s, null, 2)); } catch { /* a cache */ }
+}
+
 // Splits a command line the way a user types it: words, "quoted words" and 'quoted words'.
 export function splitCommand(line) {
   const out = [];
@@ -148,6 +159,8 @@ export function agentList() {
   return [...ACP_AGENTS, ...customAgents().map(c => findAgent(c.id))].map(a => ({
     id: a.id, name: a.name, by: a.by, what: a.what, site: a.site || '', custom: !!a.custom,
     installed: !!acpCommand(a.id), installer: !a.custom && !!agentInstaller(a.id),
+    models: agentInfo(a.id)?.models || [], efforts: agentInfo(a.id)?.efforts || [],
+    ...(agentInfo(a.id)?.signedIn != null ? { signedIn: agentInfo(a.id).signedIn } : {}),
     ...(a.keyEnv ? { keyEnv: a.keyEnv, keyUrl: a.keyUrl, hasKey: !!agentKey(a.id) || !!process.env[a.keyEnv] } : {}),
   }));
 }

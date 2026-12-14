@@ -212,9 +212,9 @@ const welcome = () => newDialog({ first: true });
 // is opened again.
 let agents = null; // { claude, codex, others: [ACP agents] } from /api/accounts
 let signinSkipped = sessionStorage.getItem('claudeos.signinSkipped') === '1';
-const connected = () => !!agents && (['claude', 'codex'].some(k => agents[k]?.state === 'signed-in') || agents.others.some(a => a.state === 'ready'));
+const connected = () => !!agents && (['claude', 'codex'].some(k => agents[k]?.state === 'signed-in') || agents.others.some(a => ['ready', 'signed-in'].includes(a.state)));
 const needsSignIn = () => !signinSkipped && !!agents?.claude && !!agents?.codex
-  && !['claude', 'codex'].some(k => ['signed-in', 'checking'].includes(agents[k].state)) && !agents.others.some(a => a.state === 'ready');
+  && !['claude', 'codex'].some(k => ['signed-in', 'checking'].includes(agents[k].state)) && !agents.others.some(a => ['ready', 'signed-in'].includes(a.state));
 
 function setAccounts(accounts) {
   const by = Object.fromEntries((accounts || []).map(a => [a.key, a]));

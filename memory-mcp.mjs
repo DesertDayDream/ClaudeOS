@@ -27,6 +27,14 @@ export function trimSearch(graph, query, limit = 8) {
 const original = KnowledgeGraphManager.prototype.searchNodes;
 KnowledgeGraphManager.prototype.searchNodes = async function (query) { return trimSearch(await original.call(this, query), query, SEARCH_NOTES); };
 
+// MEMORY_READ_ONLY=1: a linked brain lent to an agent that can't be limited to the read tools (ACP agents).
+// Every write is refused, whatever the agent calls.
+export const WRITES = ['createEntities', 'createRelations', 'addObservations', 'deleteEntities', 'deleteObservations', 'deleteRelations'];
+export function makeReadOnly(proto = KnowledgeGraphManager.prototype) {
+  for (const m of WRITES) proto[m] = async () => { throw new Error('This linked brain is read-only: search_nodes, open_nodes and read_graph only.'); };
+}
+if (process.env.MEMORY_READ_ONLY === '1') makeReadOnly();
+
 // The server locks <file>.lock before every write; if the file's folder is missing (a brain folder whose brain/
 // was moved or deleted), that open fails with ENOENT and every memory call errors. Make the folder first.
 export function ensureMemoryDir(file = process.env.MEMORY_FILE_PATH) {

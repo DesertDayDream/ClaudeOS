@@ -16,7 +16,7 @@ import { runCodexTurn, codexModels, shortCommand, codexDeskConfig, CODEX_EFFORTS
 import { discoverClaudeMcp, bridgeClaudeMcp } from './codex-integrations.mjs';
 import { defaultEngine } from './agents.mjs';
 import { runAcpTurn } from './acp.mjs';
-import { isAcpEngine, acpCommand, agentName } from './agent-catalog.mjs';
+import { isAcpEngine, acpCommand, agentName, saveAgentInfo } from './agent-catalog.mjs';
 import os from 'node:os';
 import { MODEL_GUIDANCE } from './model-routing.mjs';
 import { TOOL_TIMEOUT_MS, LONG_TOOL_TIMEOUT_MS } from './tool-timeouts.mjs';
@@ -164,7 +164,15 @@ export function advisorFor({ model = '', advisor = '' } = {}) {
   if (advisor) return advisor;
   return model === 'sonnet' || model === 'haiku' ? 'opus' : '';
 }
-export function cleanOptions({ engine = '', model = '', effort = '', codexModel = '', codexEffort = '', advisor = '', fast = false } = {}) {
+// agentPicks: the model and effort picked for each other agent, { gemini: { model, effort } }, from what it offers
+export function cleanAgentPicks(picks) {
+  if (!picks || typeof picks !== 'object' || Array.isArray(picks)) return {};
+  const ok = v => typeof v === 'string' && /^[\w.:/@+-]{1,120}$/.test(v) ? v : '';
+  return Object.fromEntries(Object.entries(picks).filter(([id]) => isAcpEngine(id)).slice(0, 50)
+    .map(([id, p]) => [id, Object.fromEntries(Object.entries({ model: ok(p?.model), effort: ok(p?.effort) }).filter(([, v]) => v))])
+    .filter(([, p]) => Object.keys(p).length));
+}
+export function cleanOptions({ engine = '', model = '', effort = '', codexModel = '', codexEffort = '', advisor = '', fast = false, agentPicks = null } = {}) {
   if (engine && engine !== 'codex' && !isAcpEngine(engine)) return { error: `Unknown engine "${engine}".` };
   if (model && !MODELS.includes(model)) return { error: `Unknown model "${model}".` };
   if (effort && !EFFORTS.includes(effort)) return { error: `Unknown effort "${effort}".` };
@@ -172,7 +180,8 @@ export function cleanOptions({ engine = '', model = '', effort = '', codexModel 
   if (codexEffort && !CODEX_EFFORTS.includes(codexEffort)) return { error: `Unknown Codex effort "${codexEffort}".` };
   if (advisor && !ADVISORS.includes(advisor)) return { error: `Unknown advisor "${advisor}".` };
   // fast: Claude Code's fast mode (/fast), faster output on models that offer it, at its higher price
-  return { options: Object.fromEntries(Object.entries({ engine, model, effort, codexModel, codexEffort, advisor, fast: fast === true || fast === 'on' }).filter(([, v]) => v)) };
+  const picks = cleanAgentPicks(agentPicks);
+  return { options: Object.fromEntries(Object.entries({ engine, model, effort, codexModel, codexEffort, advisor, fast: fast === true || fast === 'on', agentPicks: Object.keys(picks).length ? picks : '' }).filter(([, v]) => v)) };
 }
 
 // No engine picked: Claude, unless this PC has only Codex (then the page shows Codex picked too).
@@ -513,7 +522,14 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         : agentName(m.engine);
       let text = missed.map(m => `[${who(m)}]\n${m.text.trim()}`).join('\n\n');
       if (text.length > MAX_CATCHUP.chars) text = '…' + text.slice(-MAX_CATCHUP.chars);
-      return `(Earlier in this chat, while another agent was answering instead of you. You did not see these messages; they are here so you can carry on.)\n\n${text}\n\n(End of the earlier messages. The user's new message follows.)\n\n`;
+      return `(Earlier in this chat: messages that aren't in your own conversation history, because another agent answered them or the chat was rewound. They are here so you can carry on.)\n\n${text}\n\n(End of the earlier messages. The user's new message follows.)\n\n`;
+    }
+    // the chat so far as plain text (newest kept), for an agent that has no session of it (/btw)
+    function transcript() {
+      const list = state.messages.filter(m => !m.carry && (m.text || '').trim()).slice(-MAX_CATCHUP.messages);
+      let text = list.map(m => `[${m.role === 'user' ? 'User' : agentName(m.engine)}]\n${m.text.trim()}`).join('\n\n');
+      if (text.length > MAX_CATCHUP.chars) text = '…' + text.slice(-MAX_CATCHUP.chars);
+      return text;
     }
     const markSeen = (eng, msgId) => { state.lastSeen = { ...state.lastSeen, [eng]: msgId }; };
     // where the next start picks the conversation up: the whole session, or (after a rewind) only up to
@@ -667,8 +683,9 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       // Codex has no Claude permission hook for MCP calls, so the helper requests approval itself.
       if (mcpServers.claudeos) mcpServers.claudeos = codexDeskConfig(mcpServers.claudeos, state.mode);
       // linked brains stay read-only
-      // (ACP can't limit a server's tools, so ACP agents don't get linked brains)
-      setup.linked.forEach((b, i) => { const k = `brain_${i + 1}`; if (!mcpServers[k]) return; if (acp) delete mcpServers[k]; else mcpServers[k] = { ...mcpServers[k], enabled_tools: READ_TOOLS }; });
+      // ACP can't limit a server's tools, so their memory server refuses writes itself (memory-mcp.mjs)
+      setup.linked.forEach((b, i) => { const k = `brain_${i + 1}`; if (!mcpServers[k]) return;
+        mcpServers[k] = acp ? { ...mcpServers[k], env: { ...mcpServers[k].env, MEMORY_READ_ONLY: '1' } } : { ...mcpServers[k], enabled_tools: READ_TOOLS }; });
       // the first message of a Codex thread carries what Claude gets as its system prompt
       const intro = hasSessionOf(eng)
         ? state.modelGuidanceVersion === MODEL_GUIDANCE_VERSION ? '' : `<claudeos_model_selection>\n${MODEL_GUIDANCE}\n</claudeos_model_selection>\n\n`
@@ -687,7 +704,9 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       const mine = run;
       if (integrationError) { finish(integrationError); return { ok: true }; }
       const name = agentName(eng), cmd = acp ? acpCommand(eng) : null;
-      const turn = acp ? (cmd ? runAcpTurn({ ...cmd, name, cwd: where, session: state.acpSessions?.[eng], prompt, images,
+      const pick = opts.agentPicks?.[eng] || {};
+      const turn = acp ? (cmd ? runAcpTurn({ ...cmd, name, cwd: where, session: state.acpSessions?.[eng], prompt, images, model: pick.model, effort: pick.effort,
+        onInfo: info => saveAgentInfo(eng, info, { signedIn: true }),
         mode: inlineActive?.headless ? 'bypassPermissions' : state.mode, mcpServers,
         onSession: sid => { if (state.acpSessions?.[eng] !== sid) { state.acpSessions = { ...state.acpSessions, [eng]: sid }; save(); } },
         onEvent: ev => { if (run === mine) handleCodex(ev); },
@@ -715,7 +734,20 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     function handleCodex(ev) {
       if (inlineActive?.headless) send1({ kind: 'stdout', skillId: inlineActive.skillId,
         text: String(ev.text || ev.item?.text || `[${ev.type}]`).slice(0, 1200), ts: Date.now() });
-      if (ev.type === 'turn.completed') { run.usage = ev.usage || null; try { onCodexTurn(); } catch { /* meters only */ } return; }
+      if (ev.type === 'turn.completed') { run.usage = ev.usage || null; run.agentContext = ev.context || null; try { if (run.engine === 'codex') onCodexTurn(); } catch { /* meters only */ } return; }
+      // what the agent thought, folded above the reply like Claude's
+      if (ev.type === 'thought.delta') {
+        run.reply.thinking = (run.reply.thinking || '') + ev.text;
+        send1({ kind: 'think', id: run.reply.id, text: ev.text });
+        return;
+      }
+      // a subagent the agent started: one row in the reply, like Claude's
+      if (ev.type === 'subagent') {
+        const row = { id: `sub-${ev.id}`, type: clip(ev.title, 60), text: clip(ev.text, 120), steps: [], count: 0, state: ev.state };
+        if (run.reply.tools.some(t => t?.agent?.id === row.id)) agentUpdate(row.id, () => ({ state: ev.state, ...(ev.text ? { text: row.text } : {}) }));
+        else update({ tools: [...run.reply.tools, { agent: row }] });
+        return;
+      }
       if (ev.type === 'agent.delta') {
         const first = !run.streamed.has(ev.itemId);
         run.streamed.add(ev.itemId);
@@ -732,6 +764,12 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         const marked = items.some(t => Object.hasOwn(t, 'active')), firstOpen = items.findIndex(t => !t.completed);
         setTodos(items.slice(0, 50).map((t, n) => ({ id: String(n + 1), text: clip(t.text, 160), active: clip(t.text, 160),
           status: t.completed ? 'completed' : (marked ? t.active : n === firstOpen && ev.type !== 'item.completed') ? 'in_progress' : 'pending' })));
+        return;
+      }
+      // Codex's reasoning summary when it didn't stream (codex exec)
+      if (item.type === 'reasoning') {
+        const text = [].concat(item.summary || item.text || []).map(x => typeof x === 'string' ? x : x?.text || '').join('\n\n').trim();
+        if (ev.type === 'item.completed' && text && !run.reply.thinking) { run.reply.thinking = text; send1({ kind: 'think', id: run.reply.id, text }); }
         return;
       }
       if (ev.type === 'item.completed' && item.type === 'agent_message') return run.streamed.has(item.id) ? undefined : say(item.text);
@@ -1001,15 +1039,22 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
 
     // A Codex reply's tokens. Codex resends the conversation each message too, so the meter shows it.
     function codexUsage() {
-      const u = run.usage;
-      if (!u || !u.input_tokens) return null;
+      const u = run.usage, ctx = run.agentContext;
+      // other agents: the context window they report (usage_update), even without per-call token counts
+      if (ctx?.size) {
+        state.context = { tokens: ctx.used, base: state.context?.base || ctx.used, window: ctx.size, ttl: 300e3, at: Date.now() };
+        send1({ kind: 'context', context: state.context });
+      }
+      if (!u || !u.input_tokens) return ctx?.cost != null ? { sent: 0, cached: 0, output: 0, calls: 1, warm: 0, cost: ctx.cost, engine: run.engine, sessionCost: true } : null;
       const model = run.engine === 'codex' ? codexModels().find(m => m.id === options().codexModel) : null;
       const tokens = sum(u.input_tokens, u.output_tokens);
-      const prev = state.context || {};
-      state.context = { tokens, base: prev.base || tokens, window: model?.window || prev.window || 272000, ttl: 300e3, at: Date.now() };
-      send1({ kind: 'context', context: state.context });
+      if (!ctx?.size) {
+        const prev = state.context || {};
+        state.context = { tokens, base: prev.base || tokens, window: model?.window || prev.window || 272000, ttl: 300e3, at: Date.now() };
+        send1({ kind: 'context', context: state.context });
+      }
       const cached = Number(u.cached_input_tokens) || 0;
-      return { sent: Number(u.input_tokens) || 0, cached, output: sum(u.output_tokens, u.reasoning_output_tokens), calls: 1, warm: u.input_tokens ? cached / u.input_tokens : 0, cost: null, engine: run.engine };
+      return { sent: Number(u.input_tokens) || 0, cached, output: sum(u.output_tokens, u.reasoning_output_tokens), calls: 1, warm: u.input_tokens ? cached / u.input_tokens : 0, cost: ctx?.cost ?? null, engine: run.engine, ...(ctx?.cost != null ? { sessionCost: true } : {}) };
     }
 
     function startWith(handover) {
@@ -1044,8 +1089,22 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (i < 0) return { error: 'That message is gone.' };
       const m = state.messages[i];
       if (m.wrap || m.from) return { error: 'Only your own messages can be edited or retried.' };
-      // Codex's thread can't be cut back to an earlier message
-      if (state.codexThread || Object.keys(state.acpSessions || {}).length) return { error: 'Edit and Retry aren\'t available once an agent other than Claude has answered in a chat. Send the corrected message instead, or start a new chat.' };
+      // Codex's and other agents' sessions can't be cut back to an earlier message: every agent starts a new
+      // session, and its next message carries the chat up to there as a transcript (catchUp)
+      if (state.codexThread || Object.keys(state.acpSessions || {}).length) {
+        if (restoreFiles) return { error: 'Files can be put back only in chats that only Claude has answered (Claude Code\'s checkpoints). Rewind without restoring the files?' };
+        text = text == null ? m.text : String(text).trim();
+        files = files == null ? (m.files || []) : files;
+        if (!text && !files.length) return { error: 'Empty message.' };
+        await coolAndWait();
+        state.messages = state.messages.slice(0, i);
+        Object.assign(state, { sessionId: null, resumeAt: null, codexThread: null, acpSessions: null, lastSeen: undefined, context: null, forkNext: false });
+        state.todos = [...state.messages].reverse().find(x => x.todos)?.todos || null;
+        save();
+        send1({ kind: 'reset' });
+        const sent = send(text, { files });
+        return sent.error ? sent : { ok: true, restored: null };
+      }
       let prev = null;
       for (let j = i - 1; j >= 0 && !prev; j--) if (state.messages[j].role === 'assistant' && !state.messages[j].carry) prev = state.messages[j];
       if (prev && !prev.endUuid) return { error: 'This part of the chat is from before TerminalOS could rewind. Edit a newer message, or start a new chat.' };
@@ -1179,7 +1238,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     function btw(question) {
       question = String(question || '').trim();
       if (!question) return Promise.resolve({ error: 'Type your side question after /btw.' });
-      if (engine() !== 'claude') return Promise.resolve({ error: `Side questions need Claude: ${agentName(engine())} cannot branch a conversation.` });
+      if (engine() !== 'claude') return btwOther(question);
       if (!state.sessionId) return Promise.resolve({ error: 'Ask something first: a side question is about the conversation so far.' });
       const opts = options(), sc = scope();
       const args = ['-p', '--output-format', 'json', '--resume', state.sessionId, ...(state.resumeAt ? ['--resume-session-at', state.resumeAt] : []),
@@ -1204,6 +1263,40 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         });
         proc.stdin.on('error', () => {});
         proc.stdin.end(`(A side question, asked with /btw while we work. Answer it briefly from what you already know in this conversation; you have no tools for it, and this answer is not kept in the conversation.)\n\n${question}`);
+      });
+    }
+
+    // /btw on Codex or another agent: they can't branch their session, so a separate one-off turn gets the chat
+    // so far as a transcript and the question, with no tools (Codex read-only, others denied every tool and
+    // no MCP servers), and isn't kept in the chat's own session.
+    function btwOther(question) {
+      const eng = engine(), name = agentName(eng), history = transcript();
+      if (!history) return Promise.resolve({ error: 'Ask something first: a side question is about the conversation so far.' });
+      const prompt = `(A side question, asked with /btw while we work. Answer it briefly from the conversation below; don't use any tools, and this answer is not kept in the conversation.)
+
+<conversation>
+${history}
+</conversation>
+
+${question}`;
+      const where = state.folder || cwd;
+      let text = '';
+      const onEvent = ev => {
+        if (ev.type === 'agent.delta') text += ev.text || '';
+        else if (ev.type === 'item.completed' && ev.item?.type === 'agent_message' && !text) text = ev.item.text || '';
+      };
+      let turn;
+      if (eng === 'codex') turn = runCodexTurn({ cwd: where, thread: null, prompt, images: [], model: options().codexModel, mode: 'plan', mcpServers: {}, onThread: () => {}, onEvent, onApproval: async () => 'decline' });
+      else {
+        const cmd = acpCommand(eng);
+        if (!cmd) return Promise.resolve({ error: `${name} isn't installed on this PC.` });
+        const pick = options().agentPicks?.[eng] || {};
+        turn = runAcpTurn({ ...cmd, name, cwd: where, prompt, model: pick.model, effort: pick.effort, mode: 'plan', denyAll: true, mcpServers: {}, onEvent });
+      }
+      const timer = setTimeout(() => turn.stop(), 180e3);
+      return turn.done.then(({ error }) => {
+        clearTimeout(timer);
+        return text.trim() ? { ok: true, answer: text.trim(), cost: null } : { error: String(error || 'No answer.').slice(0, 400) };
       });
     }
 

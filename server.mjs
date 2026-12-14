@@ -900,6 +900,7 @@ async function handleApi(req, res, url) {
   const body = await readJson(req);
   // add or remove an agent of your own, or set a built-in one's API key
   if (url.pathname === '/api/agents') {
+    if (body.act === 'probe' || body.act === 'login') return json(res, 200, await accounts.act(String(body.id || ''), body.act));
     const r = body.act === 'add' ? addCustomAgent(body) : body.act === 'remove' ? removeCustomAgent(String(body.id || '')) : body.act === 'key' ? setAgentKey(String(body.id || ''), body.key) : { error: 'Unknown action.' };
     accounts.check();
     return json(res, 200, r);

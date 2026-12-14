@@ -19,6 +19,26 @@ Both links open the latest release: pick the file for your computer under **Asse
 
 Everything is included. On first start TerminalOS offers to install [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex/cli) if you don't have either, then you sign in. Other agents install from **Apps → Accounts** with one click. Both apps update themselves (⚙ → **Check for updates**, with **Roll back**).
 
+## What each agent can do
+
+| | Claude | Codex | Other agents (Gemini, Copilot, Cursor… via ACP) |
+|---|---|---|---|
+| Works in the brain's folder with its shared memory and team | ✓ | ✓ | ✓ |
+| Allow / Deny cards | ✓ | ✓ | ✓ |
+| Plan steps, tool lines, thinking, subagents in the reply | ✓ | ✓ (reasoning summary) | ✓ when the agent sends them |
+| Picks up the conversation where it left off; attached images | ✓ | ✓ | ✓ when the agent supports it |
+| Model and effort picker | ✓ | ✓ | ✓ the agent's own list (loaded once it has started and signed in) |
+| Token meter / plan limits | ✓ / ✓ | ✓ / ✓ | context size and cost when the agent reports them / not reported to other apps |
+| Plan only | ✓ | ✓ | ✓ switches to the agent's plan mode, and stops the turn if it changes anything without asking |
+| Linked brains (read-only) | ✓ | ✓ | ✓ |
+| Edit, Retry, side questions (`/btw`) | ✓ | ✓ | ✓ |
+| Put files back on Edit/Retry | ✓ (Claude Code checkpoints) | – | – |
+| Background tasks (`run_model_task`) and fallback on a usage limit | ✓ | ✓ | ✓ (falls back to Claude) |
+| "Sign in again" button | ✓ | ✓ | ✓ |
+| Advisor model, Fast mode | ✓ | – (Claude-only features) | – (Claude-only features) |
+
+On Codex and the other agents, Edit and Retry start a new session that gets the chat up to that point as a transcript, because their sessions can't be cut back to an earlier message.
+
 ## What's in it
 
 - **The cloud** is Claude's memory. A new brain starts as an empty cloud; every memory Claude saves appears as a glowing dot.

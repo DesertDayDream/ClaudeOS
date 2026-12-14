@@ -6,7 +6,8 @@ import { execFile, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { refreshPath, findExe, codexCommand, codexHome, runInstaller, INSTALLERS } from './agents.mjs';
-import { agentList, agentInstaller, findAgent, acpCommand } from './agent-catalog.mjs';
+import { agentList, agentInstaller, findAgent, acpCommand, saveAgentInfo } from './agent-catalog.mjs';
+import { probeAcp } from './acp.mjs';
 
 const run = (cmd, args, timeout = 20000) => new Promise(resolve =>
   execFile(cmd, args, { windowsHide: true, timeout }, (err, out, errOut) =>
@@ -65,6 +66,7 @@ function stop(proc) {
 export function createAccounts({ broadcast, open }) {
   const aiFlows = {}; // key -> { proc, url, text, timer, cancelled }
   const installs = {}; // key -> { proc, text, error } while an agent installs (error stays until the next try)
+  const agentFlows = {}; // ACP agent id -> { login } while it starts to list its models or to sign in
   let github = { state: 'checking' };
   let claudeAcct = { state: 'checking' };
   let codexAcct = { state: 'checking' };
@@ -98,7 +100,8 @@ export function createAccounts({ broadcast, open }) {
       what: 'OpenAI Codex, for chats that run on Codex',
       install: 'https://developers.openai.com/codex/cli', installer: installView('codex'),
     }, ...agentList().map(a => ({
-      key: a.id, title: a.name, acp: true, state: a.installed ? 'ready' : 'missing', what: a.what, by: a.by, custom: a.custom,
+      key: a.id, title: a.name, acp: true, state: !a.installed ? 'missing' : a.signedIn === false ? 'signed-out' : a.signedIn ? 'signed-in' : 'ready', what: a.what, by: a.by, custom: a.custom,
+      ...(agentFlows[a.id] ? { flow: { login: agentFlows[a.id].login, starting: true } } : {}),
       install: a.site, ...(a.installer ? { installer: installView(a.id) } : {}),
       ...(a.keyEnv ? { keyEnv: a.keyEnv, keyUrl: a.keyUrl, hasKey: a.hasKey } : {}),
     }))];
@@ -254,6 +257,7 @@ export function createAccounts({ broadcast, open }) {
     }
     if (findAgent(key)) {
       if (what === 'install' && agentInstaller(key)) return install(key);
+      if (what === 'login' || what === 'probe') return checkAgent(key, what === 'login');
       if (what === 'check') { refreshPath(); broadcast(); return { ok: true }; }
       return { error: 'Unknown action.' };
     }
@@ -263,6 +267,23 @@ export function createAccounts({ broadcast, open }) {
     if (what === 'logout') return logout();
     if (what === 'check') { await check(); return { ok: true }; }
     return { error: 'Unknown action.' };
+  }
+
+  // Starts an ACP agent without a prompt: lists its models and whether it's signed in; with login it signs in
+  // the way the agent offers (its browser page, or the API key saved for it). Resolves when that's done.
+  function checkAgent(key, login) {
+    const cmd = acpCommand(key), agent = findAgent(key);
+    if (!cmd) return { error: `${agent?.name || key} isn't installed on this PC yet. Press Install first.` };
+    if (agentFlows[key]) return agentFlows[key].done;
+    const f = agentFlows[key] = { login };
+    broadcast();
+    f.done = probeAcp({ ...cmd, name: agent.name, login }).then(r => {
+      delete agentFlows[key];
+      if (!r.error) saveAgentInfo(key, r.info || null, { signedIn: !!r.signedIn });
+      broadcast(login ? { key, title: agent.name, ok: !!r.signedIn, text: r.error || (r.signedIn ? '' : `${agent.name} isn't signed in.`) } : undefined);
+      return r.error ? { error: r.error } : { ok: true, signedIn: !!r.signedIn };
+    });
+    return f.done;
   }
 
   check();

@@ -1987,13 +1987,17 @@ function accountsHtml(d) {
     if (a.acp) {
       // every other agent: installed (ready) or not, its API key if it takes one, and yours can be removed
       if (!agentsHead) { agentsHead = true; html += `</div><h3 class="apx-h">${$t.h('More agents')}</h3><p class="apx-sub">${$t.h('Any of these can answer a chat: pick it in the chat box. They connect through the Agent Client Protocol and sign in with their own accounts the first time you use them.')}</p><div class="apps-l">`; }
-      const st = a.state === 'ready' ? `<em class="connected">${$t.h('ready')}</em>`
+      const signIn = cls => `<button class="btn mini ${cls}" data-ap="acct" data-act="login" data-key="${esc(a.key)}" title="${$t.a('Starts {} and signs in the way it offers: a page in your browser, or the API key saved here', esc(a.title))}">${$t.h('Sign in')}</button>`;
+      const st = a.flow ? `<em>${a.flow.login ? $t.h('waiting for {}…', 'your browser') : $t.h('checking…')}</em>`
+        : a.state === 'signed-in' ? `<em class="connected">${$t.h('signed in')}</em>`
+        : a.state === 'signed-out' ? `<em class="needs">${$t.h('not signed in')}</em>${signIn('primary')}`
+        : a.state === 'ready' ? `<em class="connected">${$t.h('ready')}</em>${signIn('')}`
         : a.installer?.running ? ('<em>' + $t.h('installing…') + '</em>')
         : a.installer ? `<em class="failed">${$t.h('not installed')}</em><button class="btn mini primary" data-ap="acct" data-act="install" data-key="${esc(a.key)}" title="${$t.a('Runs: {}', esc(a.installer.command))}">${$t.h('Install')}</button>`
         : a.install ? `<em class="failed">${$t.h('not found')}</em><a class="btn mini" href="${esc(a.install)}" target="_blank" rel="noopener">${$t.h('Get it')}</a>`
         : `<em class="failed">${$t.h('not found')}</em>`;
       const rm = a.custom ? `<button class="btn mini" data-ap="agentdel" data-key="${esc(a.key)}" title="${$t.a('Remove this agent from TerminalOS (it stays installed)')}">${$t.h('Remove')}</button>` : '';
-      html += `<div class="row">${logo(a.key, a.title, a.state !== 'ready')}<div><b>${esc(a.title)}</b><span title="${esc(a.by || '')}">${esc(a.what)}</span></div><div class="acts">${st}${rm}</div></div>`;
+      html += `<div class="row">${logo(a.key, a.title, !['ready', 'signed-in'].includes(a.state))}<div><b>${esc(a.title)}</b><span title="${esc(a.by || '')}">${esc(a.what)}</span></div><div class="acts">${st}${rm}</div></div>`;
       if (a.installer?.running && a.installer.log) html += `<div class="ap-box ap-code">${$t.h('Installing {}…', esc(a.title))}<div class="note">${esc(a.installer.log)}</div></div>`;
       else if (a.state === 'missing' && a.installer?.error) html += `<div class="ap-box ap-code">${esc(a.installer.error)}</div>`;
       if (a.keyEnv) html += `<div class="ap-box ap-key"><div class="note">${a.hasKey ? $t.h('An API key is set ({}).', esc(a.keyEnv)) : $t.h('Optional: paste an API key ({}) instead of signing in.', esc(a.keyEnv))} <a href="${esc(a.keyUrl)}" target="_blank" rel="noopener">${$t.h('Get a key')}</a></div>

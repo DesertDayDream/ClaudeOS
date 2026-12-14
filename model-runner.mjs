@@ -1,5 +1,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { runCodexTurn } from './codex.mjs';
+import { runAcpTurn } from './acp.mjs';
+import { acpCommand, agentName } from './agent-catalog.mjs';
 import { TOOL_TIMEOUT_MS } from './tool-timeouts.mjs';
 import { selectModel, fallbackModel, usageLimited, modelCatalog } from './model-routing.mjs';
 import { discoverClaudeMcp, bridgeClaudeMcp, integrationName } from './codex-integrations.mjs';
@@ -7,7 +9,7 @@ import { helper } from './runtime.mjs';
 
 // Both attempts keep the same permissions and tools. Injectable adapters make failure/stop tests deterministic.
 export function runModelTask({ prompt, selection, caller, cwd, mcpServers, allowed = ['mcp__memory'], scope = {}, addDirs = [], session,
-  onLog = () => {}, onModel = () => {}, onApproval, catalog = modelCatalog(), claudeRun = runClaudeTask, codexRun = runCodexTask }) {
+  onLog = () => {}, onModel = () => {}, onApproval, catalog = modelCatalog(), claudeRun = runClaudeTask, codexRun = runCodexTask, acpRun = runAcpTask }) {
   let active, stopped = false;
   const history = [];
   const done = (async () => {
@@ -21,8 +23,8 @@ export function runModelTask({ prompt, selection, caller, cwd, mcpServers, allow
       const servers = { ...mcpServers };
       if (servers.claudeos?.env?.CLAUDEOS_MODEL_TASK) servers.claudeos = { ...servers.claudeos, env: { ...servers.claudeos.env,
         CLAUDEOS_MODEL_SELECTION: JSON.stringify({ ...pick.selection, ...(pick.selection.model && !pick.selection.fallback ? { engine: pick.engine } : {}) }),
-        CLAUDEOS_MODEL_CALLER: JSON.stringify({ ...caller, engine: pick.engine, ...(pick.engine === 'codex' ? { codexModel: pick.model, codexEffort: pick.effort } : { model: pick.model, effort: pick.effort }) }) } };
-      active = (pick.engine === 'claude' ? claudeRun : codexRun)({ ...pick, prompt: prompt + resumed, cwd, mcpServers: servers, allowed, scope, addDirs, onApproval, mode: caller?.mode, session,
+        CLAUDEOS_MODEL_CALLER: JSON.stringify({ ...caller, engine: pick.engine, ...(pick.engine === 'codex' ? { codexModel: pick.model, codexEffort: pick.effort } : pick.engine === 'claude' ? { model: pick.model, effort: pick.effort } : { agentModel: pick.model }) }) } };
+      active = (pick.engine === 'claude' ? claudeRun : pick.engine === 'codex' ? codexRun : acpRun)({ ...pick, prompt: prompt + resumed, cwd, mcpServers: servers, allowed, scope, addDirs, onApproval, mode: caller?.mode, session,
         onLog: entry => { history.push(`${entry.kind}: ${entry.text}`); if (history.length > 150) history.shift(); onLog(entry); } });
       const result = await active.done;
       if (stopped || result.stopped) return { stopped: true };
@@ -96,4 +98,23 @@ export function runCodexTask({ prompt, model, effort, cwd, mcpServers, scope, ad
       else if (item && ['command_execution', 'file_change', 'mcp_tool_call', 'web_search', 'error'].includes(item.type)) onLog({ ts: Date.now(), kind: item.type === 'error' ? 'error' : 'tool', text: JSON.stringify(item).slice(0, 8000) });
     } });
   return { done: run.done.then(r => ({ ...r, result, usage })), stop: () => run.stop() };
+}
+
+// Another agent (Gemini, Copilot…) through ACP, with the same memory and desk tools; Claude-only tool
+// restrictions can't be carried over, so such a task stays with Claude.
+export function runAcpTask({ engine, prompt, model, cwd, mcpServers, scope = {}, onLog, onApproval, mode }) {
+  const name = agentName(engine), cmd = acpCommand(engine);
+  if (!cmd) return { done: Promise.resolve({ error: `${name} isn't installed on this PC.` }), stop() {} };
+  if (scope.disallowed?.some(t => !/^Skill\(.+\)$/.test(t)) || Object.keys(scope.settings || {}).some(k => k !== 'enabledPlugins')) return { done: Promise.resolve({ error: `This task has Claude-specific tool restrictions that ${name} can't keep.` }), stop() {} };
+  const servers = Object.fromEntries(Object.entries(mcpServers).filter(([n]) => n === 'memory' || n === 'claudeos' || /^brain_\d+$/.test(n)).map(([n, server]) => [n,
+    n === 'claudeos' ? { ...server, env: { ...server.env, CLAUDEOS_DESK_APPROVAL: '1' } } : /^brain_/.test(n) ? { ...server, env: { ...server.env, MEMORY_READ_ONLY: '1' } } : server]));
+  if (mode === 'plan') delete servers.claudeos;
+  let result = '', usage;
+  const run = runAcpTurn({ ...cmd, name, cwd, prompt, model, mode, mcpServers: servers, onApproval: onApproval || (async () => 'decline'),
+    onEvent: ev => {
+      if (ev.type === 'agent.delta') result += ev.text || '';
+      else if (ev.type === 'turn.completed') usage = ev.usage;
+      else if (ev.type === 'item.completed' && ev.item) onLog({ ts: Date.now(), kind: ev.item.status === 'failed' ? 'error' : 'tool', text: JSON.stringify(ev.item).slice(0, 8000) });
+    } });
+  return { done: run.done.then(r => { if (result) onLog({ ts: Date.now(), kind: 'text', text: result }); return { ...r, result, usage }; }), stop: () => run.stop() };
 }

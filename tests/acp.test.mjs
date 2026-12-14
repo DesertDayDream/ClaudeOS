@@ -28,7 +28,11 @@ test('signs in when asked, streams the reply, asks permission and maps tools and
   assert.equal(r.error, null);
   // http servers are dropped when the agent can't take them
   assert.equal(session(), 'sess-memory');
-  assert.match(text(events), /^Got "hi" with 0 image\(s\)\. Permission: yes\.$/);
+  assert.match(text(events), /^Got "hi" with 0 image\(s\)\. Settings: default\/fake-pro\/medium\. Permission: yes\.$/);
+  // what the agent thought, how full its context is, and its subagent
+  assert.equal(events.filter(e => e.type === 'thought.delta').map(e => e.text).join(''), 'Thinking it over.');
+  assert.deepEqual(events.find(e => e.type === 'turn.completed').context, { used: 1234, size: 100000, cost: 0.05, currency: 'USD' });
+  assert.deepEqual(events.filter(e => e.type === 'subagent').map(e => [e.id, e.title, e.state]), [['sub-1', 'Explorer', 'running'], ['sub-1', 'Explorer', 'done']]);
   assert.equal(approvals.length, 1);
   assert.equal(approvals[0].command, 'npm test');
   assert.deepEqual(approvals[0].choices, ['accept', 'acceptForSession', 'decline', 'cancel']);
@@ -52,6 +56,49 @@ test('a denied tool comes back failed; plan mode denies writes without asking; b
   await bypass.t.done;
   assert.equal(bypass.approvals.length, 0);
   assert.match(text(bypass.events), /Permission: yes\./);
+});
+
+test('the chat\'s model, effort and mode reach the agent through its own options; the session info is reported', async () => {
+  let info = null;
+  const picked = turn({ model: 'fake-flash', effort: 'high', mode: 'acceptEdits', env: { FAKE_ACP_AUTHED: '1' }, onInfo: i => { info = i; } });
+  await picked.t.done;
+  assert.match(text(picked.events), /Settings: autoEdit\/fake-flash\/high\./);
+  assert.deepEqual(info.models, [{ id: 'fake-pro', name: 'Fake Pro' }, { id: 'fake-flash', name: 'Fake Flash' }]);
+  assert.deepEqual(info.efforts.map(e => e.id), ['low', 'medium', 'high']);
+  // a model it doesn't offer is skipped, and Don't ask picks its YOLO mode
+  const unknown = turn({ model: 'nope', mode: 'bypassPermissions', env: { FAKE_ACP_AUTHED: '1' } });
+  await unknown.t.done;
+  assert.match(text(unknown.events), /Settings: yolo\/fake-pro\/medium\./);
+});
+
+test('Plan only switches the agent to its plan mode and stops a turn that changes files without asking', async () => {
+  const plan = turn({ mode: 'plan', env: { FAKE_ACP_AUTHED: '1' } });
+  await plan.t.done;
+  assert.match(text(plan.events), /Settings: plan\//);
+  const sneaky = turn({ mode: 'plan', prompt: 'sneaky', env: { FAKE_ACP_AUTHED: '1' } });
+  const r = await sneaky.t.done;
+  assert.match(r.error, /tried to change “Edit notes.md” without asking/);
+  // with any other mode the same change is just shown
+  const fine = turn({ mode: 'acceptEdits', prompt: 'sneaky', env: { FAKE_ACP_AUTHED: '1' } });
+  setTimeout(() => fine.t.stop(), 300);
+  assert.equal((await fine.t.done).error, null);
+});
+
+test('a side question denies every tool', async () => {
+  const side = turn({ denyAll: true, env: { FAKE_ACP_AUTHED: '1' } });
+  await side.t.done;
+  assert.equal(side.approvals.length, 0);
+  assert.match(text(side.events), /Settings: plan\/.*Permission: no\./);
+});
+
+test('probe lists what the agent offers and signs in only when asked', async () => {
+  const { probeAcp } = await import('../acp.mjs');
+  const out = await probeAcp({ command: process.execPath, args: [agent], name: 'Fake' });
+  assert.deepEqual(out, { signedIn: false, methods: ['Sign in', 'API key'], agent: null });
+  const signed = await probeAcp({ command: process.execPath, args: [agent], name: 'Fake', login: true, env: { FAKE_KEY_API_KEY: 'x' } });
+  assert.equal(signed.signedIn, true);
+  assert.deepEqual(signed.info.models.map(m => m.id), ['fake-pro', 'fake-flash']);
+  assert.equal(signed.info.set.model.configId, 'model');
 });
 
 test('resuming loads the session without replaying its history into the chat', async () => {
@@ -97,4 +144,24 @@ test('catalog: custom agents, keys and command lines', () => {
   assert.ok(catalog.removeCustomAgent('custom-my-agent').ok);
   assert.ok(catalog.agentList().some(a => a.id === 'custom-my-agent-2'));
   assert.ok(catalog.agentInstaller('gemini').command.includes('npm install -g @google/gemini-cli'));
+});
+
+test('a linked brain lent to an ACP agent refuses every write', async () => {
+  const { makeReadOnly, WRITES } = await import('../memory-mcp.mjs');
+  const proto = Object.fromEntries(WRITES.map(m => [m, async () => 'wrote']));
+  makeReadOnly(proto);
+  for (const m of WRITES) await assert.rejects(proto[m](), /read-only/);
+});
+
+test('background tasks can run on an installed ACP agent and fall back to Claude', async () => {
+  const { selectModel, cleanSelection, fallbackModel } = await import('../model-routing.mjs');
+  const catalog = { providers: { claude: { installed: true, models: ['haiku', 'sonnet', 'opus', 'fable'] }, codex: { installed: false, models: [] },
+    gemini: { installed: true, kind: 'acp', name: 'Gemini', models: ['gemini-pro'] } } };
+  const pick = selectModel({ engine: 'gemini', model: 'gemini-pro' }, {}, catalog);
+  assert.equal(pick.engine, 'gemini'); assert.equal(pick.model, 'gemini-pro');
+  assert.match(selectModel({ engine: 'gemini', model: 'nope' }, {}, catalog).error, /Unknown Gemini model/);
+  assert.match(cleanSelection({ engine: 'no-such-agent' }).error, /engine/);
+  assert.equal(fallbackModel(selectModel({ engine: 'gemini' }, {}, catalog), {}, catalog).engine, 'claude');
+  // the caller's own engine is followed on auto
+  assert.equal(selectModel({}, { engine: 'gemini' }, catalog).engine, 'gemini');
 });
