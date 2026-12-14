@@ -27,6 +27,8 @@ const MAX_MESSAGES = 300;
 // what a chat answers with: Claude Code (the default) or Codex. Switching mid-chat hands the other
 // engine what it missed, as a transcript, at most this much of it
 const MAX_CATCHUP = { messages: 40, chars: 24000 };
+// what a lane doesn't send to the chat it shows in (that chat's own context, plan and pickers stay)
+const LANE_QUIET = new Set(['context', 'todos', 'options', 'mode', 'tools', 'folder', 'project']);
 const READ_TOOLS = ['search_nodes', 'open_nodes', 'read_graph'];
 const WRITE_TOOLS = ['create_entities', 'create_relations', 'add_observations', 'delete_entities', 'delete_observations', 'delete_relations'];
 // Every message resends the whole conversation, so a long chat gets expensive. "Wrap up" saves what
@@ -301,8 +303,28 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     emit({ kind: 'commands', commands: list });
   }
   const anyBusy = () => [...convs.values()].some(c => c.busy());
+  // ---------- lanes: another agent working in the same chat at the same time ----------
+  // A lane is a hidden chat (`<chat>~<agent>`) whose messages show in its chat. It works in the same
+  // folder, and before each message every side gets what the others said since (sharedNews).
+  const laneKey = (pid, eng) => `${pid}~${eng || 'claude'}`;
+  function lanesOf(pid) {
+    const ids = new Set(Object.keys(index.chats).filter(k => index.chats[k].lane === pid));
+    for (const [k, c] of convs) if (c.laneParent() === pid) ids.add(k);
+    return [...ids];
+  }
+  // a chat and its lanes (withSaved: also lanes not loaded yet, read from disk)
+  const liveGroup = (pid, withSaved = false) => withSaved ? [conv(pid), ...lanesOf(pid).map(conv)]
+    : [...convs.values()].filter(c => c.id === pid || c.laneParent() === pid);
+  const groupBusy = pid => liveGroup(pid).some(c => c.busy());
+  // whether a chat (or one of its lanes) works, and which agents are working in it
+  const busyOf = pid => { const on = liveGroup(pid).filter(c => c.busy()); return { busy: on.length > 0, working: on.map(c => c.agentId()) }; };
+  function laneFor(parent, eng) {
+    const c = conv(laneKey(parent.id, eng));
+    c.joinLane(parent.id, eng, parent.laneSetup());
+    return c;
+  }
   function rows() {
-    return Object.entries(index.chats).filter(([, m]) => !m.employee).map(([id, m]) => ({ id, ...m, busy: !!convs.get(id)?.busy() }))
+    return Object.entries(index.chats).filter(([, m]) => !m.employee && !m.lane).map(([id, m]) => ({ id, ...m, busy: groupBusy(id) }))
       .sort((a, b) => b.updated - a.updated);
   }
   function listChanged() { emit({ kind: 'list', current: index.current, chats: rows(), any: anyBusy() }); }
@@ -320,7 +342,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
   const employeeViews = new Map();
   let employeeFocus = null;
   let viewing = null; // an employee's chat shown in the chat box for now (not saved: a restart shows the Manager's)
-  function current() { return viewing && convs.has(viewing) ? convs.get(viewing) : managerChat(); }
+  // forced: the chat a window of its own works on, for the length of one call (scoped)
+  let forced = null;
+  function current() { return forced ? conv(forced) : viewing && convs.has(viewing) ? convs.get(viewing) : managerChat(); }
+  const focusedEmployee = () => forced ? null : employeeFocus;
   // show an employee's chat in the chat box (their desk), or null for the Manager's again
   function view(id) {
     employeeFocus = employeeViews.get(id) || null;
@@ -394,14 +419,16 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     // held: Stop was pressed, so they wait for Send now instead of going out by themselves
     const queued = [];
     let held = false;
-    const send1 = ev => emit({ ...ev, chat: id });
+    // a lane shows in its chat: its messages and work go there, its own context, plan and pickers don't
+    const viewId = () => state.lane?.parent || id;
+    const send1 = ev => { if (!(state.lane && LANE_QUIET.has(ev.kind))) emit({ ...ev, chat: viewId() }); };
 
     function save() {
       if (!state.messages.length) return; // an empty new chat isn't kept
       state.messages = state.messages.slice(-MAX_MESSAGES);
       try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(state)); } catch { /* keep going */ }
       const m = index.chats[id] || { created: state.messages[0]?.ts || Date.now() };
-      index.chats[id] = { ...m, ...(state.employee ? { employee: state.employee.id } : {}), ...(state.project ? { project: state.project } : {}), title: m.renamed ? m.title : titleOf(state.messages), updated: state.messages.at(-1)?.ts || Date.now(), count: state.messages.length };
+      index.chats[id] = { ...m, ...(state.employee ? { employee: state.employee.id } : {}), ...(state.lane ? { lane: state.lane.parent } : {}), ...(state.project ? { project: state.project } : {}), title: m.renamed ? m.title : titleOf(state.messages), updated: state.messages.at(-1)?.ts || Date.now(), count: state.messages.length };
       saveIndex();
     }
     function push(msg) {
@@ -548,6 +575,41 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       state.agent = eng === 'claude' ? '' : String(eng || '');
       if (state.messages.length) save();
     }
+    // the agent picked in a chat that already has its own: the next message goes to that agent, in a
+    // lane of this chat, so both can work at the same time (a chat not started yet just takes it)
+    function pick(eng) {
+      if (!ownsAgent() || state.lane) return;
+      eng = eng === 'claude' ? '' : String(eng || '');
+      if (state.agent === undefined || !state.messages.length) { state.target = undefined; return setAgent(eng); }
+      state.target = eng === state.agent ? undefined : eng;
+      save();
+    }
+    const viewOptions = () => ({ ...options(), ...(state.target !== undefined ? { engine: state.target } : {}) });
+    // who takes the next message: this chat, or the lane of the agent picked
+    const route = () => state.target === undefined || state.lane || !ownsAgent() ? conv(id) : laneFor(conv(id), state.target);
+    function joinLane(parent, eng, setup) {
+      state.lane = { parent, engine: eng };
+      state.agent = eng;
+      if (run) return;
+      state.folder = setup.folder; state.mode = setup.mode; state.tools = setup.tools; state.addDirs = setup.addDirs;
+      if (setup.project) state.project = setup.project;
+    }
+    // What the other agents in this chat said and did since this one last looked (their replies still
+    // being written too, marked so), for its next message: that's how lanes share the chat's context
+    function sharedNews() {
+      const others = liveGroup(viewId(), true).filter(c => c.id !== id);
+      if (!others.length) return '';
+      const seen = new Set(state.sharedIds || []);
+      // each message with the agent of the side it's on (your messages before the lanes began don't name it)
+      const fresh = others.flatMap(c => { const eng = c.agentId(); return c.messageList().map(m => ({ ...m, side: eng })); })
+        .filter(m => !seen.has(m.id) && !m.carry && ((m.text || '').trim() || m.streaming)).sort((a, b) => a.ts - b.ts).slice(-MAX_CATCHUP.messages);
+      if (!fresh.length) return '';
+      state.sharedIds = [...(state.sharedIds || []), ...fresh.filter(m => !m.streaming).map(m => m.id)].slice(-500);
+      const who = m => m.role === 'user' ? `User → ${agentName(m.to || m.side)}` : `${agentName(m.engine || m.side)}${m.streaming ? ', still working' : ''}`;
+      let text = fresh.map(m => `[${who(m)}]\n${(m.text || '').trim() || '(working…)'}`).join('\n\n');
+      if (text.length > MAX_CATCHUP.chars) text = '…' + text.slice(-MAX_CATCHUP.chars);
+      return `(Meanwhile in this chat: another agent works here at the same time as you, on its own part, in the same folder. This is what was said and done there since you last looked. Don't redo or undo its work, and avoid editing the files it is working on; ask the user if your parts overlap.)\n\n${text}\n\n(End of that. The user's new message follows.)\n\n`;
+    }
     // the workspace's ports and paths, for the agent's own commands
     const wsEnv = () => state.workspace?.env || {};
     const engine = () => { const e = options().engine; return e === 'codex' || isAcpEngine(e) ? e : 'claude'; };
@@ -683,13 +745,15 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (!text && !attached.length) return { error: 'Empty message.' };
       const eng = engine();
       if (state.agent === undefined) setAgent(eng);
+      // in a chat with lanes, each of your messages says which agent it went to
+      const to = state.lane || lanesOf(id).length ? { to: eng } : {};
       // a chat Claude had before Codex existed: Claude has seen all of it so far
       if (eng !== 'claude' && state.sessionId && !state.lastSeen?.claude && state.messages.length) markSeen('claude', state.messages.at(-1).id);
       const asked = push(wrap ? { role: 'user', text: 'Wrap up & start fresh', wrap: true }
-        : { role: 'user', text: label || text, ...(from ? { from } : {}), ...(attached.length ? { files: attached } : {}) });
+        : { role: 'user', text: label || text, ...to, ...(from ? { from } : {}), ...(attached.length ? { files: attached } : {}) });
 
       const reply = push({ role: 'assistant', text: '', tools: [], streaming: true, ...(eng !== 'claude' ? { engine: eng } : {}) });
-      const missed = catchUp(eng, asked.id);
+      const missed = catchUp(eng, asked.id) + sharedNews();
       if (eng !== 'claude') return sendCodex(text, attached, missed, { asked, reply, wrap, fromParent, onComplete }, eng);
       if (missed) text = missed + text;
       let me;
@@ -698,7 +762,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       // pending: tool ids waiting for their result (a new task's number)
       run = { live: me, reply, asked, agents: new Map(), pending: new Map(), streamed: new Set(), current: null, stopped: false, wrap, fromParent, onComplete, first: null, last: null, result: null };
       clearTimeout(me?.idle);
-      send1({ kind: 'busy', busy: true, any: true });
+      send1({ kind: 'busy', ...busyOf(viewId()), any: true });
       save();
       listChanged();
       if (!me) { finish("Could not start Claude Code. If it isn't installed yet, install it from Apps → Accounts (Install)."); return { ok: true }; }
@@ -751,7 +815,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         activity: `${eng}-${id}-${Date.now()}` };
       // Claude's hook logs its own tasks; for every other agent the chat logs them, so the office shows who ran what
       logRun({ type: 'task', prompt: clip(asked.text, 160) });
-      send1({ kind: 'busy', busy: true, any: true });
+      send1({ kind: 'busy', ...busyOf(viewId()), any: true });
       save();
       listChanged();
       const mine = run;
@@ -1000,7 +1064,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (!run) return;
       if (inlineActive?.headless && !error && !run.stopped && !run.reply.error && !/\[TASK_COMPLETE\]/.test(run.reply.text + (run.result?.result || ''))) error = 'Headless task ended without [TASK_COMPLETE].';
       for (const [aid, a] of approvals) {
-        if (a.card.who || a.card.chat !== id) continue;
+        if (a.card.who || (a.card.asker || a.card.chat) !== id) continue;
         a.resolve({ behavior: 'deny', message: 'The request ended before you answered.' });
         approvals.delete(aid);
         emit({ kind: 'approval-done', id: aid, allowed: false });
@@ -1038,7 +1102,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       // stopped by you: no need to tell you
       if (!run.stopped && !run.wrap) {
         const who = state.employee?.name || agentName(run.engine);
-        notify({ chat: id, title: run.reply.error ? `${who} hit an error` : `${who} answered`,
+        notify({ chat: viewId(), title: run.reply.error ? `${who} hit an error` : `${who} answered`,
           body: (run.reply.error || run.reply.text).replace(/[#*_`>|]/g, '').replace(/s+/g, ' ').trim().slice(0, 200) || index.chats[id]?.title || '' });
       }
       const completed = run.onComplete;
@@ -1048,7 +1112,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       // a wrapped-up chat is finished with; any other keeps its process warm for the next message
       if (handover) cool(); else idleTimer();
       save();
-      send1({ kind: 'busy', busy: false, any: anyBusy() });
+      send1({ kind: 'busy', ...busyOf(viewId()), any: anyBusy() });
       // wrapped up: a fresh chat with the handover takes over (this one stays in the list), with anything you queued
       if (handover) {
         const next = conv(newId());
@@ -1245,7 +1309,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
     // Queue: a message sent while Claude is answering waits here, like typing ahead in Claude Code.
     // shown: what the queue shows (an employee's message carries their role prompt in text)
     const queuedView = () => queued.map(q => ({ id: q.id, text: q.shown, files: (q.opts.files || []).map(f => f?.name || path.basename(String(f?.path || ''))) }));
-    function queueChanged() { send1({ kind: 'queued', queued: queuedView(), held }); }
+    function queueChanged() { send1({ kind: 'queued', queued: liveGroup(viewId()).flatMap(c => c.queuedList()), held }); }
     function enqueue(text, opts = {}, shown = text) {
       text = String(text || '').trim();
       if (!text && !opts.files?.length) return { error: 'Empty message.' };
@@ -1479,6 +1543,9 @@ ${question}`;
     const text = () => state.messages.map(m => m.text).join('\n');
     return { id, send, enqueue, unqueue, pushNow, forkState, forkFrom, addDir, btw, enqueueInline, stop, wrapUp, rewind, report, startWith, snapshot, text, setFolder, setProject, setTools, setMode, setupSession, harness, setEmployee, setOwnOptions, setAgent, parentOf, warm, cool, file,
       folder: () => state.folder || cwd, tools: () => state.tools || {}, options,
+      pick, viewOptions, route, agentId: () => engine(), joinLane, viewId, laneParent: () => state.lane?.parent || null, messageList: () => state.messages,
+      queuedList: () => queuedView(), hasQueued: qid => queued.some(q => q.id === qid), hasMessage: mid => state.messages.some(m => m.id === mid),
+      laneSetup: () => ({ folder: state.folder, mode: state.mode || '', tools: state.tools || {}, addDirs: state.addDirs || [], project: state.project || null }),
       busy: () => !!run, empty: () => !state.messages.length, employee: () => state.employee,
       idleSince: () => (live && !run ? live.since : null) };
   }
@@ -1494,6 +1561,8 @@ ${question}`;
     listChanged();
     return { ok: true };
   }
+  // a fresh chat that isn't opened in the main window (a window of its own shows it)
+  function create() { return { ok: true, id: conv(newId()).id }; }
   function newChat() {
     if (current().empty()) return { ok: true }; // already on a fresh one
     const c = conv(newId());
@@ -1543,14 +1612,16 @@ ${question}`;
   // deleted chats go to the brain's chats/trash folder, not away for good
   function remove(id) {
     if (!index.chats[id]) return { error: 'That chat is gone.' };
-    if (convs.get(id)?.busy()) return { error: 'That chat is still working. Stop it first.' };
-    try {
-      fs.mkdirSync(path.join(dir, 'trash'), { recursive: true });
-      fs.renameSync(path.join(dir, `${id}.json`), path.join(dir, 'trash', `${id}.json`));
-    } catch { /* never saved, or already gone */ }
-    delete index.chats[id];
-    convs.get(id)?.cool();
-    convs.delete(id);
+    if (groupBusy(id)) return { error: 'That chat is still working. Stop it first.' };
+    for (const x of [id, ...lanesOf(id)]) {
+      try {
+        fs.mkdirSync(path.join(dir, 'trash'), { recursive: true });
+        fs.renameSync(path.join(dir, `${x}.json`), path.join(dir, 'trash', `${x}.json`));
+      } catch { /* never saved, or already gone */ }
+      delete index.chats[x];
+      convs.get(x)?.cool();
+      convs.delete(x);
+    }
     if (index.current === id) { index.current = rows()[0]?.id || null; saveIndex(); emit({ kind: 'open', id: current().id }); }
     saveIndex();
     listChanged();
@@ -1725,7 +1796,7 @@ ${question}`;
   }
   // queue: when the chat is still answering, the message waits its turn instead of being refused
   function sendFocused(text, { queue = false, ...opts } = {}) {
-    const emp = employeeFocus, c = current();
+    const emp = focusedEmployee(), c = emp ? current() : current().route();
     const go = (t, o) => queue && c.busy() ? c.enqueue(t, o, text) : c.send(t, o);
     if (!emp) return go(text, opts);
     const onComplete = result => {
@@ -1757,11 +1828,11 @@ ${question}`;
     if (r.error) return { ...r, options: index.options };
     index.options = { ...r.options, ...(index.options?.mode ? { mode: index.options.mode } : {}) };
     // the agent picked is the open chat's own (and the default for new chats); other chats keep theirs
-    current().setAgent(withEngine(index.options).engine || '');
+    current().pick(withEngine(index.options).engine || '');
     // the open chat's warm Claude isn't needed while Codex answers (and is started again when it is)
     if (r.options.engine && r.options.engine !== 'claude') current().cool();
     saveIndex();
-    emit({ kind: 'options', options: current().options() });
+    emit({ kind: 'options', options: current().viewOptions(), chat: current().id });
     return { ok: true, options: index.options };
   }
 
@@ -1774,8 +1845,8 @@ ${question}`;
       if (who ? !othersWorking() : !asker?.busy()) return resolve({ behavior: 'deny', message: 'No chat request is running.' });
       const id = crypto.randomUUID();
       const card = question
-        ? { id, question: true, questions: cleanQuestions(input?.questions), ...(who ? { who: String(who).slice(0, 60) } : { chat: asker.id }) }
-        : { id, tool: tool_name, summary: toolSummary(tool_name, input), input, ...(who ? { who: String(who).slice(0, 60) } : { chat: asker.id }) };
+        ? { id, question: true, questions: cleanQuestions(input?.questions), ...(who ? { who: String(who).slice(0, 60) } : { chat: asker.viewId(), asker: asker.id }) }
+        : { id, tool: tool_name, summary: toolSummary(tool_name, input), input, ...(who ? { who: String(who).slice(0, 60) } : { chat: asker.viewId(), asker: asker.id }) };
       approvals.set(id, { resolve: allow => resolve(allow), card, input });
       emit({ kind: 'approval', card });
       notify({ chat: card.chat || null, title: question ? `${card.who || 'Claude'} has a question` : `${card.who || 'Claude'} needs your OK`, body: question ? card.questions[0]?.question || '' : card.summary || tool_name });
@@ -1796,7 +1867,7 @@ ${question}`;
         ...(request.permissions ? { permissions: request.permissions } : {}), ...(network ? { network } : {}) };
       if (request.changes) input.changes = request.changes;
       if (request.paths) input.paths = request.paths;
-      const card = { id, ...(who ? { who } : { chat: chatId }), engine: 'codex', ...(request.agent ? { agent: request.agent } : {}), summary, input, choices };
+      const card = { id, ...(who ? { who } : { chat: convs.get(chatId)?.viewId() || chatId, asker: chatId }), engine: 'codex', ...(request.agent ? { agent: request.agent } : {}), summary, input, choices };
       const abort = () => {
         if (!approvals.has(id)) return;
         approvals.delete(id); resolve('cancel'); emit({ kind: 'approval-done', id, allowed: false });
@@ -1807,7 +1878,7 @@ ${question}`;
       } });
       request.signal.addEventListener('abort', abort, { once: true });
       emit({ kind: 'approval', card });
-      notify({ chat: chatId, title: `${request.agent || 'Codex'} needs your OK`, body: summary });
+      notify({ chat: convs.get(chatId)?.viewId() || chatId, title: `${request.agent || 'Codex'} needs your OK`, body: summary });
     });
   }
   // what the page shows of a question card (whatever Claude sent, kept to the tool's shape)
@@ -1851,16 +1922,20 @@ ${question}`;
 
   // the open chat, with every approval waiting anywhere (the page marks the other chats' ones)
   function snapshot() {
-    const c = current(), own = employeeFocus || c.employee();
-    return { ...c.snapshot(), approvals: [...approvals.values()].map(a => a.card), options: c.options(), any: anyBusy(),
+    const c = current(), own = focusedEmployee() || c.employee();
+    const g = liveGroup(c.id, true), lanes = g.length > 1;
+    return { ...c.snapshot(), ...(lanes ? { messages: g.flatMap(x => x.messageList()).sort((a, b) => a.ts - b.ts), queued: g.flatMap(x => x.queuedList()) } : {}), ...busyOf(c.id),
+      approvals: [...approvals.values()].map(a => a.card), options: c.viewOptions(), any: anyBusy(),
       employee: own ? { name: own.name, skill: own.skill, dept: own.dept } : null, commands: index.commands || [] };
   }
 
-  return {
+  const api = {
     // the open chat
-    send: sendFocused, fork, addDir: d => current().addDir(d), btw: q => current().btw(q), stop: () => current().stop(), pushNow: qid => current().pushNow(qid), unqueue: qid => current().unqueue(qid), wrapUp: () => current().wrapUp(),
-    rewind: (msgId, opts) => current().rewind(msgId, opts),
-    busy: () => current().busy(), currentId: () => current().id,
+    send: sendFocused, fork, addDir: d => current().addDir(d), btw: q => current().btw(q), stop: () => liveGroup(current().id).forEach(c => c.stop()),
+    pushNow: qid => (liveGroup(current().id).find(c => c.hasQueued(qid)) || current()).pushNow(qid),
+    unqueue: qid => (liveGroup(current().id).find(c => c.hasQueued(qid)) || current()).unqueue(qid), wrapUp: () => current().wrapUp(),
+    rewind: (msgId, opts) => (liveGroup(current().id, true).find(c => c.hasMessage(msgId)) || current()).rewind(msgId, opts),
+    busy: () => groupBusy(current().id), currentId: () => current().id,
     // all of them
     setFolder: f => current().setFolder(f), setTools: t => current().setTools(t), setMode: m => current().setMode(m), warm: () => current().warm(), upload, attachmentFile,
     runInline: ({ chat, ...task }) => (chat ? conv(chat) : managerChat()).enqueueInline(task),
@@ -1870,5 +1945,17 @@ ${question}`;
     coolAll: () => { for (const c of convs.values()) c.cool(); },
     setOptions, requestApproval, requestCodexApproval, answerApproval, dropOthersApprovals, snapshot,
     optionsFor: chatId => { const c = convs.get(chatId); return { ...(c?.options() || withEngine(index.options || {})), mode: c?.snapshot().mode || '' }; },
+    create, scoped,
   };
+  // the same calls, about one chat (a window of its own) instead of the main window's open one
+  function scoped(chatId) {
+    chatId = String(chatId || '');
+    if (!/^[0-9a-f]{12}$/.test(chatId) || index.chats[chatId]?.lane || index.chats[chatId]?.employee) return api;
+    return new Proxy(api, { get(target, key) {
+      const v = target[key];
+      if (typeof v !== 'function') return v;
+      return (...args) => { const prev = forced; forced = chatId; try { return v(...args); } finally { forced = prev; } };
+    } });
+  }
+  return api;
 }

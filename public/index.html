@@ -6,7 +6,9 @@
 <title>TerminalOS</title>
 <script>(function () { var t = 'system', v = 'simple'; try { t = localStorage.getItem('claudeos.theme') || 'system'; v = localStorage.getItem('claudeos.view') || 'simple'; } catch (e) {}
   if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-  document.documentElement.dataset.theme = t; document.documentElement.dataset.view = v; })();</script>
+  document.documentElement.dataset.theme = t; document.documentElement.dataset.view = v;
+  // a chat window of its own (⧉ New window): only that chat, beside the main window
+  if (/[?&]chat=[0-9a-f]{12}(&|$)/.test(location.search)) document.documentElement.classList.add('solo-chat'); })();</script>
 <script src="/i18n.js"></script>
 <link rel="icon" type="image/png" href="/favicon.png">
 <script type="importmap">
@@ -1195,6 +1197,13 @@
   :root[data-theme="dark"] #pvDockBtn { border-color: #34558a; background: linear-gradient(180deg, #2f4c7f 0%, #22396a 48%, #1a2f5a 52%, #223a69 100%); }
   :root[data-theme="dark"] #pvDockBtn button { color: #d3e2ff; }
   :root[data-theme="dark"] #pvDockBtn .pv-x { border-color: #2d4469; }
+  /* a chat window of its own: only the chat, filling the window */
+  html.solo-chat #scene, html.solo-chat .hud, html.solo-chat #projectBar, html.solo-chat .ops-panel, html.solo-chat #opsStream,
+  html.solo-chat aside > header, html.solo-chat #asideBar, html.solo-chat #asideGrip, html.solo-chat .win-edge, html.solo-chat #asidePop { display: none !important; }
+  html.solo-chat aside { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important;
+    transform: none !important; border-radius: 0 !important; margin: 0 !important; }
+  html.solo-chat aside > .tab, html.solo-chat #newWindow { display: none !important; }
+  html.solo-chat aside > #chat { display: flex !important; flex-direction: column; flex: 1; min-height: 0; }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -1292,6 +1301,7 @@
         <button type="button" class="btn" id="boardBtn" title="Whiteboard: sketch a visual change (or draw on a screenshot) and attach it">✏️</button>
         <button type="button" class="btn" id="wrapChat" title="Save what matters to the brain's memory, then start a fresh, cheaper chat that gets a short handover">Wrap up</button>
         <button type="button" class="btn" id="newChat" title="Start a fresh conversation">New chat</button>
+        <button type="button" class="btn" id="newWindow" title="Open a new chat in a window of its own, to watch two chats answer at the same time">⧉ New window</button>
         <button type="button" class="btn" id="stop" hidden>Stop</button>
         <button type="button" class="btn" id="queueBtn" title="Save this request for the team without sending it yet. Queue several, then press Send to team: the Manager briefs them all at once and splits the work.">Queue</button>
         <button type="submit" class="btn primary" id="send" title="Enter to send · Shift+Enter for a new line">Send</button>

@@ -43,7 +43,7 @@ export function createFakeAgent(out, env = process.env) {
       const s = p.sessionId;
       const text = p.prompt.find(b => b.type === 'text').text, images = p.prompt.filter(b => b.type === 'image').length;
       update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Got "${text}" with ${images} image(s). ` } });
-      if (text === 'hang') return; // waits to be cancelled
+      if (text === 'hang' || text.endsWith('\nhang')) return; // waits to be cancelled
       if (text.includes('write a file')) {
         // edits its folder directly (as an agent in an auto mode would) and says where it worked
         const dir = cwds.get(s) || process.cwd();

@@ -52,3 +52,12 @@ test('only the app\'s own benchmark viewer may open as a window', () => {
   assert.equal(benchWatchUrl('http://127.0.0.1:9999/benchmark/watch?side=A', app), false);
   assert.equal(benchWatchUrl('https://example.com/benchmark/watch', app), false);
 });
+
+test('a chat window of its own opens only for the app page with ?chat=<id>', () => {
+  const { chatWindowUrl } = require('./policy.cjs');
+  const app = 'http://127.0.0.1:4788/';
+  assert.equal(chatWindowUrl('http://127.0.0.1:4788/?chat=0123456789ab', app), true);
+  assert.equal(chatWindowUrl('http://127.0.0.1:4788/?chat=../../x', app), false);
+  assert.equal(chatWindowUrl('http://127.0.0.1:9999/?chat=0123456789ab', app), false);
+  assert.equal(chatWindowUrl('http://127.0.0.1:4788/other?chat=0123456789ab', app), false);
+});

@@ -862,7 +862,8 @@ async function handleApi(req, res, url) {
   // every agent a chat can run on besides Claude and Codex (ACP: agent-catalog.mjs)
   if (url.pathname === '/api/agents' && req.method === 'GET') return json(res, 200, { agents: agentList() });
   const active = brains.active();
-  const chat = active ? chatFor(active) : null;
+  // a chat window of its own (⧉ New window) says which chat it shows; the main window gets the open one
+  const chat = active ? (req.headers['x-terminalos-chat'] ? chatFor(active).scoped(req.headers['x-terminalos-chat']) : chatFor(active)) : null;
   if (url.pathname === '/api/memory' && req.method === 'GET') {
     const m = active && memoryById(active, url.searchParams.get('id'));
     if (!m) return json(res, 200, { error: 'That memory is gone.' });
@@ -1168,6 +1169,7 @@ async function handleApi(req, res, url) {
     return json(res, 404, { error: 'not found' });
   }
   if (url.pathname === '/api/chat/new') return json(res, 200, chat.newChat());
+  if (url.pathname === '/api/chat/create') return json(res, 200, chat.create());
   if (url.pathname === '/api/chats/open') return json(res, 200, chat.open(String(body.id || '')));
   if (url.pathname === '/api/chats/rename') return json(res, 200, chat.rename(String(body.id || ''), body.title));
   if (url.pathname === '/api/chats/delete') return json(res, 200, chat.remove(String(body.id || '')));

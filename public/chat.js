@@ -93,14 +93,15 @@ function render(msg) {
   if (msg.role === 'user') {
     entry.el.textContent = msg.text;
     if (msg.files?.length) entry.el.prepend(sentFiles(msg.files));
-    if (!msg.from) entry.el.insertAdjacentHTML('afterbegin', `<div class="says">${$t.h('You say:')}</div>`);
+    // in a chat where two agents work at once, your message says which one it went to
+    if (!msg.from) entry.el.insertAdjacentHTML('afterbegin', `<div class="says">${msg.to !== undefined ? $t.h('You say to {}:', `<b>${esc(agentLabel(msg.to || 'claude'))}</b>`) : $t.h('You say:')}</div>`);
     mx.smileys(entry.el);
     // your own messages can be edited or sent again (rewinding the chat to them)
     if (!msg.wrap && !msg.from) entry.el.insertAdjacentHTML('beforeend', `<div class="macts"><button type="button" data-mact="edit" title="${$t.a('Edit this message and send it again: the chat goes back to here')}">${$t.h('Edit')}</button><button type="button" data-mact="retry" title="${$t.a('Send this message again from here')}">${$t.h('Retry')}</button></div>`);
   } else {
     entry.el.innerHTML =
       `<div class="says">${$t.h('{} says:', `<b>${esc(employee?.name || $t('Manager'))}</b>`)}</div>` +
-      (msg.engine && msg.engine !== 'claude' ? ('<div class="engine" title="' + $t.a('Answered by {}', esc(agentLabel(msg.engine))) + '">' + esc(agentLabel(msg.engine)) + '</div>') : '') +
+      (msg.engine ? ('<div class="engine" title="' + $t.a('Answered by {}', esc(agentLabel(msg.engine))) + '">' + esc(agentLabel(msg.engine)) + '</div>') : '') +
       (msg.carry ? ('<div class="head">' + $t.h('Fresh start · handover from your last chat (the details are saved in the brain\'s memory)') + '</div>') : '') +
       (msg.thinking ? `<details class="think" data-k="${esc(msg.id)}:think"><summary>${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')}</summary><div>${markdown(msg.thinking)}</div></details>`
         : msg.thinkTokens ? `<div class="think"><span title="${$t.a('Claude thought before answering (Claude Code reports its size, not the words)')}">${msg.streaming && !msg.text ? $t('Thinking…') : $t('Thought')} · ~${msg.thinkTokens >= 1000 ? (msg.thinkTokens / 1000).toFixed(1) + 'k' : msg.thinkTokens} tokens</span></div>` : '') +
@@ -459,12 +460,21 @@ function typingName() {
   const t = [...(live?.tools || [])].reverse().find(x => x?.skill?.who);
   return t && (!t.state || t.state === 'running') ? t.skill.who : employee?.name || $t('Manager');
 }
-function setBusy(b) {
+// working: the agents answering in this chat right now (two at once when another one has a lane in it)
+let working = [];
+function showSend() {
+  // while the agent you're writing to answers, Send queues the message (it goes next; Send now interrupts for it);
+  // another agent that's free takes it at once, beside the one working
+  const waits = busy && (!working.length || working.includes(opts.engine || 'claude'));
+  sendBtn.textContent = waits ? $t('Send next') : $t('Send');
+  sendBtn.title = waits ? $t('Claude is still answering: this message goes right after. Press Send now on it to interrupt instead.')
+    : busy ? $t('Another agent works in this chat: this one starts now, beside it, and sees what it did') : $t('Enter to send · Shift+Enter for a new line');
+}
+function setBusy(b, now) {
   busy = b;
+  working = b ? now || working : [];
   mx.setTyping(b ? typingName() : null);
-  // while Claude answers, Send queues the message (it goes next; Send now interrupts for it)
-  sendBtn.textContent = b ? $t('Send next') : $t('Send');
-  sendBtn.title = b ? $t('Claude is still answering: this message goes right after. Press Send now on it to interrupt instead.') : $t('Enter to send · Shift+Enter for a new line');
+  showSend();
   stopBtn.hidden = !b;
   wrapBtn.disabled = b; // New chat stays: the busy one keeps working in the list
   showContext();
@@ -481,10 +491,19 @@ function showEmpty() {
   log.innerHTML = `<div class="empty">${$t.h('Ask anything. Claude works in this brain\'s folder with its shared brain and team, and you can watch the employees it hands work to. Anything not already allowed asks you first, right here.')}</div>`;
 }
 
+// a chat window of its own (⧉ New window, ?chat=<id>): every request is about that chat, whatever the
+// main window has open
+let soloChat = (location.search.match(/[?&]chat=([0-9a-f]{12})(?:&|$)/) || [])[1] || null;
+const chatHeaders = () => soloChat ? { 'x-terminalos-chat': soloChat } : {};
+function showSolo(id) {
+  soloChat = id;
+  history.replaceState(null, '', `${location.pathname}?chat=${id}`);
+  load();
+}
 async function api(path, body) {
   const res = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json', 'x-claudeos-token': TOKEN },
+    headers: { 'content-type': 'application/json', 'x-claudeos-token': TOKEN, ...chatHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return res.json().catch(() => ({ error: `HTTP ${res.status}` }));
@@ -517,6 +536,7 @@ async function load() {
   mx.setContact(employee ? { name: employee.name, note: employee.skill, dp: mx.dp(employee.name, employee.name) } : { name: $t('Manager'), note: $t('Briefs the team and splits the work'), dp: mx.MANAGER_DP });
   mx.resetStatus();
   titleEl.textContent = employee ? `${employee.name} · ${employee.skill}` : s.title || $t('New chat');
+  if (soloChat) document.title = `${titleEl.textContent} · TerminalOS`;
   log.innerHTML = '';
   messages.clear();
   dismissed.clear();
@@ -541,7 +561,7 @@ async function load() {
   showTools();
   showOptions(s.options);
   showMode(s.mode);
-  setBusy(!!s.busy);
+  setBusy(!!s.busy, s.working);
   showWaiting(s.queued, s.held);
   showEmpty();
   scrollDown(true);
@@ -572,10 +592,10 @@ function onEvent(ev) {
   else if (ev.kind === 'think') { const e = messages.get(ev.id); if (e) { e.msg.thinking = (e.msg.thinking || '') + ev.text; renderSoon(e.msg); } }
   else if (ev.kind === 'delta') { const e = messages.get(ev.id); if (e) { e.msg.text += ev.text; renderSoon(e.msg); } }
   else if (ev.kind === 'update') { const e = messages.get(ev.id); if (e) render({ ...e.msg, ...ev.fields }); }
-  else if (ev.kind === 'busy') setBusy(ev.busy);
+  else if (ev.kind === 'busy') setBusy(ev.busy, ev.working);
   else if (ev.kind === 'approval') { const fresh = !document.getElementById('ap-' + ev.card.id); renderApproval(ev.card); if (fresh) mx.attention(ev.card.who || employee?.name || $t('Manager')); }
   else if (ev.kind === 'approval-done') approvalDone(ev.id, ev.allowed, ev.answers);
-  else if (ev.kind === 'open') { listEl.hidden = true; load(); }
+  else if (ev.kind === 'open') { if (!soloChat) { listEl.hidden = true; load(); } }
   else if (ev.kind === 'list') showList(ev);
   else if (ev.kind === 'context') { context = ev.context; showContext(); }
   else if (ev.kind === 'options') showOptions(ev.options);
@@ -676,6 +696,7 @@ rowsEl.addEventListener('click', async e => {
     return;
   }
   if (c.id === currentId) { listEl.hidden = true; return; }
+  if (soloChat) { listEl.hidden = true; return showSolo(c.id); }
   const r = await api('/api/chats/open', { id: c.id });
   if (r.error) alert(r.error);
 });
@@ -721,6 +742,7 @@ function fill(sel, first, list, value) {
 }
 function showOptions(o = {}) {
   opts = o || {};
+  if (typeof showSend === 'function') showSend();
   const cx = opts.engine === 'codex', other = isAcp(opts.engine);
   if (other && !acpAgents.some(a => a.id === opts.engine)) fillEngines();
   engineSel.value = opts.engine || '';
@@ -832,7 +854,7 @@ const extOf = name => (name.match(/\.([^.]+)$/)?.[1] || 'file').slice(0, 4);
 const blobs = new Map(); // path -> object URL
 async function thumb(img, p) {
   if (!blobs.has(p)) {
-    const res = await fetch(`/api/chat/file?path=${encodeURIComponent(p)}`, { headers: { 'x-claudeos-token': TOKEN } }).catch(() => null);
+    const res = await fetch(`/api/chat/file?path=${encodeURIComponent(p)}`, { headers: { 'x-claudeos-token': TOKEN, ...chatHeaders() } }).catch(() => null);
     if (!res?.ok) return;
     blobs.set(p, URL.createObjectURL(await res.blob()));
   }
@@ -876,7 +898,7 @@ async function attach(files) {
     const p = { key: Math.random().toString(36).slice(2), name, size: f.size, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null };
     pending.push(p);
     drawPending();
-    const r = await fetch(`/api/chat/upload?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'x-claudeos-token': TOKEN }, body: f })
+    const r = await fetch(`/api/chat/upload?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'x-claudeos-token': TOKEN, ...chatHeaders() }, body: f })
       .then(res => res.json()).catch(err => ({ error: err.message }));
     if (!pending.includes(p)) continue; // removed while uploading
     if (r.error) p.error = r.error; else p.file = r.file;
@@ -1049,9 +1071,21 @@ document.addEventListener('keydown', e => {
 wrapBtn.addEventListener('click', wrap);
 // this chat stays in the Chats list; the new one starts with only the shared brain
 newBtn.addEventListener('click', async () => {
+  if (soloChat) {
+    const r = await api('/api/chat/create', {});
+    if (r.error) alert(r.error); else showSolo(r.id);
+    return input.focus();
+  }
   const r = await api('/api/chat/new', {});
   if (r.error) alert(r.error);
   input.focus();
+});
+// ⧉ New window: a fresh chat in a window of its own, so two chats can be watched answering at once
+document.getElementById('newWindow')?.addEventListener('click', async () => {
+  const r = await api('/api/chat/create', {});
+  if (r.error) return alert(r.error);
+  const w = window.open(`${location.pathname}?chat=${r.id}`, `terminalos-chat-${r.id}`, 'width=760,height=900');
+  if (!w) alert($t('The window could not open. Allow pop-ups for TerminalOS and try again.'));
 });
 
 // ---------- Claude's plan: the checklist from TodoWrite / TaskCreate ----------

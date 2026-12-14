@@ -3,7 +3,7 @@ const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { externalUrl, appNavigation, benchWatchUrl, windowBounds, backendSpec, installerPath } = require('./policy.cjs');
+const { externalUrl, appNavigation, benchWatchUrl, chatWindowUrl, windowBounds, backendSpec, installerPath } = require('./policy.cjs');
 
 const dataDir = path.resolve(process.env.CLAUDEOS_HOME || path.join(os.homedir(), '.claudeos'));
 fs.mkdirSync(dataDir, { recursive: true });
@@ -102,12 +102,19 @@ function createWindow() {
         title: 'TerminalOS benchmark', icon, backgroundColor: '#101019', autoHideMenuBar: true,
         webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, navigateOnDragDrop: false } } };
     }
+    // a chat in a window of its own, on the right half of the screen, to watch beside the main window
+    if (chatWindowUrl(url, appUrl)) {
+      const area = screen.getDisplayMatching(win.getBounds()).workArea;
+      return { action: 'allow', overrideBrowserWindowOptions: { x: area.x + Math.floor(area.width / 2), y: area.y, width: Math.floor(area.width / 2), height: area.height,
+        minWidth: 420, minHeight: 480, title: 'TerminalOS chat', icon, backgroundColor: '#101019', autoHideMenuBar: true,
+        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, navigateOnDragDrop: false, spellcheck: true } } };
+    }
     openExternal(url); return { action: 'deny' };
   });
   // a viewer window may not open further windows or leave its page
   win.webContents.on('did-create-window', child => {
     child.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
-    child.webContents.on('will-navigate', (event, url) => { if (!benchWatchUrl(url, appUrl)) { event.preventDefault(); openExternal(url); } });
+    child.webContents.on('will-navigate', (event, url) => { if (!benchWatchUrl(url, appUrl) && !chatWindowUrl(url, appUrl)) { event.preventDefault(); openExternal(url); } });
     child.webContents.on('will-attach-webview', event => event.preventDefault());
   });
   win.webContents.on('will-navigate', (event, url) => {

@@ -19,6 +19,13 @@ function benchWatchUrl(value, appUrl) {
     return url.origin === app.origin && url.pathname === '/benchmark/watch';
   } catch { return false; }
 }
+// a chat in a window of its own (⧉ New window): the app's page with ?chat=<id>
+function chatWindowUrl(value, appUrl) {
+  try {
+    const url = new URL(value), app = new URL(appUrl);
+    return url.origin === app.origin && url.pathname === '/' && /^\?chat=[0-9a-f]{12}$/.test(url.search);
+  } catch { return false; }
+}
 function windowBounds(saved, displays) {
   const width = Math.min(2400, Math.max(900, Number(saved?.width) || 1400));
   const height = Math.min(1800, Math.max(640, Number(saved?.height) || 900));
@@ -42,4 +49,4 @@ function installerPath(value, fs = require('node:fs'), platform = process.platfo
   try { return fs.statSync(file).isFile() ? file : null; } catch { return null; }
 }
 function installerVersion(file, platform = process.platform) { return installerRe(platform).exec(path.basename(file || ''))?.[1] || null; }
-module.exports = { externalUrl, appNavigation, benchWatchUrl, windowBounds, backendSpec, installerPath, installerVersion };
+module.exports = { externalUrl, appNavigation, benchWatchUrl, chatWindowUrl, windowBounds, backendSpec, installerPath, installerVersion };

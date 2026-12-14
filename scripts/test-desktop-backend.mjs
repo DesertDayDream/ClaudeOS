@@ -118,6 +118,14 @@ try {
   assert.ok(unlinked.brains.some(b => b.id === peer.id));
   assert.deepEqual(unlinked.brains.find(b => b.id === peer.id).links, [original.id]);
   assert.ok(fs.existsSync(path.join(peerFolder, 'brain', 'memory.jsonl')));
+  // ⧉ New window: a chat of its own, which the window's requests name; the main window keeps its chat
+  const mainChat = (await api('/api/chat')).value.id;
+  const solo = (await api('/api/chat/create', {})).value.id;
+  assert.match(solo, /^[0-9a-f]{12}$/);
+  const inWindow = await fetch(info.url + '/api/chat', { headers: { 'x-claudeos-token': token, 'x-terminalos-chat': solo } }).then(r => r.json());
+  assert.equal(inWindow.id, solo);
+  assert.equal((await api('/api/chat')).value.id, mainChat);
+  assert.match(await fetch(`${info.url}/?chat=${solo}`).then(r => r.text()), /classList\.add\('solo-chat'\)/);
   assert.match((await api('/api/handoff', { brain: peer.id, task: 'must be rejected' })).value.error, /isn't linked/);
   console.log('PASS: unlink removes access, keeps both brains and files, and preserves the reverse link.');
   // renaming a brain changes only its label, even while a chat works
