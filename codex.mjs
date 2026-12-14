@@ -70,7 +70,7 @@ export function codexMcpArgs(servers = {}) {
 export function codexDeskConfig(server, mode) {
   if (!server) return server;
   return { ...server, ...(mode === 'plan'
-    ? { enabled_tools: ['ask_user', 'terminal_list', 'terminal_read', 'list_scheduled', 'model_catalog'] }
+    ? { enabled_tools: ['ask_user', 'terminal_list', 'terminal_read', 'list_scheduled', 'model_catalog', 'agent_status', 'review_session'] }
     : { disabled_tools: ['approve'] }),
     env: { ...server.env, CLAUDEOS_DESK_APPROVAL: mode === 'bypassPermissions' ? '0' : '1' } };
 }
@@ -81,7 +81,7 @@ export function runCodexTurn(options) {
   let cfg;
   try { cfg = codexMcpArgs(options.mcpServers); }
   catch (error) { return { proc: null, done: Promise.resolve({ error: error.message }), stop() {} }; }
-  return runAppServerTurn({ ...options, command: cmd.command, args: [...cmd.args, ...cfg], env: cmd.env });
+  return runAppServerTurn({ ...options, command: cmd.command, args: [...cmd.args, ...cfg], env: { ...(cmd.env || {}), ...(options.env || {}) } });
 }
 
 // Codex's plan usage (5-hour and weekly windows). `codex exec --json` doesn't report it, but every

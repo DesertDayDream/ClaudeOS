@@ -76,7 +76,7 @@ const MAX_IMAGE = 3.7 * 1024 * 1024; // the API takes images up to 5 MB once bas
 const MAX_UPLOAD = 500 * 1024 * 1024;
 const newId = () => crypto.randomBytes(6).toString('hex');
 // what every chat can do besides Claude Code's own tools (approval-mcp.mjs serves these)
-const DESK_ALLOWED = ['ask_user', 'compact_brain', 'terminal_read', 'terminal_list', 'terminal_stop', 'publish_artifact', 'start_session', 'message_session', 'show_preview', 'list_scheduled', 'model_catalog', 'run_model_task'];
+const DESK_ALLOWED = ['ask_user', 'compact_brain', 'terminal_read', 'terminal_list', 'terminal_stop', 'publish_artifact', 'start_session', 'message_session', 'review_session', 'discard_session', 'agent_status', 'show_preview', 'list_scheduled', 'model_catalog', 'run_model_task'];
 const DESK_PROMPT = `TerminalOS desk tools (mcp__claudeos__*):
 - compact_brain: compact this brain's shared memory when the user requests it; a backup is kept for Undo.
 - ask_user: when you are blocked on a decision that is genuinely the user's, ask it here (multiple choice, they can also type their own answer); it waits for the answer. AskUserQuestion doesn't work in TerminalOS.
@@ -84,7 +84,7 @@ const DESK_PROMPT = `TerminalOS desk tools (mcp__claudeos__*):
 - publish_artifact: when a page would be clearer than chat text (a report, dashboard, comparison, mock-up, small tool), write one self-contained .html file and publish it; give the user the link it returns.
 - show_preview: after starting a dev server, show it live in the preview panel beside the chat.
 - schedule_task / list_scheduled / delete_scheduled: run a prompt later or on repeat (reminders, daily reports); each run is a new chat in this brain.
-- start_session / message_session: only when the user asks for a side session or for work to run in parallel: a side session works on its own and its report comes back here. Otherwise do the work here. In a project that uses git, each side session works on its own branch (worktree-claudeos-…) in its own worktree; when its report comes back, review and merge that branch. Use parallel sessions only for parts that touch different files.
+- start_session / message_session / review_session / merge_session / discard_session: only when the user asks for a side session, a team, a comparison or for work to run in parallel: a side session works on its own and its report comes back here. Otherwise do the work here. start_session can pick the agent (claude, codex or an installed agent like gemini) and its model; agent_status says which agents are available right now. In a project that uses git, TerminalOS gives each side session its own worktree and branch (terminalos/<id>), whatever the agent; when its report comes back, review_session shows its diff, merge_session brings it into the project (one at a time) and discard_session throws it away. Use parallel sessions only for parts that touch different files.
 The chat renders markdown: a link to a file ([report](out/report.html)) opens it rendered in a preview panel (HTML, SVG, PDF, images, Markdown, CSV, code), ![alt](path/to/image.png) shows an image inline, and \`\`\`html / \`\`\`svg / \`\`\`mermaid blocks get a Preview button. Link the files you make.`;
 // the plan the user watches beside the chat, as Claude Desktop shows it
 // what every TerminalOS chat is told on top of Claude Code's own instructions (the same text in every chat)
@@ -147,6 +147,30 @@ export function skillEntry(skill, crew = []) {
   const s = { name: clip(name || 'a skill', 80), who: emp ? clip(emp.name, 60) : null, role: emp ? clip(emp.skill, 60) : null };
   return { text: s.who ? `${s.who} (${s.role}) is working on this` : `Using the ${s.name} skill`, skill: s };
 }
+// What the lead agent is told when the user hands a task to a team or asks for a comparison (the picker
+// after Send). A central lead that runs only independent parts in parallel and merges one at a time: teams
+// help parallel work and hurt sequential work (research/multi-agent-workspace-sota-and-competitors.md).
+export function teamPrompt(text, { mode, agents = [] } = {}) {
+  const ids = [...new Set((Array.isArray(agents) ? agents : []).map(a => String(a).toLowerCase().replace(/[^\w-]/g, '')).filter(Boolean))].slice(0, 6);
+  const named = ids.map(a => `${agentName(a === 'claude' ? '' : a)} (agent: ${a})`).join(', ');
+  const task = String(text || '').trim();
+  if (mode === 'compare') return `[Compare mode] The user wants the same task done by several agents at once, keeping the best result. Agents: ${named || 'every available one (check agent_status)'}.
+1. Start one side session per agent with start_session: the same full, self-contained prompt (goal, files, how to check the work), agent set to its id, group "compare: <a few words>", role "candidate <agent>". Don't do the task yourself.
+2. When all have reported (a failed or out-of-usage one counts as lost), review_session each, run the project's checks (tests, build, lint) in each one's worktree folder, and judge: correctness first, then simplicity and size of the change.
+3. merge_session the winner, then discard_session the others.
+4. Report a short table (agent, checks passed, files changed, verdict) and why the winner won.
+
+Task: ${task}`;
+  return `[Team mode] The user handed this task to a team of agents, with you as the lead. Agents available now: ${named || 'check agent_status'}.
+1. First decide whether a team helps. If the task is small, or its steps depend on each other, do it yourself here and say so in one line: parallel agents make sequential work worse.
+2. Otherwise split it into parts that are independent and touch different files (at most 4 at once). For each, start_session with a self-contained prompt (goal, files it owns, what done looks like, how to check it), the agent that suits that part best (say why in a few words; spread the work, and keep agents that aren't available out), group "team: <a few words>" and role "<its part>". Keep the integrating part, or anything the others depend on, for yourself.
+3. While they work, answer their questions with message_session (it queues if they're busy). Don't edit the files a session owns.
+4. As reports come back: review_session each, merge_session them one at a time, and run the project's checks after each merge. Send problems back with message_session, or fix them yourself.
+5. End with a short report: who did which part on which agent, what was merged, the check results, and anything left.
+
+Task: ${task}`;
+}
+
 // Codex has no Skill tool: it opens a skill by reading its SKILL.md
 export function codexSkill(command) {
   const m = String(command || '').match(/[\\/]skills[\\/]([^\\/"'\s]+)[\\/]SKILL\.md/i);
@@ -194,6 +218,10 @@ export function toolSummary(name, input = {}) {
   if (name === 'mcp__claudeos__post_brief') return `Briefing the team: ${input.title || 'new brief'} (${(input.tasks || []).map(t => t.employee).join(', ')})`;
   if (name === 'mcp__claudeos__start_session') return `Started a side session: ${input.title || ''}`;
   if (name === 'mcp__claudeos__message_session') return `Messaged a side session: ${String(input.message || '').slice(0, 100)}`;
+  if (name === 'mcp__claudeos__review_session') return `Reviewed side session ${input.session || ''}`;
+  if (name === 'mcp__claudeos__merge_session') return `Merged side session ${input.session || ''}`;
+  if (name === 'mcp__claudeos__discard_session') return `Discarded side session ${input.session || ''}`;
+  if (name === 'mcp__claudeos__agent_status') return 'Checked which agents are available';
   if (name === 'mcp__claudeos__show_preview') return `Showing ${input.url || 'a page'} in the preview panel`;
   if (name === 'mcp__claudeos__schedule_task') return `Schedule “${input.title || 'a task'}” (${input.repeat || ''}${input.time ? ` at ${input.time}` : ''}${input.date ? ` on ${input.date}` : ''}${input.day ? ` on ${input.day}` : ''})`;
   if (name === 'mcp__claudeos__delete_scheduled') return `Delete scheduled task ${input.id || ''}`;
@@ -226,7 +254,7 @@ export function mentionedFiles(text, folder) {
   return out;
 }
 
-export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, helper, memoryServer, browserServer, port, token, broadcast, links = () => [], language = () => 'en', othersWorking = () => false, team = () => [], projects = () => [], onIdle = () => {}, notify = () => {}, onLimits = () => {}, onCodexTurn = () => {}, spawnProcess = spawn, scope = () => ({ disallowed: [], settings: null }),
+export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, helper, memoryServer, browserServer, port, token, broadcast, links = () => [], language = () => 'en', othersWorking = () => false, team = () => [], projects = () => [], onIdle = () => {}, notify = () => {}, onLimits = () => {}, onCodexTurn = () => {}, onAgentRun = () => {}, workspaces = null, spawnProcess = spawn, scope = () => ({ disallowed: [], settings: null }),
   // the user's own Claude Code folder (its CLAUDE.md is global); tests point this elsewhere
   globalClaudeDir = path.join(os.homedir(), '.claude') }) {
   // the brain's chats: which one the page shows, the model/effort picked, and a row per saved chat
@@ -426,6 +454,10 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (tools.computer) extra.push(`Computer use is on: mcp__computer__screenshot / zoom / click / move / drag / type / key / scroll control this ${process.platform === 'darwin' ? "Mac's screen (shortcuts use cmd, e.g. cmd+c, cmd+tab)" : "PC's screen"}. Take a screenshot before and after acting. Never enter passwords or payment details, never move money, and ask in chat before anything hard to undo.`);
       if (state.parent) extra.push('This chat is a side session another chat started. Do the task in the first message and end with a short report of what you did and what is left: that report goes back to the chat that started you.');
       if (state.worktree) extra.push(`You work in your own git worktree on the branch worktree-${state.worktree}, so other sessions working at the same time never touch your files. Commit your work on that branch, and name the branch in your report: the chat that started you merges it.`);
+      if (state.workspace) {
+        const w = state.workspace;
+        extra.push(`You work in your own git worktree (${w.dir}) on the branch ${w.branch}, which TerminalOS made from the project as the user has it${w.carried?.length ? ` (with their ${w.carried.join(' and ')})` : ''}. Other sessions working at the same time never touch your files, and you must not touch the original project folder (${w.repo}). Commit your work on this branch with clear messages (what's left uncommitted is committed when it's merged). Don't merge, rebase onto or push other branches: the chat that started you reviews and merges your branch. Ports ${w.port}-${w.port + 9} are yours (env TERMINALOS_PORT is the first): use them for dev servers and tests so parallel sessions don't clash.${w.copied?.length ? ` Local files copied in: ${w.copied.join(', ')}.` : ''}${w.setup ? ` The project's setup (${w.setup.command}) ${w.setup.state === 'done' ? 'has run' : `failed: ${String(w.setup.log || '').slice(-600)}`}.` : ''}`);
+      }
       if (state.folder) extra.push(engine === 'claude'
         ? `This chat works in the project folder ${state.folder}. Its CLAUDE.md, settings and Claude Code memory (MEMORY.md) apply exactly as in Claude Desktop: keep knowledge about this project there, as that memory says. The brain (${cwd}) is added beside it; use the brain's shared memory for facts that matter across projects.`
         : `This chat works in the project folder ${state.folder}. Follow its AGENTS.md or CLAUDE.md if it has one. The brain (${cwd}) is added beside it; use the brain's shared memory (the memory MCP tools) for facts that matter across projects.`);
@@ -500,7 +532,14 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       return { args, key: JSON.stringify([args, skillRevision()]) };
     }
     // an employee runs on their own engine, model and effort; the Manager's chats on the brain's
-    function options() { return state.benchmark ? {...state.options} : withEngine({ ...(index.options || {}), ...(state.employee ? state.options || {} : {}) }); }
+    function options() {
+      if (state.benchmark) return { ...state.options };
+      const base = { ...(index.options || {}) };
+      if (state.pinned) delete base.engine; // its own agent (no engine: Claude)
+      return withEngine({ ...base, ...(state.employee || state.pinned ? state.options || {} : {}) });
+    }
+    // the workspace's ports and paths, for the agent's own commands
+    const wsEnv = () => state.workspace?.env || {};
     const engine = () => { const e = options().engine; return e === 'codex' || isAcpEngine(e) ? e : 'claude'; };
     // whether an engine has this chat in a session of its own
     const hasSessionOf = eng => eng === 'claude' ? !!state.sessionId : eng === 'codex' ? !!state.codexThread : !!state.acpSessions?.[eng];
@@ -547,7 +586,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (live) { idleTimer(); return live; }
       const proc = spawnProcess('claude', [...args, ...resumeArgs()], {
         cwd: state.folder || cwd,
-        env: { ...process.env, ...CHECKPOINTS, ...TODO_ENV, MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS),
+        env: { ...process.env, ...CHECKPOINTS, ...TODO_ENV, ...wsEnv(), MCP_TOOL_TIMEOUT: String(TOOL_TIMEOUT_MS),
           // in the brain, memories go to the brain, never Claude Code's own auto-memory (also off in each
           // brain's settings); a project chat keeps the project's memory, like Claude Desktop
           ...(state.folder ? { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' } : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }) },
@@ -708,7 +747,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
       if (integrationError) { finish(integrationError); return { ok: true }; }
       const name = agentName(eng), cmd = acp ? acpCommand(eng) : null;
       const pick = opts.agentPicks?.[eng] || {};
-      const turn = acp ? (cmd ? runAcpTurn({ ...cmd, name, cwd: where, session: state.acpSessions?.[eng], prompt, images, model: pick.model, effort: pick.effort,
+      const turn = acp ? (cmd ? runAcpTurn({ ...cmd, env: { ...(cmd.env || {}), ...wsEnv() }, name, cwd: where, session: state.acpSessions?.[eng], prompt, images, model: pick.model, effort: pick.effort,
         onInfo: info => saveAgentInfo(eng, info, { signedIn: true }),
         mode: inlineActive?.headless ? 'bypassPermissions' : state.mode, mcpServers,
         onSession: sid => { if (state.acpSessions?.[eng] !== sid) { state.acpSessions = { ...state.acpSessions, [eng]: sid }; save(); } },
@@ -716,7 +755,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
         onApproval: request => run === mine ? requestCodexApproval(id, { ...request, agent: name }) : Promise.resolve('decline') })
         : { proc: null, done: Promise.resolve({ error: `${name} isn't installed on this PC. Install it from Apps → Accounts.` }), stop() {} })
       : runCodexTurn({
-        cwd: where, thread: state.codexThread, prompt, images,
+        cwd: where, thread: state.codexThread, prompt, images, env: wsEnv(),
         model: opts.codexModel, effort: opts.codexEffort, mode: inlineActive?.headless ? 'bypassPermissions' : state.mode,
         mcpServers,
         addDirs: [...(state.folder ? [cwd] : []), ...(state.addDirs || [])],
@@ -978,6 +1017,7 @@ export function createChat({ cwd, memoryFile, dir, legacyFile, activityFile, hel
           result: run.stopped ? 'Stopped from the chat.' : String(run.reply.error).slice(0, 600) };
         try { fs.appendFileSync(activityFile, JSON.stringify(ev) + '\n'); } catch { /* the board just shows it as unfinished */ }
       }
+      try { if (!run.stopped) onAgentRun(run.engine || 'claude', run.reply.error || null); } catch { /* status only */ }
       logRun({ type: 'stop', outcome: run.stopped ? 'stopped' : run.reply.error ? 'error' : 'done',
         result: clip(run.stopped ? 'Stopped from the chat.' : run.reply.error || run.reply.text, 600) });
       const handover = run.wrap && !run.stopped && !run.reply.error ? run.reply.text.trim() : '';
@@ -1378,14 +1418,21 @@ ${question}`;
       return { ok: true, tools: state.tools };
     }
     // a side session: set up before its first message (the brief from the chat that starts it)
-    function setupSession({ parent, folder, tools, benchmark, options: picked, mode }) {
+    function setupSession({ parent, folder, tools, benchmark, options: picked, mode, workspace, agentOptions }) {
       if (benchmark) { state.benchmark = true; state.options = picked; state.mode = mode; }
       state.parent = parent;
       state.folder = folder || null;
       state.tools = tools || {};
-      // a side session in a project that uses git works in a worktree of its own (Claude Code's --worktree), so
-      // parallel work never collides; not in the brain folder, whose own files (skills, memory) git leaves out
-      if (parent && state.folder && !benchmark && fs.existsSync(path.join(state.folder, '.git'))) state.worktree = 'claudeos-' + id;
+      if (mode !== undefined && !benchmark) state.mode = mode;
+      // its own agent and model, kept whatever the brain's pick is later
+      if (agentOptions) { state.pinned = true; state.options = agentOptions; }
+      // a side session in a git project works in a worktree TerminalOS made for it (workspaces.mjs), so
+      // parallel work never collides, whatever the agent
+      if (workspace) {
+        state.workspace = { dir: workspace.dir, branch: workspace.branch, repo: workspace.repo, port: workspace.port, carried: workspace.carried, copied: workspace.copied,
+          setup: workspace.setup ? { command: workspace.setup.command, state: workspace.setup.state, log: String(workspace.setup.log || '').slice(-1200) } : null, env: workspaces.envOf(workspace) };
+        state.folder = workspaces.folderOf(workspace);
+      }
     }
     const parentOf = () => state.parent || null;
     // a chat with one employee: who they are and where their cabinet is now (a move restarts its process)
@@ -1518,21 +1565,43 @@ ${question}`;
   // ---------- side sessions ----------
   // A chat hands a task of its own to a new chat that runs beside it; each turn the parent started
   // reports back to it. Side sessions can't start sessions of their own.
-  function startSession({ chat: parentId, title, prompt, folder }) {
+  async function startSession({ chat: parentId, title, prompt, folder, agent, model, effort, isolate, group, role }) {
     const parent = parentId && convs.get(parentId);
     if (!parent) return { error: 'Only a chat can start a side session.' };
     if (parent.parentOf()) return { error: 'A side session can\'t start sessions of its own.' };
     prompt = String(prompt || '').trim();
     if (!prompt) return { error: 'The session needs a prompt.' };
     if (folder) { try { if (!fs.statSync(folder).isDirectory()) throw 0; } catch { return { error: `No such folder: ${folder}` }; } }
-    const c = conv(newId());
+    // its own agent: claude, codex or an installed ACP agent, with its model and effort
+    agent = String(agent || '').trim().toLowerCase();
+    let agentOptions = null;
+    if (agent) {
+      const eng = agent === 'claude' ? '' : agent;
+      const checked = cleanOptions({ engine: eng });
+      if (checked.error) return { error: `Unknown agent "${agent}". Use claude, codex or an installed agent's id (agent_status lists them).` };
+      const m = String(model || ''), e = String(effort || '');
+      agentOptions = !eng ? { ...(m ? { model: m } : {}), ...(e ? { effort: e } : {}) }
+        : eng === 'codex' ? { engine: eng, ...(m ? { codexModel: m } : {}), ...(e ? { codexEffort: e } : {}) }
+        : { engine: eng, ...(m || e ? { agentPicks: { [eng]: { ...(m ? { model: m } : {}), ...(e ? { effort: e } : {}) } } } : {}) };
+    }
+    const id = newId();
     const where = folder ? path.resolve(folder) : parent.folder();
-    c.setupSession({ parent: parentId, folder: path.relative(where, cwd) === '' ? null : where, tools: parent.tools() });
-    index.chats[c.id] = { title: clip(title || prompt, 60), renamed: true, created: Date.now(), updated: Date.now(), count: 0, parent: parentId };
+    // its own worktree in a git project (not in the brain folder itself, whose skills and memory stay put)
+    let workspace = null, note = '';
+    if (isolate !== false && workspaces && path.relative(where, cwd) !== '') {
+      const w = await workspaces.create({ chat: id, folder: where, title: clip(title || prompt, 60), agent: agent || 'claude' });
+      if (w.error) note = ` It works in the project folder itself (${w.error}), so don't run another session on the same files.`;
+      else workspace = w;
+    }
+    const c = conv(id);
+    c.setupSession({ parent: parentId, folder: path.relative(where, cwd) === '' ? null : where, tools: parent.tools(), workspace, agentOptions, mode: parent.snapshot().mode || '' });
+    index.chats[c.id] = { title: clip(title || prompt, 60), renamed: true, created: Date.now(), updated: Date.now(), count: 0, parent: parentId,
+      ...(agent ? { agent } : {}), ...(group ? { group: clip(group, 40) } : {}), ...(role ? { role: clip(role, 40) } : {}) };
     const r = c.send(prompt, { from: 'session', fromParent: true });
-    if (r.error) return r;
+    if (r.error) { if (workspace) workspaces.discard(id); delete index.chats[c.id]; convs.delete(c.id); return r; }
     listChanged();
-    return { ok: true, text: `Started side session “${index.chats[c.id].title}” (id ${c.id}). It runs on its own; its report will come back to this chat as a message when it finishes. The user can open it from the Chats list.` };
+    const who = agentName(agentOptions?.engine || 'claude');
+    return { ok: true, session: c.id, text: `Started side session “${index.chats[c.id].title}” (id ${c.id}) on ${who}.${workspace ? ` It works in its own worktree on branch ${workspace.branch}${workspace.setup?.state === 'failed' ? ' (the project\'s setup script failed; it was told)' : ''}.` : ''}${note} It runs on its own; its report will come back to this chat as a message when it finishes. The user can open it from the Chats list.` };
   }
   // A scheduled task's run: a new chat of its own in the Chats list, started with the task's prompt.
   function startScheduled({ id: scheduleId, title, prompt, folder }) {
@@ -1583,9 +1652,56 @@ ${question}`;
   function messageSession({ chat: parentId, session, message }) {
     const c = convs.get(String(session || ''));
     if (!c || c.parentOf() !== parentId) return { error: `No side session ${session} started from this chat.` };
-    if (c.busy()) return { error: 'That session is still working. Its report will come back here; send this after.' };
+    if (c.busy()) {
+      c.enqueue(String(message || ''), { from: 'session', fromParent: true });
+      return { ok: true, queued: true, text: 'That session is still working: the message is queued and goes to it when it finishes this turn. Its answer will come back here.' };
+    }
     const r = c.send(String(message || ''), { from: 'session', fromParent: true });
     return r.error ? r : { ok: true, text: 'Sent. Its answer will come back here.' };
+  }
+  // ---------- a side session's workspace: review, merge, discard ----------
+  // parentId: the chat that started it (desk tools), or null from the page (the user can act on any)
+  function ownSession(parentId, session) {
+    const c = convs.get(String(session || '')) || (index.chats[String(session || '')] ? conv(String(session)) : null);
+    if (!c || (parentId && c.parentOf() !== parentId)) return { error: `No side session ${session}${parentId ? ' started from this chat' : ''}.` };
+    if (!workspaces?.get(c.id)) return { error: 'That session works in the project folder itself (no workspace to review or merge).' };
+    return { c };
+  }
+  function reviewSession({ chat: parentId = null, session, patch = true }) {
+    const o = ownSession(parentId, session); if (o.error) return o;
+    const r = workspaces.review(o.c.id, { patch, max: parentId ? 60000 : 400000 });
+    if (r.error) return r;
+    const w = r.workspace;
+    const text = [`Session ${o.c.id} (${index.chats[o.c.id]?.title || ''}) · ${w.status} · branch ${w.branch} · ${agentName(index.chats[o.c.id]?.agent === 'claude' ? 'claude' : index.chats[o.c.id]?.agent || 'claude')} · worktree ${w.dir}${o.c.busy() ? ' · still working' : ''}`,
+      r.projectMoved ? 'The project has new commits since this session started; merging cherry-picks onto them.' : '',
+      r.commits.length ? `Commits:\n${r.commits.join('\n')}` : 'No commits yet' + (r.uncommitted ? ' (uncommitted changes are committed when merged).' : '.'),
+      r.files.length ? `Files (${r.files.length}):\n${r.files.map(f => `${f.file} +${f.added ?? '?'} -${f.removed ?? '?'}`).join('\n')}` : 'No changed files.',
+      patch && r.patch ? `Diff${r.clipped ? ' (clipped)' : ''}:\n${r.patch}` : ''].filter(Boolean).join('\n\n');
+    return { ok: true, text, files: r.files, commits: r.commits, patch: r.patch, clipped: r.clipped, busy: o.c.busy(), branch: w.branch, projectMoved: r.projectMoved };
+  }
+  function mergeSession({ chat: parentId = null, session, message }) {
+    const o = ownSession(parentId, session); if (o.error) return o;
+    if (o.c.busy()) return { error: 'That session is still working. Merge it when it has finished.' };
+    const r = workspaces.merge(o.c.id, { message: message || `${index.chats[o.c.id]?.title || 'Side session'} (TerminalOS session ${o.c.id})` });
+    if (r.ok) { index.chats[o.c.id] = { ...index.chats[o.c.id], merged: Date.now() }; listChanged(); }
+    return r;
+  }
+  function discardSession({ chat: parentId = null, session }) {
+    const o = ownSession(parentId, session); if (o.error) return o;
+    if (o.c.busy()) o.c.stop();
+    const r = workspaces.discard(o.c.id);
+    if (r.ok) { index.chats[o.c.id] = { ...index.chats[o.c.id], discarded: Date.now() }; listChanged(); }
+    return r;
+  }
+  // every side session of a chat (or of all chats), for the team view: agent, state and its workspace
+  function sessions(parentId) {
+    return Object.entries(index.chats).filter(([, m]) => m.parent && (!parentId || m.parent === parentId)).map(([sid, m]) => {
+      const c = convs.get(sid), w = workspaces?.get(sid);
+      const last = c?.snapshot().messages.filter(x => x.role === 'assistant').at(-1);
+      return { id: sid, parent: m.parent, title: m.title, agent: m.agent || 'claude', group: m.group || '', role: m.role || '', created: m.created, updated: m.updated,
+        busy: !!c?.busy(), waiting: [...approvals.values()].some(a => a.card?.chat === sid), error: last?.error || null,
+        workspace: w ? { status: w.status, branch: w.branch, dir: w.dir, port: w.port, setup: w.setup?.state || null } : null, merged: m.merged || null, discarded: m.discarded || null };
+    }).sort((a, b) => b.created - a.created);
   }
   // ---------- an employee's own chat box ----------
   // Employee desks are role views on the active shared chat. emp: { id, skill, name, invokeAs, dept, cabinet }
@@ -1735,7 +1851,7 @@ ${question}`;
     // all of them
     setFolder: f => current().setFolder(f), setTools: t => current().setTools(t), setMode: m => current().setMode(m), warm: () => current().warm(), upload, attachmentFile,
     runInline: ({ chat, ...task }) => (chat ? conv(chat) : managerChat()).enqueueInline(task),
-    startSession, startScheduled, startBenchmark, stopBenchmark, benchmarkHarness, benchmarkSnapshot, messageSession, chatFolder, employeeChat, empChatId, view, owns: chatId => convs.has(chatId),
+    startSession, startScheduled, startBenchmark, stopBenchmark, benchmarkHarness, benchmarkSnapshot, messageSession, reviewSession, mergeSession, discardSession, sessions, chatFolder, employeeChat, empChatId, view, owns: chatId => convs.has(chatId),
     open, newChat, projectList, startProject, rename, remove, list, report, anyBusy, stopAll: () => { for (const c of convs.values()) { c.stop(); c.cool(); } },
     // idle chats start a fresh Claude at their next message (new plugins, skills or settings load then)
     coolAll: () => { for (const c of convs.values()) c.cool(); },

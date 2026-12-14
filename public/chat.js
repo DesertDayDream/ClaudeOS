@@ -511,6 +511,7 @@ async function load() {
   if (!l.error) showList(l);
   currentId = s.id || null;
   employee = s.employee || null;
+  document.dispatchEvent(new CustomEvent('terminalos:chat', { detail: { id: currentId, employee: !!employee } }));
   document.getElementById('chat').classList.toggle('employee', !!employee);
   input.placeholder = employee ? $t('Message {} directly…', employee.name) : MANAGER_HINT;
   mx.setContact(employee ? { name: employee.name, note: employee.skill, dp: mx.dp(employee.name, employee.name) } : { name: $t('Manager'), note: $t('Briefs the team and splits the work'), dp: mx.MANAGER_DP });
@@ -978,8 +979,18 @@ async function send() {
   pending = [];
   drawPending();
   autosize();
+  // who handles it (team.js): when more than one agent can work, ask which one, a team or a comparison.
+  // Not for a message typed ahead while the chat answers, a /command, or an employee's own desk.
+  let team = null;
+  if (!busy && !employee && !text.startsWith('/') && window.terminalosPickAgent) {
+    const pick = await window.terminalosPickAgent(text, opts.engine || '');
+    if (!pick) { input.value = text; pending = keep; drawPending(); autosize(); input.focus(); return; }
+    const eng = pick.agent === 'claude' ? '' : pick.agent;
+    if (pick.mode === 'agent' && eng !== (opts.engine || '')) await saveOptions({ engine: eng });
+    if (pick.mode === 'team' || pick.mode === 'compare') team = { mode: pick.mode, agents: pick.agents };
+  }
   // queue: if Claude is still answering, the message waits its turn (like typing ahead in Claude Code)
-  const r = await api('/api/chat', { text, files: ready.map(p => ({ path: p.file.path, name: p.file.name })), queue: true });
+  const r = await api('/api/chat', { text, files: ready.map(p => ({ path: p.file.path, name: p.file.name })), queue: true, ...(team ? { team } : {}) });
   if (r.error) { input.value = text; pending = keep; drawPending(); alert(r.error); }
   else for (const p of keep) if (p.url) URL.revokeObjectURL(p.url);
 }

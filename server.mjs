@@ -10,7 +10,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { exec, spawn } from 'node:child_process';
 import { createBenchmark } from './benchmark/panel/server.mjs';
-import { createChat, employeeChatId, withEngine } from './chat.mjs';
+import { createChat, employeeChatId, withEngine, teamPrompt } from './chat.mjs';
 import { craftOf } from './public/minds.js';
 import { codexModels, codexStatus, codexCommand, codexLimits } from './codex.mjs';
 import { findFiles } from './files.mjs';
@@ -37,6 +37,8 @@ import { appsInText, appForServer } from './public/apps.js';
 import { CATALOG, CONNECTORS_URL, KEY_HELP, addIntegration, removeIntegration, loginIntegration, isSigningIn, signInLink, cancelLogin, sendLoginRedirect, logoutIntegration, keysFor, saveKey, setPtyLoader } from './integrations.mjs';
 import { createAccounts } from './accounts.mjs';
 import { agentList, addCustomAgent, removeCustomAgent, setAgentKey } from './agent-catalog.mjs';
+import { createWorkspaces } from './workspaces.mjs';
+import { createAgentUsage, statusOf, claudeWindow, codexWindow } from './agent-status.mjs';
 import { refreshPath, findExe } from './agents.mjs';
 import { createRegistry, setupBrain, repairHooks, listFolder, slugFor, samePath, inside } from './brains.mjs';
 import { IS_EXE, helper, memoryServer, hookCommand, templatesDir, pageFile, loadNodePty, appVersion, benchmarkDir } from './runtime.mjs';
@@ -530,6 +532,10 @@ async function desk(tool, a) {
   if (tool === 'delete_scheduled') { const r = schedules.remove(brainOfChat(owner), String(a.id || '')); return r.error ? r : { text: 'Deleted.' }; }
   if (tool === 'start_session') return owner.startSession(a);
   if (tool === 'message_session') return owner.messageSession(a);
+  if (tool === 'review_session') return owner.reviewSession({ chat: a.chat, session: a.session, patch: a.patch !== false });
+  if (tool === 'merge_session') return owner.mergeSession(a);
+  if (tool === 'discard_session') return owner.discardSession(a);
+  if (tool === 'agent_status') return { text: JSON.stringify(await agentStatus(), null, 1) };
   return { error: `Unknown desk tool ${tool}.` };
 }
 
@@ -542,6 +548,29 @@ function setLimits(info) {
   limits = { ...info, at: Date.now() };
   try { fs.writeFileSync(LIMITS_FILE, JSON.stringify(limits)); } catch { /* shown anyway */ }
   broadcast('limits', limits);
+}
+
+// side sessions' worktrees (any agent) and which agents are out of usage, shared by every brain
+const workspaces = createWorkspaces({ dataDir: DATA });
+const agentUsage = createAgentUsage({ dataDir: DATA });
+// Which agents can work right now (agent-status.mjs). Codex's sign-in check runs its CLI, so it's cached a minute.
+let codexCheck = { at: 0, value: null };
+async function agentStatus() {
+  if (Date.now() - codexCheck.at > 60000 || !codexCheck.value) codexCheck = { at: Date.now(), value: await codexStatus().catch(() => ({ installed: false })) };
+  const cx = codexCheck.value;
+  const list = [
+    statusOf({ id: 'claude', name: 'Claude', installed: !!findExe('claude') || !!limits, signedIn: undefined, window: claudeWindow(limits), mark: agentUsage.mark('claude'),
+      models: ['haiku', 'sonnet', 'opus', 'fable'] }),
+    statusOf({ id: 'codex', name: 'Codex', installed: !!cx.installed, signedIn: cx.installed ? !!cx.signedIn : false, window: codexWindow(cx.installed ? codexLimits() : null),
+      mark: agentUsage.mark('codex'), models: codexModels().map(m => m.id) }),
+    ...agentList().map(a => statusOf({ id: a.id, name: a.name, installed: a.installed, signedIn: a.signedIn, window: null, mark: agentUsage.mark(a.id), models: (a.models || []).map(m => m.id) })),
+  ];
+  return list;
+}
+function noteAgentRun(agent, error) {
+  const was = !!agentUsage.mark(agent);
+  agentUsage.noteRun(agent, error);
+  if (was !== !!agentUsage.mark(agent)) broadcast('agent-status', { agent });
 }
 
 // each brain's chats (any number, each its own conversation); the page shows the active brain's
@@ -558,6 +587,7 @@ function chatFor(brain) {
       onIdle: chatId => { managerFor(brain).stopChatSpecialists(chatId); managerFor(brain).chatDone(chatId); },
       notify: n => notify({ ...n, brain: brain.name }), onLimits: setLimits,
       onCodexTurn: () => setTimeout(() => broadcast('codexLimits', codexLimits()), 800), // Codex writes its log just after
+      onAgentRun: noteAgentRun, workspaces,
       scope: () => scopeFor(brains.find(brain.id) || brain) }));
   }
   return chats.get(brain.id);
@@ -849,6 +879,10 @@ async function handleApi(req, res, url) {
   if (url.pathname === '/api/integrations' && req.method === 'GET') return json(res, 200, integrationsView(active));
   if (url.pathname === '/api/chat' && req.method === 'GET') return json(res, 200, chat ? chat.snapshot() : { messages: [], busy: false, approvals: [] });
   if (url.pathname === '/api/limits' && req.method === 'GET') return json(res, 200, { limits, codex: codexLimits() });
+  if (url.pathname === '/api/agents/status' && req.method === 'GET') return json(res, 200, { agents: await agentStatus() });
+  // side sessions (a team, a comparison) and their workspaces: list, review, merge, discard
+  if (url.pathname === '/api/sessions' && req.method === 'GET') return json(res, 200, { sessions: chat ? chat.sessions(url.searchParams.get('chat') || null) : [] });
+  if (url.pathname === '/api/sessions/review' && req.method === 'GET') return json(res, 200, chat ? chat.reviewSession({ session: url.searchParams.get('id'), patch: true }) : { error: 'No brain.' });
   // Codex as a chat's engine: its models and whether it's installed and signed in
   if (url.pathname === '/api/codex' && req.method === 'GET') return json(res, 200, { models: codexModels(), ...(await codexStatus()) });
   // `codex login` opens the ChatGPT sign-in page in the browser and waits for it
@@ -898,6 +932,8 @@ async function handleApi(req, res, url) {
     return json(res, 200, await chat.upload(req, url.searchParams.get('name')));
   }
   const body = await readJson(req);
+  if (url.pathname === '/api/sessions/merge') return json(res, 200, chat ? chat.mergeSession({ session: String(body.id || '') }) : { error: 'No brain.' });
+  if (url.pathname === '/api/sessions/discard') return json(res, 200, chat ? chat.discardSession({ session: String(body.id || '') }) : { error: 'No brain.' });
   // add or remove an agent of your own, or set a built-in one's API key
   if (url.pathname === '/api/agents') {
     if (body.act === 'probe' || body.act === 'login') return json(res, 200, await accounts.act(String(body.id || ''), body.act));
@@ -1017,7 +1053,11 @@ async function handleApi(req, res, url) {
     } catch (err) { return json(res, 200, { error: err.message }); }
   }
   if (!chat && (url.pathname.startsWith('/api/chat') || url.pathname.startsWith('/api/inbox') || url.pathname === '/api/brief' || url.pathname.startsWith('/api/approval') || url.pathname.startsWith('/api/handoff') || url.pathname.startsWith('/api/skills') || url.pathname === '/api/org' || url.pathname.startsWith('/api/employee'))) return json(res, 200, { error: 'Set up a brain first.' });
-  if (url.pathname === '/api/chat') return json(res, 200, chat.send(body.text, { files: body.files, queue: !!body.queue }));
+  if (url.pathname === '/api/chat') {
+    // Team or Compare from the picker: the lead gets its instructions, the chat shows what you wrote
+    const team = body.team && ['team', 'compare'].includes(body.team.mode) ? body.team : null;
+    return json(res, 200, chat.send(team ? teamPrompt(body.text, team) : body.text, { files: body.files, queue: !!body.queue, ...(team ? { label: `${team.mode === 'compare' ? '⚖ Compare' : '👥 Team'}: ${String(body.text || '').trim()}` } : {}) }));
+  }
   // Send now: a queued message interrupts the answer in progress (and what it started, like Stop)
   if (url.pathname === '/api/chat/push') {
     if (chat.busy()) { managerFor(active).stopChatSpecialists(chat.snapshot().id); for (const h of handoffs.values()) h.stop(); }
@@ -1173,7 +1213,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/benchmark' || url.pathname.startsWith('/benchmark/')) return benchmark.handle(req, res, url);
   if (url.pathname.startsWith('/api/chat') || url.pathname.startsWith('/api/approval') || url.pathname.startsWith('/api/brains') || url.pathname.startsWith('/api/memory') || url.pathname === '/api/handoff' || url.pathname.startsWith('/api/skill') || url.pathname.startsWith('/api/integrations') || url.pathname === '/api/fs' || url.pathname === '/api/health' || url.pathname === '/api/accounts' || url.pathname === '/api/agents'
     || url.pathname.startsWith('/api/inbox') || url.pathname === '/api/manager' || url.pathname === '/api/brief' || url.pathname === '/api/org' || url.pathname === '/api/grade' || url.pathname.startsWith('/api/employee')
-    || url.pathname.startsWith('/api/desk/') || url.pathname.startsWith('/api/terminal') || url.pathname === '/api/git' || url.pathname.startsWith('/api/git/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/open-file' || url.pathname === '/api/voice-typing' || url.pathname === '/api/preview' || url.pathname === '/api/settings' || url.pathname === '/api/update' || url.pathname === '/api/limits' || url.pathname.startsWith('/api/codex') || url.pathname.startsWith('/api/schedules') || url.pathname.startsWith('/api/plugins')) {
+    || url.pathname.startsWith('/api/desk/') || url.pathname.startsWith('/api/terminal') || url.pathname === '/api/git' || url.pathname.startsWith('/api/git/') || url.pathname.startsWith('/api/artifacts') || url.pathname === '/api/open-file' || url.pathname === '/api/voice-typing' || url.pathname === '/api/preview' || url.pathname === '/api/settings' || url.pathname === '/api/update' || url.pathname === '/api/limits' || url.pathname === '/api/agents/status' || url.pathname.startsWith('/api/sessions') || url.pathname.startsWith('/api/codex') || url.pathname.startsWith('/api/schedules') || url.pathname.startsWith('/api/plugins')) {
     return handleApi(req, res, url).catch(err => json(res, 500, { error: err.message }));
   }
   // the live state names brains, chats and folders, so it needs the page's token like the rest of the API

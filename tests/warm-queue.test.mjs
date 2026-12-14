@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { createWorkspaces } from '../workspaces.mjs';
 import { createChat } from '../chat.mjs';
 
 const turn = () => new Promise(r => setImmediate(r));
@@ -133,12 +135,15 @@ test('headless turns validate split completion tokens, flush final JSON, and rel
 
 test('a Sonnet chat gets an Opus advisor, and a side session in a git project works in its own worktree', async () => {
   const lab = fs.mkdtempSync(path.join(os.tmpdir(), 'roles-'));
-  const project = path.join(lab, 'game'); fs.mkdirSync(path.join(project, '.git'), { recursive: true });
-  const launches = [];
+  const project = path.join(lab, 'game'); fs.mkdirSync(project, { recursive: true });
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@t', ...a], { cwd: project, windowsHide: true });
+  g('init', '-q'); fs.writeFileSync(path.join(project, 'a.txt'), 'a'); g('add', '-A'); g('commit', '-q', '-m', 'init');
+  const workspaces = createWorkspaces({ dataDir: path.join(lab, 'data') });
+  const launches = [], cwds = [];
   const chat = createChat({ cwd: lab, dir: path.join(lab, 'chats'), memoryFile: path.join(lab, 'memory.jsonl'), globalClaudeDir: path.join(lab, 'home-claude'),
-    activityFile: path.join(lab, 'activity.jsonl'), helper: () => ({ command: 'test' }), memoryServer: () => ({ command: 'test' }),
-    broadcast() {}, spawnProcess: (command, args) => {
-      launches.push(args); const proc = new EventEmitter();
+    activityFile: path.join(lab, 'activity.jsonl'), helper: () => ({ command: 'test' }), memoryServer: () => ({ command: 'test' }), workspaces,
+    broadcast() {}, spawnProcess: (command, args, opts) => {
+      launches.push(args); cwds.push(opts?.cwd); const proc = new EventEmitter();
       proc.stdout = new PassThrough(); proc.stderr = new PassThrough();
       proc.stdin = new Writable({ write(chunk, enc, cb) { cb(); } });
       return proc;
@@ -150,14 +155,19 @@ test('a Sonnet chat gets an Opus advisor, and a side session in a git project wo
     chat.send('Hello'); await turn();
     assert.equal(flag(launches[0], '--advisor'), 'opus');
     assert.equal(flag(launches[0], '--worktree'), null, 'the main chat never works in a worktree');
-    assert.match(chat.startSession({ chat: parent, title: 'Part A', prompt: 'Build part A', folder: project }).text, /Started side session/);
+    const started = await chat.startSession({ chat: parent, title: 'Part A', prompt: 'Build part A', folder: project });
+    assert.match(started.text, /Started side session.*own worktree on branch terminalos\//);
     await turn();
-    const side = launches.at(-1);
-    assert.match(flag(side, '--worktree'), /^claudeos-/);
+    const side = launches.at(-1), w = workspaces.get(started.session);
+    // TerminalOS made the worktree (any agent gets the same); Claude just runs in it
+    assert.equal(flag(side, '--worktree'), null);
+    assert.equal(path.resolve(cwds.at(-1)), path.resolve(w.dir));
+    assert.ok(fs.existsSync(path.join(w.dir, 'a.txt')));
     assert.match(flag(side, '--append-system-prompt'), /Work efficiently/);
     // in the brain folder itself (not a project), no worktree: git leaves out the brain's own files
-    chat.startSession({ chat: parent, title: 'Part B', prompt: 'Note something' }); await turn();
-    assert.equal(flag(launches.at(-1), '--worktree'), null);
+    const b = await chat.startSession({ chat: parent, title: 'Part B', prompt: 'Note something' }); await turn();
+    assert.equal(workspaces.get(b.session), null);
+    assert.equal(path.resolve(cwds.at(-1)), path.resolve(lab));
     chat.setOptions({ model: 'opus' });
   } finally { chat.stopAll?.(); fs.rmSync(lab, { recursive: true, force: true }); }
 });

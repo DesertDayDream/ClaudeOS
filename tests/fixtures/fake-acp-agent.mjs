@@ -2,6 +2,8 @@
 // permission, a plan, and says which permission option it got. Run as a process (node fake-acp-agent.mjs),
 // or in-process with createFakeAgent(write) where a test can't start processes.
 import readline from 'node:readline';
+import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function createFakeAgent(out, env = process.env) {
@@ -14,6 +16,7 @@ export function createFakeAgent(out, env = process.env) {
       { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: picked.model, options: [{ group: 'g', name: 'Fake', options: [{ value: 'fake-pro', name: 'Fake Pro' }, { value: 'fake-flash', name: 'Fake Flash' }] }] },
       { id: 'thinking', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: picked.effort, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] }] });
   const waiting = new Map();
+  const cwds = new Map(); // session -> the folder it works in
   const ask = (method, params) => new Promise(resolve => { const id = next++; waiting.set(id, resolve); send({ id, method, params }); });
   const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } });
   out('banner line that is not JSON\n');
@@ -25,7 +28,9 @@ export function createFakeAgent(out, env = process.env) {
     if (m.method === 'authenticate') { authed = true; return send({ id: m.id, result: {} }); }
     if (m.method === 'session/new') {
       if (!authed) return send({ id: m.id, error: { code: -32000, message: 'Authentication required' } });
-      return send({ id: m.id, result: { sessionId: `sess-${p.mcpServers.map(s => s.name).join('+')}`, ...offer() } });
+      const sid = `sess-${p.mcpServers.map(s => s.name).join('+')}`;
+      cwds.set(sid, p.cwd);
+      return send({ id: m.id, result: { sessionId: sid, ...offer() } });
     }
     if (m.method === 'session/load') {
       update(p.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'OLD HISTORY' } });
@@ -39,6 +44,13 @@ export function createFakeAgent(out, env = process.env) {
       const text = p.prompt.find(b => b.type === 'text').text, images = p.prompt.filter(b => b.type === 'image').length;
       update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Got "${text}" with ${images} image(s). ` } });
       if (text === 'hang') return; // waits to be cancelled
+      if (text.includes('write a file')) {
+        // edits its folder directly (as an agent in an auto mode would) and says where it worked
+        const dir = cwds.get(s) || process.cwd();
+        fs.writeFileSync(path.join(dir, 'from-agent.txt'), `written by ${env.FAKE_ACP_NAME || 'fake'}\n`);
+        update(s, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Wrote from-agent.txt in ${dir}. PORT=${env.TERMINALOS_PORT || ''}` } });
+        return send({ id: m.id, result: { stopReason: 'end_turn' } });
+      }
       if (text.includes('use a skill')) {
         // opens a skill the way agents without a Skill tool do: by reading its SKILL.md
         update(s, { sessionUpdate: 'tool_call', toolCallId: 'k1', title: 'Read skill', kind: 'execute', status: 'completed', rawInput: { command: 'cat .claude/skills/researcher/SKILL.md' } });

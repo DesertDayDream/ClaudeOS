@@ -1018,14 +1018,21 @@ const agentLabel = id => agentInfo.find(a => a.id === id)?.name || (id === 'code
 const busyAgent = id => work.busy.get(id)?.agents?.[id] || null;
 const agentSites = new Map(); // agent id -> { group, sign, info, out, center, door }
 let sitesKey = '', officeBounds = null;
-async function loadAgentInfo() {
-  const [acp, cx] = await Promise.all([api('/api/agents').catch(() => null), api('/api/codex').catch(() => null)]);
-  const list = [{ id: 'claude', name: 'Claude', status: 'ready' }];
-  if (cx?.installed) list.push({ id: 'codex', name: 'Codex', status: cx.signedIn === false ? 'not signed in' : 'ready' });
-  for (const a of acp?.agents || []) if (a.installed) list.push({ id: a.id, name: a.name, status: a.signedIn === false ? 'not signed in' : 'ready' });
+// the installed agents and whether each can work now (available, not signed in, out of usage, usage unknown)
+const siteStatus = a => a.available ? 'ready' : a.status === 'out of usage' && a.until
+  ? `out of usage until ${new Date(a.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : a.status;
+function setAgentInfo(agents) {
+  const list = (agents || []).filter(a => a.status !== 'not installed').map(a => ({ id: a.id, name: a.name, status: siteStatus(a) }));
+  if (!list.some(a => a.id === 'claude')) list.unshift({ id: 'claude', name: 'Claude', status: 'ready' });
   agentInfo = list;
   layoutAgentSites();
 }
+async function loadAgentInfo() {
+  const r = await api('/api/agents/status').catch(() => null);
+  if (r?.agents) setAgentInfo(r.agents);
+}
+// team.js checks the same statuses for the "who should handle this?" picker
+document.addEventListener('terminalos:agents', e => setAgentInfo(e.detail));
 events.addEventListener('open', loadAgentInfo);
 events.addEventListener('accounts', loadAgentInfo);
 const SITE = { w: 3.2, h: 2.3, d: 2.6 };
@@ -1084,7 +1091,7 @@ function siteSign() {
   return s;
 }
 function drawSiteSign(sprite, a, n) {
-  const line = n ? $t('{} working here', n) : $t(a.status); // (an agent at work is plainly reachable)
+  const line = n ? $t('{} working here', n) : a.status.startsWith('out of usage until') ? $t('out of usage until {}', a.status.slice(19)) : $t(a.status); // (an agent at work is plainly reachable)
   const key = a.name + '|' + line;
   if (sprite.userData.key === key) return;
   sprite.userData.key = key;
