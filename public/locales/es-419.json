@@ -805,7 +805,7 @@
  "What the team is doing": "Qué está haciendo el equipo",
  "When an answer lands or Claude needs your OK while you are elsewhere": "Cuando llega una respuesta o Claude necesita tu OK mientras estás en otra parte",
  "Where Claude can use it": "Dónde puede usarlo Claude",
- "Who answers: Claude (Claude Code) or Codex (OpenAI's coding agent, with your ChatGPT sign-in). Both work in this brain's folder with its shared memory; switching mid-chat hands the other one what it missed.": "Quién responde: Claude (Claude Code) o Codex (el agente de programación de OpenAI, con tu sesión de ChatGPT). Ambos trabajan en la carpeta de este cerebro con su memoria compartida; cambiar a mitad del chat le pasa al otro lo que se perdió.",
+ "Who answers: Claude, Codex, or another agent from Apps → Accounts (Gemini, Copilot, Cursor…). All work in this brain's folder with its shared memory; switching mid-chat hands the new one what it missed.": "Quién responde: Claude, Codex u otro agente de Apps → Cuentas (Gemini, Copilot, Cursor…). Todos trabajan en la carpeta de este cerebro con su memoria compartida; al cambiar a mitad del chat, el nuevo recibe lo que se perdió.",
  "Who answers: Claude or Codex": "Quién responde: Claude o Codex",
  "Windows voice typing did not start. Click in the message box and press Win + H.": "La escritura por voz de Windows no se inició. Haz clic en el cuadro de mensaje y presiona Win + H.",
  "Within {} of the last reply most of it comes from cache, which costs far less; after that it is sent at full price.": "Dentro de {} desde la última respuesta, casi todo sale de la caché, que cuesta mucho menos; después se envía a precio completo.",
