@@ -1,6 +1,7 @@
 // Integration test in a lab copy, with a temporary Home brain and no real sign-ins.
 // The private parent IPC is simulated in-process, so this test also runs in sandboxes
 // which permit Node but do not permit Node to fork another process.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -125,7 +126,17 @@ try {
   const inWindow = await fetch(info.url + '/api/chat', { headers: { 'x-claudeos-token': token, 'x-terminalos-chat': solo } }).then(r => r.json());
   assert.equal(inWindow.id, solo);
   assert.equal((await api('/api/chat')).value.id, mainChat);
-  assert.match(await fetch(`${info.url}/?chat=${solo}`).then(r => r.text()), /classList\.add\('solo-chat'\)/);
+  const soloPage = await fetch(`${info.url}/?chat=${solo}`);
+  const soloHtml = await soloPage.text();
+  assert.match(soloHtml, /<html[^>]*class="solo-chat"/, 'the chat window page is marked chat-only by the server');
+  // every inline script runs under the CSP: the hashes are of the text the browser sees (plain line ends)
+  assert.doesNotMatch(soloHtml, /\r/);
+  const allowed = soloPage.headers.get('content-security-policy').match(/'sha256-[^']+'/g) || [];
+  for (const [, attrs, code] of soloHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    if (/\bsrc\s*=/i.test(attrs)) continue;
+    assert.ok(allowed.includes(`'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`), 'an inline script is allowed by the CSP');
+  }
+  assert.match(soloPage.headers.get('content-security-policy'), /frame-ancestors 'self'/);
   assert.match((await api('/api/handoff', { brain: peer.id, task: 'must be rejected' })).value.error, /isn't linked/);
   console.log('PASS: unlink removes access, keeps both brains and files, and preserves the reverse link.');
   // renaming a brain changes only its label, even while a chat works

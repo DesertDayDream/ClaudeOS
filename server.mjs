@@ -1244,7 +1244,11 @@ const server = http.createServer((req, res) => {
     if (!html) { res.writeHead(500); return res.end(); }
     // the page in the interface language: static text translated once, the catalog handed to i18n.js
     const lang = desktop.language(), messages = catalog(lang, pageFile);
-    let content = pageLanguage(macWording(localizeHtml(html.toString('utf8'), messages).replace('__CLAUDEOS_TOKEN__', TOKEN)), lang, messages);
+    // plain line ends: the browser hashes inline scripts with them, so the CSP hashes below must too
+    // (a Windows checkout's CR LF made them differ and the page's inline scripts were blocked)
+    let content = pageLanguage(macWording(localizeHtml(html.toString('utf8').replace(/\r\n?/g, '\n'), messages).replace('__CLAUDEOS_TOKEN__', TOKEN)), lang, messages);
+    // a chat window of its own (⧉ New window, ?chat=<id>) shows only that chat, without waiting for a script
+    if (/^[0-9a-f]{12}$/.test(url.searchParams.get('chat') || '')) content = content.replace('<html ', '<html class="solo-chat" ');
     const headers = { 'content-type': 'text/html', 'cache-control': 'no-store' };
     if (IS_DESKTOP) {
       content = content.replace('<html ', '<html data-desktop="true" ');
