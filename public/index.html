@@ -1208,11 +1208,12 @@
   :root[data-theme="dark"] #pvDockBtn .pv-x { border-color: #2d4469; }
   /* a chat window of its own: only the chat, filling the window */
   html.solo-chat #scene, html.solo-chat .hud, html.solo-chat #projectBar, html.solo-chat .ops-panel, html.solo-chat #opsStream,
-  html.solo-chat aside > header, html.solo-chat #asideBar, html.solo-chat #asideGrip, html.solo-chat .win-edge, html.solo-chat #asidePop, html.solo-chat #chatReopen { display: none !important; }
+  html.solo-chat #asideBar, html.solo-chat #asideGrip, html.solo-chat .win-edge, html.solo-chat #asidePop, html.solo-chat #chatReopen { display: none !important; }
   html.solo-chat body > aside { display: flex !important; flex-direction: column; position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important;
     transform: none !important; border-radius: 0 !important; margin: 0 !important; }
-  html.solo-chat aside > .tab, html.solo-chat #newWindow { display: none !important; }
-  html.solo-chat aside > #chat { display: flex !important; flex-direction: column; flex: 1; min-height: 0; }
+  html.solo-chat #newWindow { display: none !important; }
+  /* its tabs (Chat, Memory, Team, Pages, Apps) work as in the chat panel */
+  html.solo-chat aside > #chat.on { display: flex !important; flex-direction: column; flex: 1; min-height: 0; }
   /* the chat panel minimized (title bar only), full screen, or closed (💬 Chat brings it back) */
   :root.chat-min body > aside > :not(#asideBar) { display: none !important; }
   :root.chat-min body > aside { bottom: auto !important; height: auto !important; min-height: 0 !important; }
