@@ -476,9 +476,10 @@
   .chatbar .folder.set { border-color: rgba(95,212,255,0.5); color: var(--text); }
   .approve .in { color: var(--dim); font-size: 11px; display: block; margin-bottom: 3px; }
   .msg { margin: 0 0 12px; }
-  /* long chats stay smooth: messages off screen aren't laid out or painted until they scroll into view
-     (not while hovered: the containment would clip the Edit/Retry buttons that hang below a message) */
-  .msg:not(:hover) { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+  /* long chats stay smooth: messages off screen aren't laid out or painted until they scroll into view.
+     Always on: turning it off under the pointer (as before) re-sized messages while scrolling, which made
+     the chat jump. The clip margin lets the Edit/Retry buttons that hang below a message show anyway. */
+  .msg { content-visibility: auto; contain-intrinsic-size: auto 120px; overflow-clip-margin: 16px; }
   .msg.user { margin-left: 36px; background: rgba(217,119,87,0.16); border: 1px solid rgba(217,119,87,0.3);
     border-radius: 12px 12px 4px 12px; padding: 8px 11px; white-space: pre-wrap; word-wrap: break-word; }
   .msg.assistant .body { word-wrap: break-word; }
