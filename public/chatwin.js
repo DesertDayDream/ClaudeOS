@@ -29,10 +29,12 @@ function open(id, rect, state = '') {
   const n = wins.size;
   const el = document.createElement('section');
   el.className = 'cwin';
-  el.innerHTML = `<div class="cwin-bar"><span class="wicon" aria-hidden="true"></span><b>${$t.h('Chat')}</b><span class="cwin-ctl">`
-    + `<button type="button" data-w="min" title="${$t.a('Minimize: fold the chat down to its title bar')}">–</button>`
-    + `<button type="button" data-w="max" title="${$t.a('Full screen: the chat fills the whole window')}">□</button>`
-    + `<button type="button" data-w="close" class="close" title="${$t.a('Close this window (the chat stays in Chats)')}">✕</button></span></div>`
+  // the same title bar as the chat panel's
+  el.innerHTML = `<div class="cwin-bar"><span class="wicon" aria-hidden="true"></span><b>${$t.h('Manager - Conversation')}</b><span class="cwin-ctl">`
+    + `<button type="button" data-w="new" title="${$t.a('Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time')}">${$t.h('⧉ New window')}</button>`
+    + `<button type="button" class="wc" data-w="min" title="${$t.a('Minimize: fold the chat down to its title bar')}">–</button>`
+    + `<button type="button" class="wc" data-w="max" title="${$t.a('Full screen: the chat fills the whole window')}">□</button>`
+    + `<button type="button" class="wc close" data-w="close" title="${$t.a('Close this window (the chat stays in Chats)')}">✕</button></span></div>`
     + `<iframe src="/?chat=${id}" title="${$t.a('Chat')}"></iframe><div class="cwin-grip" title="${$t.a('Drag to resize')}"></div>`;
   document.body.appendChild(el);
   const w = { el, frame: el.querySelector('iframe'), state, rect: rect || { x: innerWidth - 980 + n * 28, y: 70 + n * 28, w: 520, h: Math.min(680, innerHeight - 120) } };
@@ -45,6 +47,7 @@ function open(id, rect, state = '') {
     const b = e.target.closest('[data-w]');
     if (!b) return;
     if (b.dataset.w === 'close') { el.remove(); wins.delete(w.id); return save(); }
+    if (b.dataset.w === 'new') return document.getElementById('newWindow')?.click();
     w.state = w.state === b.dataset.w ? '' : b.dataset.w;
     place(w); save();
   });
@@ -71,7 +74,6 @@ addEventListener('message', e => {
   if (e.origin !== location.origin || e.data?.type !== 'terminalos-chat-window') return;
   const w = [...wins.values()].find(x => x.frame.contentWindow === e.source);
   if (!w) return;
-  w.el.querySelector('.cwin-bar b').textContent = e.data.title || $t('Chat');
   if (e.data.id && e.data.id !== w.id && /^[0-9a-f]{12}$/.test(e.data.id)) { wins.delete(w.id); w.id = e.data.id; wins.set(w.id, w); save(); }
 });
 addEventListener('resize', () => { for (const w of wins.values()) place(w); });
