@@ -1,4 +1,4 @@
-// TerminalOS front end: the brain cloud, memory dots, and skill "employees".
+// TerminalOS front end: the Messenger desktop, brain orb, and live team.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { events } from '/events.js';
+import { createDesktopScene } from './desktop-scene.js';
 import { SphereStatus } from './sphere-status.js';
 import { APPS, appForServer, normServer } from './apps.js';
 import * as office from './office.js';
@@ -57,12 +58,20 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05060d);
 scene.fog = new THREE.FogExp2(0x05060d, 0.018);
 const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-camera.position.set(0, 11, 23);
+camera.position.set(0, 5, 17);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
-controls.autoRotate = false; // a still view: the office holds its place unless you move it
+controls.autoRotate = false;
 controls.minDistance = 8;
-controls.maxDistance = 60;
+controls.maxDistance = 80;
+controls.minPolarAngle = Math.PI * 0.3;
+controls.maxPolarAngle = Math.PI * 0.53;
+controls.minAzimuthAngle = -0.55;
+controls.maxAzimuthAngle = 0.55;
+controls.enablePan = false;
+controls.target.set(0, 2.7, 0);
+let userMoved = false, previousAvailable = 0;
+const desktopScene = createDesktopScene({ scene, canvas, camera, onSelect: selectDesktopContact });
 
 scene.add(new THREE.AmbientLight(0x8890c0, 0.55));
 const key = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -84,16 +93,33 @@ function resize() {
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   camera.aspect = w / h;
-  // keep the office centred in the space left of the side panel (the 3D view runs under it in Simple view)
-  const aside = document.querySelector('aside'), r = aside?.getBoundingClientRect();
-  const covered = r && r.width && getComputedStyle(aside).display !== 'none' && r.left > w / 2 ? Math.max(0, w - r.left) : 0;
+  const aside = document.querySelector('aside');
+  const docked = [...document.querySelectorAll('.cwin.docked:not(.min):not(.max)')];
+  if (!['chat-float', 'chat-max', 'chat-closed'].some(name => document.documentElement.classList.contains(name))) docked.push(aside);
+  const left = Math.min(w, ...docked.filter(element => element && getComputedStyle(element).display !== 'none')
+    .map(element => element.getBoundingClientRect()).filter(rect => rect.width > 0).map(rect => Math.max(0, rect.left)));
+  const available = Math.max(300, left);
+  const covered = w - Math.min(w, available);
   if (covered) camera.setViewOffset(w, h, covered / 2, 0, w, h); else camera.clearViewOffset();
+  if (!userMoved || Math.abs(available - previousAvailable) > 10) {
+    const distance = Math.max(15, 12 * h / available);
+    camera.position.set(0, 2.7 + distance * 0.14, distance);
+    controls.target.set(0, 2.7, 0);
+  }
+  previousAvailable = available;
+  desktopScene.resize(w, h);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
 new ResizeObserver(resize).observe(canvas);
 new ResizeObserver(resize).observe(document.querySelector('aside'));
-new MutationObserver(resize).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
+new MutationObserver(resize).observe(document.documentElement, { attributes: true, attributeFilter: ['data-view', 'class'] });
+const dockObserver = new MutationObserver(resize);
+new MutationObserver(() => {
+  dockObserver.disconnect();
+  for (const window of document.querySelectorAll('.cwin')) dockObserver.observe(window, { attributes: true, attributeFilter: ['style', 'class'] });
+  resize();
+}).observe(document.body, { childList: true });
 resize();
 
 // ---------- textures ----------
@@ -138,8 +164,8 @@ const ringTex = radialTexture([[0, 'rgba(255,255,255,0)'], [0.7, 'rgba(255,255,2
     scene.fog.color.setHex(light ? 0xd3f0fc : 0x05060d);
     scene.fog.density = light ? 0.006 : 0.018;
     stars.visible = !light;
-    bloom.strength = light ? 0.3 : 0.7;
-    bloom.threshold = light ? 0.98 : 0.6; // the day sky is bright: only real highlights glow
+    bloom.strength = light ? 0.3 : 0.25;
+    bloom.threshold = light ? 0.98 : 0.85; // the day sky is bright: only real highlights glow
     for (const l of labels) { if (!l.parent) { labels.delete(l); continue; } l.userData.paint?.(light); }
   };
   new MutationObserver(sky).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -187,11 +213,11 @@ function removeMemory(id) {
 }
 
 // ---------- the brain orb ----------
-// The brain sits at the back of the office as a glass orb on a pedestal: every memory is a dot
+// The brain sits on the desktop as a glass orb on a pedestal: every memory is a dot
 // drifting inside it. Clicking the orb opens the timeline window (all memories by day, newest first).
 // `cloud` (the group everything hangs from) sits at TL, which layoutEmployees sets.
 const TL = new THREE.Vector3(0, 2.6, -6);
-const TL_SCALE = 1.6, ORB_R = 1.45, ORB_Y = 1.6;
+const TL_SCALE = 0.7, ORB_R = 1.45, ORB_Y = 1.6;
 const orbGroup = new THREE.Group();
 cloud.add(orbGroup);
 memoryGroup.position.y = ORB_Y;
@@ -212,8 +238,8 @@ let brainLabel = null;
 function paintBrainLabel() {
   if (brainLabel) { orbGroup.remove(brainLabel); disposeTree(brainLabel); }
   brainLabel = dateSprite($t('Brain · {} memories', memories.size), 512);
-  brainLabel.scale.set(6, 0.75, 1);
-  brainLabel.position.y = ORB_Y + ORB_R + 0.45;
+  brainLabel.scale.set(5, 0.65, 1);
+  brainLabel.position.set(0, -0.55, 1.7);
   brainLabel.userData.kind = 'brain';
   orbGroup.add(brainLabel);
 }
@@ -305,10 +331,7 @@ document.getElementById('btlKinds').addEventListener('click', e => {
 document.getElementById('btlList').addEventListener('click', e => {
   const row = e.target.closest('.btl-fact'); if (!row || !memories.has(row.dataset.id)) return;
   closeBrainTimeline();
-  document.body.classList.add('ops-chat');
-  const t = document.getElementById('opsChatToggle'); t.setAttribute('aria-expanded', 'true'); t.textContent = $t('Back to overview');
-  selected = row.dataset.id;
-  renderPanel();
+  selectDesktopContact({ kind: 'memory', id: row.dataset.id });
 });
 
 // ---------- linked brains: small satellite clouds beside this one ----------
@@ -363,249 +386,7 @@ function linkedDot(sel) {
 
 // ---------- employees (skills) ----------
 const sphereStatus = new SphereStatus(scene, () => matchMedia('(prefers-reduced-motion: reduce)').matches);
-const employees = new Map(); // id -> { root, body, sphere, eyes, label, data, ... }
-const empGroup = new THREE.Group();
-scene.add(empGroup);
-// ---------- avatars: a friendly cartoon person for each employee and the Manager ----------
-// Big head, simple face, hair and a body in the employee's colour. The look comes from the employee's
-// id, so the same employee always looks the same. Built facing +z; `shirt` is the mesh that glows when
-// they work, `head` and `shirt` are what a click hits, `eyes` blink (scale.y).
-const SKIN = [0xffdbc4, 0xf6c8a6, 0xe8b48f, 0xd29a6c, 0xb07a52, 0x8a5a3b, 0x6b4430];
-const HAIR = [0x2b1d14, 0x4a2f1d, 0x7a4b2a, 0xc58a45, 0xe6c47a, 0x1b1b1f, 0x8c8c94, 0xa33b2a, 0x5b3a8c];
-const AV = {
-  head: new THREE.SphereGeometry(0.44, 36, 28),
-  cap: new THREE.SphereGeometry(0.465, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.5),
-  // (three.js measures phi from -x towards +z, so the face, +z, is at phi = PI/2)
-  back: new THREE.SphereGeometry(0.47, 32, 20, Math.PI * 0.85, Math.PI * 1.3, Math.PI * 0.3, Math.PI * 0.42),
-  bun: new THREE.SphereGeometry(0.17, 18, 14),
-  spike: new THREE.ConeGeometry(0.1, 0.22, 10),
-  fringe: new THREE.SphereGeometry(0.47, 32, 12, Math.PI * 0.1, Math.PI * 0.8, Math.PI * 0.22, Math.PI * 0.1),
-  eye: new THREE.SphereGeometry(0.055, 14, 12),
-  shine: new THREE.SphereGeometry(0.018, 8, 6),
-  brow: new THREE.BoxGeometry(0.13, 0.034, 0.03),
-  nose: new THREE.SphereGeometry(0.045, 12, 10),
-  mouth: new THREE.TorusGeometry(0.09, 0.018, 8, 20, Math.PI * 0.8),
-  cheek: new THREE.CircleGeometry(0.06, 16),
-  ear: new THREE.SphereGeometry(0.08, 12, 10),
-  torso: new THREE.CapsuleGeometry(0.3, 0.22, 8, 20),
-  arm: new THREE.CapsuleGeometry(0.085, 0.3, 6, 12),
-  hand: new THREE.SphereGeometry(0.085, 12, 10),
-  collar: new THREE.TorusGeometry(0.14, 0.035, 8, 20),
-};
-const avEyeMat = new THREE.MeshStandardMaterial({ color: 0x1d1f2b, roughness: 0.3 });
-const avShineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const avMouthMat = new THREE.MeshStandardMaterial({ color: 0x8a3b3b, roughness: 0.6 });
-const avCheekMat = new THREE.MeshBasicMaterial({ color: 0xff8a8a, transparent: true, opacity: 0.28, depthWrite: false });
-const hashSeed = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) || 1; };
-
-function buildAvatar(seed, color, { ghost = false, tie = false } = {}) {
-  const r = rng(hashSeed(seed)), pick = a => a[Math.floor(r() * a.length)];
-  for (let i = 0; i < 4; i++) r(); // the first few draws follow the seed too closely
-  const g = new THREE.Group();
-  const fade = m => { if (ghost) { m.transparent = true; m.opacity = 0.7; } return m; };
-  const skin = pick(SKIN), skinMat = fade(new THREE.MeshStandardMaterial({ color: skin, roughness: 0.55, emissive: skin, emissiveIntensity: 0.25 }));
-  const hairMat = fade(new THREE.MeshStandardMaterial({ color: pick(HAIR), roughness: 0.7 }));
-  const shirtMat = fade(new THREE.MeshStandardMaterial({ color, roughness: 0.45, emissive: color, emissiveIntensity: 0.08 }));
-  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-
-  // body: a shirt in the employee's colour, arms resting forward on the desk
-  const shirt = add(AV.torso, shirtMat, 0, -0.42, 0);
-  shirt.scale.set(1, 1, 0.82);
-  const collar = add(AV.collar, skinMat, 0, -0.1, 0.02);
-  collar.rotation.x = Math.PI / 2;
-  if (tie) { const t = add(new THREE.ConeGeometry(0.06, 0.26, 4), new THREE.MeshStandardMaterial({ color: 0x2a3d7a, roughness: 0.5 }), 0, -0.3, 0.25); t.rotation.x = Math.PI; t.rotation.y = Math.PI / 4; }
-  for (const s of [-1, 1]) {
-    const arm = add(AV.arm, shirtMat, s * 0.36, -0.42, 0.12);
-    arm.rotation.x = -0.9; arm.rotation.z = s * 0.18;
-    add(AV.hand, skinMat, s * 0.32, -0.56, 0.36);
-  }
-
-  // head
-  const head = add(AV.head, skinMat, 0, 0.3, 0);
-  head.scale.set(1, 1.02, 0.95);
-  for (const s of [-1, 1]) add(AV.ear, skinMat, s * 0.43, 0.28, -0.02);
-
-  // hair: one of a few styles
-  const style = Math.floor(r() * 5);
-  const hy = 0.3;
-  const cap = add(AV.cap, hairMat, 0, hy + 0.02, -0.02);
-  cap.rotation.x = -0.18;
-  if (style !== 3) add(AV.back, hairMat, 0, hy, -0.03);
-  if (style === 0 || style === 4) { const f = add(AV.fringe, hairMat, 0, hy + 0.02, 0); f.rotation.x = -0.05; }
-  if (style === 1) add(AV.bun, hairMat, 0, hy + 0.48, -0.12);
-  if (style === 2) for (let i = 0; i < 6; i++) { const sp = add(AV.spike, hairMat, -0.25 + i * 0.1, hy + 0.42, -0.02 - Math.abs(i - 2.5) * 0.03); sp.rotation.x = -0.35; sp.rotation.z = (2.5 - i) * 0.12; }
-  if (style === 4) for (const s of [-1, 1]) { const side = add(AV.bun, hairMat, s * 0.4, hy - 0.12, -0.05); side.scale.set(0.55, 1.4, 0.8); }
-
-  // face
-  const gap = 0.13 + r() * 0.04, eyeY = 0.33;
-  const eyes = new THREE.Group();
-  eyes.position.set(0, eyeY, 0);
-  g.add(eyes);
-  for (const s of [-1, 1]) {
-    const e = add(AV.eye, avEyeMat, s * gap, 0, 0.405, eyes);
-    e.scale.set(1, 1.35, 0.6);
-    add(AV.shine, avShineMat, 0.018, 0.022, 0.04, e);
-  }
-  const tilt = (r() - 0.5) * 0.35;
-  for (const s of [-1, 1]) { const b = add(AV.brow, hairMat, s * gap, eyeY + 0.11, 0.4); b.rotation.z = s * tilt; b.rotation.x = -0.3; }
-  add(AV.nose, skinMat, 0, 0.29, 0.44);
-  const mouth = add(AV.mouth, avMouthMat, 0, 0.27, 0.385);
-  mouth.rotation.z = -Math.PI * 0.9; // the arc's middle at the bottom: a smile
-  mouth.rotation.x = -0.35;
-  mouth.scale.setScalar(0.8 + r() * 0.4);
-  for (const s of [-1, 1]) { const c = add(AV.cheek, avCheekMat, s * (gap + 0.09), 0.24, 0.39); c.rotation.y = s * 0.5; }
-
-  return { group: g, head, shirt, eyes };
-}
-
-// ---------- each employee's workstation: desk, chair, keyboard and a monitor facing them ----------
-// Built in the station's own frame: +z points from the employee to the brain.
-const deskMat = new THREE.MeshStandardMaterial({ color: 0x3a3f58, roughness: 0.6, metalness: 0.15 });
-const metalMat = new THREE.MeshStandardMaterial({ color: 0x1c2030, roughness: 0.4, metalness: 0.6 });
-const chairMat = new THREE.MeshStandardMaterial({ color: 0x262a3c, roughness: 0.8 });
-const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const STATION = {
-  top: box(2.1, 0.08, 0.95), leg: box(0.07, 0.95, 0.07), kb: box(0.8, 0.04, 0.26),
-  bezel: box(1.12, 0.74, 0.06), neck: box(0.08, 0.42, 0.08), foot: box(0.42, 0.03, 0.26),
-  seat: box(0.85, 0.09, 0.75), back: box(0.85, 0.55, 0.08), post: box(0.08, 0.5, 0.08),
-  screen: new THREE.PlaneGeometry(1.02, 0.64),
-  cabinet: box(0.55, 0.9, 0.7), drawer: box(0.47, 0.03, 0.02), handle: box(0.16, 0.035, 0.04),
-};
-const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x4a5070, roughness: 0.5, metalness: 0.35 });
-function stationMesh(geo, mat, x, y, z, parent) {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
-}
-// ---------- honeycomb cubicles ----------
-// Each desk sits in a six-sided glass cubicle with glowing edges in the employee's colour; the cubicles
-// pack into a honeycomb. Walls stop below the face, so you see everyone over them.
-const HEX_R = 2.1;                        // cubicle radius (centre to corner)
-const HEX_CELL = HEX_R + 0.3;             // a cubicle plus the aisle round it
-const HEX_H = 1.25;                       // wall height, from the floor
-const HEX_OFF = new THREE.Vector3(0.36, -1.4, 0.53); // cubicle centre relative to the employee (desk, chair and cabinet inside)
-const HEX_GEO = {
-  walls: new THREE.CylinderGeometry(HEX_R, HEX_R, HEX_H, 6, 1, true),
-  floor: new THREE.CircleGeometry(HEX_R, 6),
-};
-// the glowing rims: a bar along each side of the top and bottom ring, and one up each corner
-HEX_GEO.side = new THREE.BoxGeometry(HEX_R + 0.06, 0.07, 0.07);
-HEX_GEO.post = new THREE.BoxGeometry(0.06, HEX_H, 0.06);
-// a corner of the cubicle, the way CylinderGeometry places them (k = 0..5, the first one at +z)
-const hexCorner = k => new THREE.Vector3(HEX_R * Math.sin(k * Math.PI / 3), 0, HEX_R * Math.cos(k * Math.PI / 3));
-function buildCubicle(color) {
-  const g = new THREE.Group();
-  g.position.copy(HEX_OFF);
-  g.rotation.y = Math.PI / 6; // corners left and right, flat sides front and back: the honeycomb's orientation
-  const glass = new THREE.Mesh(HEX_GEO.walls, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }));
-  glass.position.y = HEX_H / 2;
-  const rimMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, toneMapped: false });
-  const edges = new THREE.Group();
-  edges.material = rimMat; // (the page sets its opacity: brighter while they work)
-  for (let k = 0; k < 6; k++) {
-    const a = hexCorner(k), b = hexCorner(k + 1), mid = a.clone().add(b).multiplyScalar(0.5);
-    const ang = Math.atan2(-(b.z - a.z), b.x - a.x);
-    for (const y of [0.04, HEX_H]) {
-      const bar = new THREE.Mesh(HEX_GEO.side, rimMat);
-      bar.position.set(mid.x, y, mid.z);
-      bar.rotation.y = ang;
-      edges.add(bar);
-    }
-    const post = new THREE.Mesh(HEX_GEO.post, rimMat);
-    post.position.set(a.x, HEX_H / 2, a.z);
-    edges.add(post);
-  }
-  const floor = new THREE.Mesh(HEX_GEO.floor, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.1, depthWrite: false }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = 0.02;
-  g.add(glass, edges, floor);
-  return { group: g, edges };
-}
-// Places for n cubicles in a honeycomb, centred on 0,0 (x across, z back to front), and its size.
-// Columns sit 1.5 cells apart; every other column drops half a row, so the sides touch.
-function honeycomb(n) {
-  const colX = 1.5 * HEX_CELL, rowZ = Math.sqrt(3) * HEX_CELL;
-  const cols = Math.max(1, Math.min(n, Math.ceil(Math.sqrt(n * 1.6))));
-  const cells = Array.from({ length: n }, (_, i) => {
-    const c = i % cols, r = Math.floor(i / cols);
-    return new THREE.Vector3(c * colX, 0, r * rowZ + (c % 2 ? rowZ / 2 : 0));
-  });
-  if (!n) return { cells, w: 0, d: 0 };
-  const xs = cells.map(v => v.x), zs = cells.map(v => v.z);
-  const mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2;
-  for (const v of cells) { v.x -= mx; v.z = mz - v.z; } // first row at the front
-  return { cells, w: Math.max(...xs) - Math.min(...xs) + 2 * HEX_CELL, d: Math.max(...zs) - Math.min(...zs) + rowZ };
-}
-
-// withCabinet: an employee's file cabinet beside the desk; withCubicle: their honeycomb cubicle (the Manager has neither)
-function buildStation(color, withCabinet, withCubicle = true) {
-  const g = new THREE.Group();
-  const cubicle = withCubicle ? buildCubicle(color) : null;
-  if (cubicle) g.add(cubicle.group);
-  const deskY = -0.38, deskZ = 1.0;
-  stationMesh(STATION.top, deskMat, 0, deskY, deskZ, g);
-  for (const x of [-0.98, 0.98]) for (const z of [0.6, 1.4]) stationMesh(STATION.leg, metalMat, x, deskY - 0.51, z, g);
-  stationMesh(STATION.kb, metalMat, 0, deskY + 0.06, 0.7, g);
-  stationMesh(STATION.foot, metalMat, 0, deskY + 0.055, 1.25, g);
-  stationMesh(STATION.neck, metalMat, 0, deskY + 0.25, 1.3, g);
-  stationMesh(STATION.bezel, metalMat, 0, deskY + 0.74, 1.32, g);
-  // the screen faces the employee; its picture is a canvas redrawn while they work
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 160;
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const screen = stationMesh(STATION.screen, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }), 0, deskY + 0.74, 1.285, g);
-  screen.rotation.y = Math.PI;
-  screen.userData = { canvas: c, color, drawnAt: 0, busy: null };
-  // a low chair behind the employee, so it doesn't hide them from the back
-  stationMesh(STATION.seat, chairMat, 0, -0.78, -0.05, g);
-  stationMesh(STATION.back, chairMat, 0, -0.45, -0.48, g);
-  stationMesh(STATION.post, metalMat, 0, -1.08, -0.05, g);
-  let cabinet = null;
-  if (withCabinet) {
-    // two drawers, their fronts toward the chair; a stripe in the employee's colour on each
-    cabinet = stationMesh(STATION.cabinet, cabinetMat, 1.5, -0.88, 0.75, g);
-    const stripe = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-    for (const y of [0.2, -0.2]) {
-      const dz = -0.36;
-      stationMesh(STATION.drawer, metalMat, 0, y + 0.19, dz, cabinet);
-      stationMesh(STATION.handle, stripe, 0, y, dz, cabinet);
-    }
-  }
-  return { station: g, screen, cabinet, cubicle };
-}
-// Idle: a calm screensaver. Busy: lines of code scrolling in the employee's colour.
-function drawScreen(screen, busy, t) {
-  const u = screen.userData, c = u.canvas, g = c.getContext('2d');
-  const col = hex(u.color);
-  g.fillStyle = '#0b0e1c';
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = col;
-  g.globalAlpha = busy ? 0.9 : 0.35;
-  g.fillRect(0, 0, c.width, 14);
-  if (busy) {
-    const scroll = Math.floor(t * 9);
-    for (let i = 0; i < 11; i++) {
-      const n = scroll + i, r = rng(n * 7919 + 1); r();
-      const indent = Math.floor(r() * 4) * 14, w = 30 + r() * 150;
-      g.globalAlpha = 0.45 + r() * 0.5;
-      g.fillStyle = r() < 0.3 ? col : r() < 0.5 ? '#9aa3d6' : '#e9ecff';
-      g.fillRect(12 + indent, 22 + i * 12.5, Math.min(w, c.width - 24 - indent), 6);
-    }
-    if (Math.floor(t * 2) % 2) { g.globalAlpha = 1; g.fillStyle = '#e9ecff'; g.fillRect(12, 22 + 10 * 12.5, 8, 8); }
-  } else {
-    g.globalAlpha = 0.5;
-    g.fillStyle = col;
-    g.beginPath();
-    g.arc(c.width / 2 + Math.sin(t * 0.5) * 60, 88 + Math.cos(t * 0.7) * 30, 12, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.globalAlpha = 1;
-  screen.material.map.needsUpdate = true;
-}
-
-// Each employee gets a unique first name; oldest skills pick first so names stay stable.
+const employees = new Map();
 const names = new Map();
 function assignNames(skills) {
   const used = new Set(skills.filter(s => names.has(s.id)).map(s => names.get(s.id)));
@@ -655,43 +436,6 @@ function labelSprite(first, role, color) {
 }
 
 // The task a busy employee is on, floating over its head.
-function bubbleSprite() {
-  const c = document.createElement('canvas');
-  c.width = 640; c.height = 96;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0 }));
-  s.scale.set(4, 0.6, 1);
-  s.position.y = 2.25;
-  s.userData = { canvas: c, text: null };
-  return s;
-}
-function setBubble(s, text, color) {
-  if (s.userData.text === text) return;
-  s.userData.text = text;
-  const c = s.userData.canvas, g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  g.font = '500 34px system-ui, Segoe UI, sans-serif';
-  const label = text.length > 38 ? text.slice(0, 37) + '…' : text;
-  const w = Math.min(c.width - 8, g.measureText(label).width + 44);
-  const x = (c.width - w) / 2;
-  g.fillStyle = 'rgba(14,17,30,0.88)';
-  g.strokeStyle = hex(color);
-  g.lineWidth = 3;
-  g.beginPath();
-  g.roundRect(x, 8, w, 64, 20);
-  g.moveTo(c.width / 2 - 10, 72); g.lineTo(c.width / 2, 88); g.lineTo(c.width / 2 + 10, 72);
-  g.fill(); g.stroke();
-  g.fillStyle = '#e9ecff';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(label, c.width / 2, 41);
-  s.material.map.needsUpdate = true;
-}
-
-// ---------- how intelligent an employee is (minds.js) ----------
-// The brain over their head: its size is their model, its brightness their effort, how full it is
-// their SKILL.md, and the number beside it their rating (how their runs went).
 const MODEL_NAMES = { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
 function mindOf(s) {
   const m = state.minds?.[s.id] || { engine: 'claude', model: '', effort: '', from: 'manager' };
@@ -722,66 +466,6 @@ function mindTip(s) {
   return `Rating: ${i.rating == null ? 'new, no runs yet' : `${i.rating}/100 (${i.record.done} of ${i.record.runs} runs done${i.record.quality == null ? '' : `, work quality ${Math.round(i.record.quality * 100)}/100 over ${i.record.graded} graded`})`}`
     + `\n• Size, model: ${i.modelText}\n• Brightness, effort: ${i.effortText}\n• Filled, SKILL.md: ${i.meter == null ? '–' : Math.round(i.meter * 100) + '/100'}, ${skillText(s.craft)}`;
 }
-function brainSprite() {
-  const c = document.createElement('canvas');
-  c.width = 288; c.height = 128;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.6 }));
-  s.scale.set(1.8, 0.8, 1);
-  s.position.y = 2.25;
-  s.userData = { canvas: c, key: null };
-  return s;
-}
-// one brain emoji per size, drawn once and reused
-const brainEmoji = new Map();
-function emojiOf(px) {
-  if (brainEmoji.has(px)) return brainEmoji.get(px);
-  const c = document.createElement('canvas');
-  c.width = c.height = Math.ceil(px * 1.25);
-  const g = c.getContext('2d');
-  g.font = `${px}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('🧠', c.width / 2, c.height / 2 + px * 0.06);
-  brainEmoji.set(px, c);
-  return c;
-}
-function drawBrain(sprite, i) {
-  const key = [i.size, i.brightness, i.meter, i.rating].join();
-  if (sprite.userData.key === key) return;
-  sprite.userData.key = key;
-  const c = sprite.userData.canvas, g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  // size: the model (Haiku smallest, Fable biggest)
-  const px = Math.round(44 + 50 * Math.max(0, i.size - 0.45) / 0.55);
-  const em = emojiOf(px);
-  // the meter: the part above how full their SKILL.md is turns grey
-  const icon = document.createElement('canvas');
-  icon.width = em.width; icon.height = em.height;
-  const ig = icon.getContext('2d');
-  ig.drawImage(em, 0, 0);
-  if (i.meter != null) {
-    const top = em.height * 0.14, bottom = em.height * 0.88;
-    ig.globalCompositeOperation = 'source-atop';
-    ig.fillStyle = 'rgba(150,155,180,0.8)';
-    ig.fillRect(0, 0, icon.width, bottom - (bottom - top) * i.meter);
-  }
-  // brightness: the effort (low is dim, max glows)
-  const b = i.brightness;
-  g.save();
-  g.filter = `brightness(${(0.4 + 0.8 * b).toFixed(2)}) saturate(${(0.4 + 0.9 * b).toFixed(2)})`;
-  if (b >= 0.75) { g.shadowColor = `rgba(255,150,200,${b})`; g.shadowBlur = 26 * b; }
-  const cx = 66;
-  g.drawImage(icon, cx - icon.width / 2, c.height - icon.height - 2);
-  g.restore();
-  // the number: their rating
-  g.font = i.rating == null ? '600 40px system-ui, Segoe UI, sans-serif' : '700 60px system-ui, Segoe UI, sans-serif';
-  g.textBaseline = 'middle';
-  g.fillStyle = ratingColor(i.rating);
-  g.fillText(ratingText(i.rating), 136, c.height - 52);
-  sprite.material.map.needsUpdate = true;
-}
-
 // ---------- apps an employee is connected to ----------
 // From its SKILL.md (integration tools it calls, or apps it names) and from the integrations
 // (MCP servers) it really used in its runs. Each is matched to the integrations Claude has here.
@@ -812,136 +496,13 @@ function appBadge(a) {
   return `<span class="app ${a.status === 'connected' ? '' : 'off'}" title="${esc(tip)}" style="${a.path ? '' : `background:#${a.hex}`}">${inner}</span>`;
 }
 
-// the same logos as a strip under the employee's sphere
-function appsSprite() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 80;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.9 }));
-  s.scale.set(4.2, 0.66, 1);
-  s.position.y = -1.85;
-  s.userData = { canvas: c, key: null };
-  return s;
-}
-function drawApps(sprite, apps) {
-  const shown = apps.slice(0, 6);
-  const key = shown.map(a => a.key + a.status).join();
-  if (sprite.userData.key === key) return;
-  sprite.userData.key = key;
-  const c = sprite.userData.canvas, g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  const size = 64, gap = 12, x0 = (c.width - (shown.length * size + (shown.length - 1) * gap)) / 2;
-  shown.forEach((a, i) => {
-    const x = x0 + i * (size + gap), cx = x + size / 2, cy = c.height / 2;
-    g.globalAlpha = a.status === 'connected' ? 1 : 0.55;
-    g.fillStyle = a.path ? '#f4f5fb' : '#' + a.hex;
-    g.beginPath(); g.arc(cx, cy, size / 2, 0, Math.PI * 2); g.fill();
-    if (a.path) {
-      g.save();
-      g.translate(cx - 20, cy - 20); g.scale(40 / 24, 40 / 24);
-      g.fillStyle = '#' + a.hex;
-      g.fill(new Path2D(a.path));
-      g.restore();
-    } else {
-      g.fillStyle = '#fff'; g.font = '700 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(a.title[0].toUpperCase(), cx, cy + 2);
-    }
-  });
-  g.globalAlpha = 1;
-  sprite.material.map.needsUpdate = true;
-}
-
 function addEmployee(skill, delay) {
-  const color = SOURCE_COLORS[skill.source] ?? SOURCE_COLORS.plugin;
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  // a contractor (a skill from outside this brain) is a little see-through
-  const av = buildAvatar(skill.id, color, { ghost: skill.source === 'contractor' });
-  body.add(av.group);
-  const { shirt: sphere, head, eyes } = av;
-  sphere.userData = head.userData = { kind: 'employee', id: skill.id };
-  const label = labelSprite(employeeName(skill), skill.name, color);
-  root.add(label);
-  const brainIcon = brainSprite();
-  root.add(brainIcon);
-  const bubble = bubbleSprite();
-  root.add(bubble);
-  const appStrip = appsSprite();
-  root.add(appStrip);
-  const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: 0,
-    depthWrite: false, blending: THREE.AdditiveBlending }));
-  aura.scale.setScalar(3.4);
-  root.add(aura);
-  const uniform = buildUniform();
-  av.group.add(uniform.cap);
-  const agentBadge = badgeSprite();
-  body.add(agentBadge);
-  const { station, screen, cabinet, cubicle } = buildStation(color, skill.source !== 'contractor');
-  root.add(station);
-  // the monitor opens their computer (activity and logs), the cabinet their files
-  screen.userData.kind = 'employee';
-  screen.userData.id = skill.id;
-  screen.userData.view = 'computer';
-  if (cabinet) cabinet.userData = { kind: 'employee', id: skill.id, view: 'cabinet' };
-  drawScreen(screen, false, 0);
-  // beam: a faint line plus sparks travelling from the brain to the employee
-  const beamGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-  const beam = new THREE.Line(beamGeo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }));
-  scene.add(beam);
-  const sparks = [];
-  for (let i = 0; i < 7; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: 0,
-      depthWrite: false, blending: THREE.AdditiveBlending }));
-    sp.scale.setScalar(0.45);
-    scene.add(sp);
-    sparks.push(sp);
-  }
-  root.scale.setScalar(0.0001);
-  empGroup.add(root);
-  employees.set(skill.id, { root, body, sphere, head, eyes, cubicle, label, brainIcon, bubble, appStrip, color, aura, uniform, agentBadge, shirtBase: new THREE.Color(color), awayAmt: 0, siteId: null, beam, sparks, station, screen, cabinet, data: skill, born: performance.now() + delay,
-    slot: 0, busyAmt: 0, blinkAt: performance.now() + 1500 + Math.random() * 4000, phase: Math.random() * 6 });
+  employees.set(skill.id, { data: skill, born: performance.now() + delay });
 }
 
-// ---------- the Manager: a bigger desk in front of the brain, facing the team and you ----------
-// The Manager is the chat: it types while it answers in the Chat tab, and its briefs split the work
-// between the employees (manager.mjs).
-const MANAGER_COLOR = 0xf2c14e;
 let managerState = { inbox: [], files: [], briefs: [], busy: false, chatting: false };
-const boss = (() => {
-  const root = new THREE.Group(), body = new THREE.Group();
-  root.add(body);
-  const av = buildAvatar('manager', MANAGER_COLOR, { tie: true });
-  body.add(av.group);
-  const { shirt: sphere, head, eyes } = av;
-  sphere.userData = head.userData = { kind: 'manager' };
-  const label = labelSprite('Manager', 'briefs & splits the work', MANAGER_COLOR);
-  const bubble = bubbleSprite();
-  const { station, screen } = buildStation(MANAGER_COLOR, false, false); // the Manager works at an open desk in front of the honeycomb
-  screen.userData.kind = 'manager';
-  drawScreen(screen, false, 0);
-  root.add(label, bubble, station);
-  // station +z (its desk) points at the camera side, so the Manager faces the room
-  root.position.set(0, -0.4, 5.2);
-  root.scale.setScalar(1.1);
-  scene.add(root);
-  return { root, body, sphere, head, eyes, label, bubble, screen, busyAmt: 0, phase: 1.3, blinkAt: 0 };
-})();
-function bossBrief() { return managerState.briefs.find(b => b.status === 'working'); }
-function bossLine() {
-  const b = bossBrief();
-  if (managerState.chatting) return 'Answering you in Chat…';
-  if (b) return `${b.title} · ${b.tasks.filter(t => t.status === 'done').length}/${b.tasks.length} done`;
-  const waiting = managerState.inbox.filter(x => x.status === 'new').length + managerState.files.length;
-  return waiting ? `${waiting} queued for the team` : '';
-}
-let managerSeen = false;
 function setManager(next) {
   managerState = next;
-  // hand-offs that happened before the page opened aren't replayed
-  handoffVisits(next.briefs || [], managerSeen);
-  managerSeen = true;
   work = withBriefWork(hookWork);
   renderPanel();
 }
@@ -953,115 +514,27 @@ events.addEventListener('open', loadManager);
 events.addEventListener('brain', loadManager);
 
 function removeEmployee(id) {
-  const e = employees.get(id);
-  if (!e) return;
-  empGroup.remove(e.root);
-  scene.remove(e.beam);
-  for (const s of e.sparks) scene.remove(s);
   employees.delete(id);
   sphereStatus.remove(id);
 }
 
-// ---------- the building: the open floor in rows, departments as glass rooms side by side, all facing you ----------
-// Employees with no department work on the Lobby's open floor: rings outside the rooms, each a step
-// higher (with no departments at all, that's the whole office, as before).
-const building = new THREE.Group();
-scene.add(building);
-const FLOOR_Y = -2.0, DESK_X = 3.3, DESK_Z = 3.0;
-const rooms = new Map(); // dept id -> { group, center, pickables }
-let roomsKey = '', ground = null;
-// not one of the user's departments: the app makes it, it can't be opened, edited or dropped into
-const CONTRACTOR_ROOM = { id: '~contractors', name: 'Contractors', color: '#8a8fa8', projects: [], employees: [], builtin: true };
 const sourceOrder = (a, b) => (a.data.source === b.data.source ? 0 : a.data.source === 'project' ? -1 : b.data.source === 'project' ? 1 : a.data.source.localeCompare(b.data.source))
   || a.data.name.localeCompare(b.data.name);
-function layoutEmployees(org) {
-  const depts = org?.departments || [];
-  const where = new Map();
-  for (const d of depts) for (const id of d.employees) where.set(id, d.id);
-  const all = [...employees.values()].sort(sourceOrder);
-  // built-in skills Claude has called work in a room of their own, kept apart from the team
-  const hired = all.filter(e => e.data.source === 'contractor');
-  const roomList = hired.length ? [...depts, CONTRACTOR_ROOM] : depts;
-  const plan = roomList.map(d => {
-    const members = d === CONTRACTOR_ROOM ? hired : all.filter(e => where.get(e.data.id) === d.id && e.data.source !== 'contractor');
-    const hc = honeycomb(members.length);
-    return { d, members, hc, w: Math.max(hc.w, 2 * HEX_CELL) + 1.2, depth: Math.max(hc.d, 2 * HEX_CELL) + 1.2 };
-  });
-  // An office in tidy rows, everyone facing you: the Manager at the front, then the open floor (the
-  // Lobby) in rows, then the department rooms side by side, open at the
-  // front, and the memory timeline along the back wall.
-  const lobby = all.filter(e => !plan.some(p => p.members.includes(e)));
-  // the open floor: one honeycomb, its front row just behind the Manager
-  const FRONT = 0.4;
-  const hive = honeycomb(lobby.length);
-  const hiveZ = FRONT - hive.d / 2 + HEX_CELL;
-  lobby.forEach((e, i) => {
-    const c = hive.cells[i];
-    e.home = new THREE.Vector3(c.x - HEX_OFF.x, -0.6, hiveZ + c.z - HEX_OFF.z);
-    e.facing = 0;
-    e.dept = '';
-  });
-  const roomsFront = lobby.length ? hiveZ - hive.d / 2 - 2.5 : FRONT;
-  const GAP = 1.2, total = plan.reduce((s, p) => s + p.w, 0) + Math.max(0, plan.length - 1) * GAP;
-  let x = -total / 2;
-  for (const p of plan) {
-    p.cx = x + p.w / 2;
-    x += p.w + GAP;
-    p.cz = roomsFront - p.depth / 2;
-    p.angle = p.cx; // (for the rooms key)
-    p.facing = 0; // the open side faces you
-    p.members.forEach((e, i) => {
-      const c = p.hc.cells[i];
-      e.home = new THREE.Vector3(p.cx + c.x - HEX_OFF.x, -0.6, p.cz + c.z - HEX_OFF.z);
-      e.facing = 0;
-      e.dept = p.d.id;
-    });
-  }
-  const back = Math.min(roomsFront - (plan.length ? Math.max(...plan.map(p => p.depth)) : 0), hiveZ - hive.d / 2);
-  TL.set(0, 0.8, back - 3.4);
+function layoutEmployees() {
+  TL.set(0.1, -0.08, 1.65);
   layoutTimeline();
-  // the view's resting point: the middle of the office, from the Manager's desk to the timeline
-  HOME.set(0, 0.6, (5.2 + TL.z) / 2 + 0.8);
-  const width = Math.max(total, hive.w, 8);
-  // frame the whole office, deep and wide, again whenever it grows or shrinks, until you move the view yourself
-  // (the view left of the side panel is about as wide as it is tall, so width counts a bit more)
-  const span = Math.max(5.2 - TL.z, (width + 7) * 1.25); // (+ the agents' buildings on each side)
-  if (!userMoved && framed !== span.toFixed(2)) {
-    framed = span.toFixed(2);
-    controls.target.copy(HOME);
-    camera.position.set(0, 9 + span * 0.38, HOME.z + 12 + span * 0.5); // high enough that the rows don't hide each other
-  }
-  const bounds = { x0: -width / 2 - 2, x1: width / 2 + 2, z0: back - 1, z1: FRONT + 2.5 };
-  const key = JSON.stringify([bounds, plan.map(p => [p.d.id, p.d.name, p.d.color, p.w, p.depth, p.angle.toFixed(3), p.members.length,
-    p.d.projects.filter(x => x.status === 'active').map(x => x.name)])]);
-  if (key !== roomsKey) { roomsKey = key; buildRooms(plan, bounds); }
-  officeBounds = bounds;
-  layoutAgentSites();
 }
-let framed = '', userMoved = false;
-controls.addEventListener('start', () => { userMoved = true; });
+canvas.addEventListener('wheel', () => { userMoved = true; }, { passive: true });
 
-// ---------- the agents' buildings ----------
-// One small building per agent this PC can run (Claude, Codex, Gemini…), along both sides of the office.
-// When an agent runs an employee's skill (the activity log says which agent loaded it: Claude's hook, or
-// the chat for every other agent), the employee walks over to that agent's building and wears its uniform:
-// a cap and shirt in the agent's colour and a badge naming it. A run whose agent isn't known (a queued
-// brief before any agent has picked it up) keeps the employee at their desk.
-const AGENT_COLORS = { claude: 0xd97757, codex: 0x10a37f, gemini: 0x4285f4, antigravity: 0x8b6cf6, copilot: 0x8957e5, cursor: 0xb8bcc6, opencode: 0xf5a524, qwen: 0x615ced };
-const agentColor = id => AGENT_COLORS[id] ?? new THREE.Color().setHSL((hashSeed(id) % 360) / 360, 0.6, 0.6).getHex();
-let agentInfo = [{ id: 'claude', name: 'Claude', status: 'ready' }];
+let agentInfo = [];
 const agentLabel = id => agentInfo.find(a => a.id === id)?.name || (id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : id);
 const busyAgent = id => work.busy.get(id)?.agents?.[id] || null;
-const agentSites = new Map(); // agent id -> { group, sign, info, out, center, door }
-let sitesKey = '', officeBounds = null;
 // the installed agents and whether each can work now (available, not signed in, out of usage, usage unknown)
 const siteStatus = a => a.available ? 'ready' : a.status === 'out of usage' && a.until
   ? `out of usage until ${new Date(a.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : a.status;
 function setAgentInfo(agents) {
   const list = (agents || []).filter(a => a.status !== 'not installed').map(a => ({ id: a.id, name: a.name, status: siteStatus(a) }));
-  if (!list.some(a => a.id === 'claude')) list.unshift({ id: 'claude', name: 'Claude', status: 'ready' });
   agentInfo = list;
-  layoutAgentSites();
 }
 async function loadAgentInfo() {
   const r = await api('/api/agents/status').catch(() => null);
@@ -1071,265 +544,9 @@ async function loadAgentInfo() {
 document.addEventListener('terminalos:agents', e => setAgentInfo(e.detail));
 events.addEventListener('open', loadAgentInfo);
 events.addEventListener('accounts', loadAgentInfo);
-const SITE = { w: 3.2, h: 2.3, d: 2.6 };
-function layoutAgentSites() {
-  if (!officeBounds) return;
-  // the installed agents, and any other one that's running a skill right now
-  const list = [...agentInfo];
-  for (const id of employees.keys()) { const a = busyAgent(id); if (a && !list.some(x => x.id === a)) list.push({ id: a, name: agentLabel(a), status: 'ready' }); }
-  const b = officeBounds, key = JSON.stringify([b, list.map(a => [a.id, a.name, a.status])]);
-  if (key === sitesKey) return;
-  sitesKey = key;
-  for (const s of agentSites.values()) { building.remove(s.group); disposeTree(s.group); }
-  agentSites.clear();
-  list.forEach((a, i) => {
-    const left = i % 2 === 0, row = Math.floor(i / 2);
-    const x = left ? b.x0 - 3.2 : b.x1 + 3.2, z = b.z1 - 3 - row * 5;
-    const site = buildAgentSite(a);
-    site.group.position.set(x, FLOOR_Y, z);
-    site.group.rotation.y = left ? Math.PI / 2 : -Math.PI / 2; // its door (+z) faces the office
-    building.add(site.group);
-    const out = new THREE.Vector3(left ? 1 : -1, 0, 0);
-    agentSites.set(a.id, { ...site, info: a, out, center: new THREE.Vector3(x, 0.2, z),
-      door: new THREE.Vector3(x, -0.6, z).addScaledVector(out, SITE.d / 2 + 1.1) });
-  });
-}
-function buildAgentSite(a) {
-  const col = new THREE.Color(agentColor(a.id)), off = a.status !== 'ready';
-  const g = new THREE.Group();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(SITE.w, SITE.h, SITE.d), new THREE.MeshStandardMaterial({ color: col, emissive: col,
-    emissiveIntensity: off ? 0.04 : 0.18, roughness: 0.6, transparent: true, opacity: off ? 0.3 : 0.8 }));
-  walls.position.y = SITE.h / 2;
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(walls.geometry), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: off ? 0.35 : 0.9, toneMapped: false }));
-  edges.position.y = SITE.h / 2;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(SITE.w * 0.78, 1, 4), new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.55), roughness: 0.7, transparent: true, opacity: off ? 0.35 : 1 }));
-  roof.position.y = SITE.h + 0.5;
-  roof.rotation.y = Math.PI / 4;
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.45), new THREE.MeshBasicMaterial({ color: 0x14172a }));
-  door.position.set(0, 0.73, SITE.d / 2 + 0.01);
-  const lamp = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.12), new THREE.MeshBasicMaterial({ color: col, toneMapped: false, transparent: true, opacity: off ? 0.3 : 1 }));
-  lamp.position.set(0, 1.62, SITE.d / 2 + 0.01);
-  const sign = siteSign();
-  sign.position.set(0, SITE.h + 1.75, 0);
-  g.add(walls, edges, roof, door, lamp, sign);
-  drawSiteSign(sign, a, 0);
-  return { group: g, sign };
-}
-// the agent's name over its building, with whether it's ready and how many employees are in
-function siteSign() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 160;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
-  s.scale.set(3.6, 1.12, 1);
-  s.userData = { canvas: c, key: '' };
-  return s;
-}
-function drawSiteSign(sprite, a, n) {
-  const line = n ? $t('{} working here', n) : a.status.startsWith('out of usage until') ? $t('out of usage until {}', a.status.slice(19)) : $t(a.status); // (an agent at work is plainly reachable)
-  const key = a.name + '|' + line;
-  if (sprite.userData.key === key) return;
-  sprite.userData.key = key;
-  const c = sprite.userData.canvas, g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  g.fillStyle = 'rgba(14,17,30,0.82)';
-  g.strokeStyle = hex(agentColor(a.id));
-  g.lineWidth = 5;
-  g.beginPath(); g.roundRect(16, 12, c.width - 32, c.height - 24, 26); g.fill(); g.stroke();
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '700 50px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = hex(agentColor(a.id));
-  g.fillText(a.name.length > 16 ? a.name.slice(0, 15) + '…' : a.name, c.width / 2, 62);
-  g.font = '30px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = a.status !== 'ready' && !n ? '#f0a35e' : '#c9cee8';
-  g.fillText(line, c.width / 2, 112);
-  sprite.material.map.needsUpdate = true;
-}
-// an employee's uniform: a cap in the agent's colour (the shirt changes colour too)
-const UNIFORM_GEO = { cap: new THREE.SphereGeometry(0.49, 32, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), brim: new THREE.CylinderGeometry(0.3, 0.3, 0.035, 24, 1, false, -Math.PI / 2, Math.PI) };
-function buildUniform() {
-  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.12 });
-  const cap = new THREE.Group();
-  const dome = new THREE.Mesh(UNIFORM_GEO.cap, mat);
-  dome.rotation.x = -0.12;
-  const brim = new THREE.Mesh(UNIFORM_GEO.brim, mat);
-  brim.position.set(0, 0.17, 0.36);
-  brim.rotation.x = 0.12;
-  brim.scale.set(1.25, 1, 1.1);
-  cap.add(dome, brim);
-  cap.position.y = 0.33;
-  cap.visible = false;
-  return { cap, mat };
-}
-// the badge over an employee in uniform: their name and the agent they're working for
-function badgeSprite() {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 88;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0 }));
-  s.scale.set(3.2, 0.55, 1);
-  s.position.y = 1.25;
-  s.visible = false;
-  s.userData = { canvas: c, key: '' };
-  return s;
-}
-function drawBadge(sprite, who, agentId) {
-  const text = $t('{} · on {}', who, agentLabel(agentId));
-  if (sprite.userData.key === text + agentId) return;
-  sprite.userData.key = text + agentId;
-  const c = sprite.userData.canvas, g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  g.font = '600 38px system-ui, Segoe UI, sans-serif';
-  const label = text.length > 30 ? text.slice(0, 29) + '…' : text;
-  const w = Math.min(c.width - 8, g.measureText(label).width + 48), x = (c.width - w) / 2;
-  g.fillStyle = hex(agentColor(agentId));
-  g.beginPath(); g.roundRect(x, 10, w, 68, 34); g.fill();
-  g.fillStyle = '#10131f';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(label, c.width / 2, 45);
-  sprite.material.map.needsUpdate = true;
-}
-const siteLook = new THREE.Vector3(), agentTint = new THREE.Color();
-
 function disposeTree(o) {
   o.traverse(x => { x.geometry?.dispose(); x.material?.map?.dispose(); x.material?.dispose(); });
 }
-// a tile of small hexagon outlines that repeats seamlessly (two columns wide, one row high)
-let hexTileTex = null;
-function hexTiles() {
-  if (!hexTileTex) {
-    const s = 32, W = 3 * s, H = Math.round(Math.sqrt(3) * s), ky = H / (Math.sqrt(3) * s);
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const g = c.getContext('2d');
-    g.strokeStyle = 'rgba(150,160,230,0.75)';
-    g.lineWidth = 2;
-    const hex = (cx, cy) => { g.beginPath(); for (let k = 0; k <= 6; k++) { const a = k * Math.PI / 3; g.lineTo(cx + s * 0.92 * Math.cos(a), (cy + s * 0.92 * Math.sin(a)) * ky); } g.stroke(); };
-    const rh = Math.sqrt(3) * s;
-    for (let i = -1; i <= 2; i++) for (let j = -1; j <= 1; j++) hex(i * 1.5 * s, j * rh + (i % 2 ? rh / 2 : 0));
-    hexTileTex = new THREE.CanvasTexture(c);
-    hexTileTex.wrapS = hexTileTex.wrapT = THREE.RepeatWrapping;
-    hexTileTex.anisotropy = 4;
-  }
-  const t = hexTileTex.clone();
-  t.needsUpdate = true;
-  return t;
-}
-function buildRooms(plan, b) {
-  for (const r of rooms.values()) { building.remove(r.group); disposeTree(r.group); }
-  rooms.clear();
-  if (ground) { building.remove(ground); disposeTree(ground); ground = null; }
-  // the office floor: a soft rectangle with a faint grid and an edge, under everyone
-  ground = new THREE.Group();
-  const w = b.x1 - b.x0, d = b.z1 - b.z0;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: 0x6f7bb0, roughness: 0.9, transparent: true, opacity: 0.16, depthWrite: false }));
-  floor.rotation.x = -Math.PI / 2;
-  const tile = hexTiles(), size = 0.5; // world size of one small floor hexagon
-  tile.repeat.set(w / (3 * size), d / (Math.sqrt(3) * size));
-  const grid = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: tile, transparent: true, opacity: 0.5, depthWrite: false }));
-  grid.rotation.x = -Math.PI / 2;
-  grid.position.y = 0.01;
-  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.001, d)), new THREE.LineBasicMaterial({ color: 0x7c86c8, transparent: true, opacity: 0.6 }));
-  ground.add(floor, grid, edge);
-  ground.position.set((b.x0 + b.x1) / 2, FLOOR_Y - 0.03, (b.z0 + b.z1) / 2);
-  building.add(ground);
-  for (const p of plan) {
-    const col = new THREE.Color(p.d.color), g = new THREE.Group();
-    g.position.set(p.cx, FLOOR_Y, p.cz);
-    g.rotation.y = p.facing;
-    const pickId = 'dept:' + p.d.id;
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(p.w, 0.05, p.depth), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25,
-      transparent: true, opacity: 0.16, depthWrite: false }));
-    floor.userData = { kind: 'dept', id: pickId };
-    const H = 2.4;
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(p.w, H, p.depth)), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.4 }));
-    edges.position.y = H / 2;
-    // glass on three sides; the side facing the brain stays open
-    const glass = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.05, side: THREE.DoubleSide, depthWrite: false });
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(p.w, H), glass);
-    back.position.set(0, H / 2, -p.depth / 2);
-    g.add(floor, edges, back);
-    for (const x of [-p.w / 2, p.w / 2]) {
-      const side = new THREE.Mesh(new THREE.PlaneGeometry(p.depth, H), glass);
-      side.position.set(x, H / 2, 0);
-      side.rotation.y = Math.PI / 2;
-      g.add(side);
-    }
-    const sign = roomSign(p);
-    sign.position.set(0, H + 0.55, -p.depth / 2);
-    sign.userData = { kind: 'dept', id: pickId };
-    g.add(sign);
-    building.add(g);
-    rooms.set(p.d.id, { group: g, center: new THREE.Vector3(p.cx, -0.5, p.cz), pickables: p.d.builtin ? [] : [floor, sign], color: col });
-  }
-}
-// the name over a room's back wall, with its active projects
-function roomSign(p) {
-  const projects = p.d.projects.filter(x => x.status === 'active');
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 220;
-  const g = c.getContext('2d');
-  g.textAlign = 'center';
-  g.font = '700 54px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = p.d.color;
-  g.fillText(p.d.name.length > 18 ? p.d.name.slice(0, 17) + '…' : p.d.name, 256, 58);
-  g.font = '28px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = '#8c93b8';
-  const n = p.members.length;
-  g.fillText(p.d.builtin ? $t('{} built-in skill{}', n, n === 1 ? '' : 's')
-    : $t('{} {} · {} project{}', n, n === 1 ? 'person' : 'people', projects.length, projects.length === 1 ? '' : 's'), 256, 98);
-  g.font = '500 30px system-ui, Segoe UI, sans-serif';
-  g.fillStyle = '#e9ecff';
-  projects.slice(0, 3).forEach((x, i) => g.fillText('▸ ' + (x.name.length > 26 ? x.name.slice(0, 25) + '…' : x.name), 256, 142 + i * 36));
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.85 }));
-  s.scale.set(4.6, 1.98, 1);
-  return s;
-}
-
-// ---------- colleagues stopping by ----------
-// Now and then an idle employee floats over to a colleague's desk for a chat: mostly someone in their own
-// department, sometimes a neighbouring one; on the Lobby's open floor, the people nearby. When a brief's
-// task starts on another's output, the one who finished walks over to hand it over.
-const MAX_VISITS = 3;
-function startVisit(e, host, reason) {
-  if (!e || !host || e === host || e.visit) return;
-  const dist = e.home.distanceTo(host.home);
-  e.visit = { to: host.data.id, start: performance.now(), walk: 1.2 + dist / 10, stay: reason === 'handoff' ? 4.5 : 3 + Math.random() * 4, reason };
-}
-function planVisits() {
-  const now = performance.now(), list = [...employees.values()];
-  if (list.filter(e => e.visit).length >= MAX_VISITS) return;
-  const people = list.filter(e => e.data.source !== 'contractor' && e.home && now - e.born > 3000);
-  for (const e of people) {
-    if (e.visit || work.busy.has(e.data.id)) continue;
-    if (Math.random() > (e.dept ? 1 / 60 : 1 / 600)) continue;
-    const near = pool => pool.sort((x, y) => x.home.distanceTo(e.home) - y.home.distanceTo(e.home)).slice(0, 4);
-    const same = people.filter(o => o !== e && o.dept === e.dept && !o.visit);
-    const others = near(people.filter(o => o !== e && o.dept !== e.dept && !o.visit));
-    const pool = same.length && (Math.random() < 0.85 || !others.length) ? (e.dept ? same : near(same)) : others;
-    if (!pool.length) continue;
-    return startVisit(e, pool[Math.floor(Math.random() * pool.length)], 'chat');
-  }
-}
-setInterval(planVisits, 1000);
-const empBySkill = name => [...employees.values()].find(e => e.data.source === 'project' && e.data.name === name);
-const handoffsSeen = new Set();
-function handoffVisits(briefs, replay) {
-  for (const b of briefs) for (const t of b.tasks) {
-    if (t.status !== 'working' || !t.after?.length) continue;
-    for (const dep of b.tasks.filter(x => t.after.includes(x.id))) {
-      const k = `${b.id}:${dep.id}>${t.id}`;
-      if (handoffsSeen.has(k)) continue;
-      handoffsSeen.add(k);
-      if (replay && Date.now() - t.start < 30000) startVisit(empBySkill(dep.employee), empBySkill(t.employee), 'handoff');
-    }
-  }
-}
-
 // ---------- state from server ----------
 let state = { memories: [], skills: [], activity: [] };
 let firstLoad = true;
@@ -1472,7 +689,6 @@ function apply(next) {
   layoutEmployees(next.org);
 
   state = { ...next, skills: allSkills };
-  for (const e of employees.values()) { drawApps(e.appStrip, appsOf(e.data)); drawBrain(e.brainIcon, mindOf(e.data)); }
   firstLoad = false;
   if (selectWhenHired && employees.has(selectWhenHired)) { selected = selectWhenHired; selectWhenHired = null; }
   renderPanel();
@@ -2720,8 +1936,8 @@ function pick(ev) {
   const bounds = canvas.getBoundingClientRect();
   mouse.set((ev.clientX - bounds.left) / bounds.width * 2 - 1, -(ev.clientY - bounds.top) / bounds.height * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const targets = [boss.sphere, boss.head, boss.screen, ...[...employees.values()].flatMap(e => [e.sphere, e.head, e.screen, ...(e.cabinet ? [e.cabinet] : [])]), orbShell, ...(brainLabel ? [brainLabel] : []),
-    ...[...satellites.values()].flatMap(s => [...s.dots.values()]), ...[...rooms.values()].flatMap(r => r.pickables)];
+  const targets = [orbShell, ...(brainLabel ? [brainLabel] : []),
+    ...[...satellites.values()].flatMap(satellite => [...satellite.dots.values()])];
   const hit = ray.intersectObjects(targets, false)[0];
   return hit?.object.userData;
 }
@@ -2731,10 +1947,7 @@ canvas.addEventListener('pointermove', ev => {
   if (!u) { tip.style.display = 'none'; canvas.style.cursor = ''; return; }
   canvas.style.cursor = 'pointer';
   let title, sub;
-  if (u.kind === 'employee') { const s = employees.get(u.id).data; title = `${employeeName(s)} · ${s.name}${u.view === 'computer' ? ' · computer' : u.view === 'cabinet' ? ' · file cabinet' : ''}`; const b = work.busy.get(s.id); const ag = busyAgent(s.id); sub = b ? 'Working on: ' + (b.prompt || 'a task') + (ag ? ` · on ${agentLabel(ag)}` : '') : `${work.load.get(s.id) || 0} jobs done`; }
-  else if (u.kind === 'manager') { title = 'Manager · briefs & splits the work'; sub = bossLine() || 'Talk to the Manager in the Chat tab. Queue requests there to brief the team on several at once.'; }
-  else if (u.kind === 'dept') { const d = deptById(u.id.slice(5)); if (!d) return; title = `${d.name} department`; sub = `${d.employees.filter(id => employees.has(id)).length} people · ${d.projects.filter(p => p.status === 'active').length} active projects. Click to open it.`; }
-  else if (u.kind === 'brain') { title = $t('Brain · {} memories', memories.size); sub = $t('Click to open its timeline: everything this brain has saved, newest first.'); }
+  if (u.kind === 'brain') { title = $t('Brain · {} memories', memories.size); sub = $t('Click to open its timeline: everything this brain has saved, newest first.'); }
   else if (u.kind === 'linked') { title = `${u.memory.name} · ${u.brain.name}`; sub = u.memory.description; }
   else { const m = memories.get(u.id).data; title = m.name; sub = m.description; }
   tip.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
@@ -2744,26 +1957,45 @@ canvas.addEventListener('pointermove', ev => {
 });
 canvas.addEventListener('pointerdown', ev => { downAt = [ev.clientX, ev.clientY]; });
 canvas.addEventListener('pointerup', ev => {
-  if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) return;
+  if (!downAt) return;
+  if (Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) { userMoved = true; downAt = null; return; }
+  downAt = null;
   const u = pick(ev);
   if (u?.kind === 'brain') { tip.style.display = 'none'; return openBrainTimeline(); }
-  if (u) { document.body.classList.add('ops-chat'); document.getElementById('opsChatToggle').setAttribute('aria-expanded', 'true'); document.getElementById('opsChatToggle').textContent = $t('Back to overview'); }
-  if (u?.kind === 'dept') return openDept(u.id.slice(5));
-  if (u?.kind === 'employee') deskView = u.view || 'chat';
-  if (u?.kind === 'manager') { backToManager(); document.querySelector('aside header [data-tab="chat"]').click(); return document.getElementById('input').focus(); }
-  selected = u ? u.id : null;
-  renderPanel();
+  if (u) selectDesktopContact(u);
 });
+
+function selectDesktopContact(contact) {
+  if (contact.kind === 'brain') return openBrainTimeline();
+  if (document.documentElement.classList.contains('chat-closed')) document.getElementById('chatReopen').click();
+  if (document.documentElement.dataset.view !== 'simple') document.body.classList.add('ops-chat');
+  document.getElementById('opsChatToggle').setAttribute('aria-expanded', 'true');
+  document.getElementById('opsChatToggle').textContent = $t('Back to overview');
+  if (contact.kind === 'agent') {
+    document.dispatchEvent(new CustomEvent('claudeos:open-apps', { detail: { view: 'accounts' } }));
+    return;
+  }
+  if (contact.kind === 'conversation') {
+    document.querySelector('aside header [data-tab="chat"]').click();
+    document.getElementById('input').focus();
+    return;
+  }
+  if (contact.kind === 'manager') {
+    selected = null;
+    renderPanel();
+    document.querySelector('aside header [data-tab="chat"]').click();
+    document.getElementById('input').focus();
+    return;
+  }
+  if (contact.kind === 'dept') return openDept(contact.id.slice(5));
+  if (contact.kind === 'employee') deskView = contact.view || 'chat';
+  selected = contact.id;
+  renderPanel();
+}
 
 // ---------- animation ----------
 const clock = new THREE.Clock();
-const tmp = new THREE.Vector3();
 const brainWorld = new THREE.Vector3();
-const screenWorld = new THREE.Vector3();
-const focus = new THREE.Vector3();
-const visitSpot = new THREE.Vector3(), visitLook = new THREE.Vector3();
-const HOME = new THREE.Vector3();
-let goHome = false;
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
@@ -2781,7 +2013,7 @@ function animate() {
   memoryGroup.rotation.y = t * 0.12;
   orbGroup.scale.setScalar(THREE.MathUtils.lerp(orbGroup.scale.x, orbHover ? 1.06 : 1, Math.min(1, dt * 8)));
   orbGlow.material.opacity = 0.25 + fill * 0.15 + (orbHover ? 0.25 : 0) + Math.sin(t * 1.3) * 0.04;
-  brainLight.intensity = 14 + fill * 40 + work.busy.size * 8;
+  brainLight.intensity = 1.5 + fill * 2 + Math.min(3, work.busy.size) * 0.5;
 
   for (const e of memories.values()) {
     if (e.target) e.mesh.position.lerp(e.target, Math.min(1, dt * 4));
@@ -2791,8 +2023,8 @@ function animate() {
     const dim = query.length && !e.match;
     const s = easeOutBack(k) * (1 + Math.sin(t * 2 + e.twinkle) * 0.12) * (dim ? 0.45 : 1);
     e.mesh.scale.setScalar(Math.max(0.0001, s));
-    e.halo.scale.setScalar(selected === e.data.id ? 2.6 : 0.9);
-    e.halo.material.opacity = dim ? 0.08 : selected === e.data.id ? 0.9 : 0.55;
+    e.halo.scale.setScalar(selected === e.data.id ? 1.2 : 0.45);
+    e.halo.material.opacity = dim ? 0.04 : selected === e.data.id ? 0.4 : 0.12;
     const ringT = Math.min(1, age / (e.big ? 1.6 : 0.9));
     e.ring.scale.setScalar(0.3 + ringT * (e.big ? 9 : 3.5));
     e.ring.material.opacity = (1 - ringT) * (e.big ? 0.9 : 0.5);
@@ -2801,130 +2033,17 @@ function animate() {
   cloud.updateMatrixWorld();
   brainWorld.copy(TL).setY(TL.y + ORB_Y * TL_SCALE);
   brainLight.position.copy(brainWorld);
-  // who is at each agent's building (their place in the line there), and the count on its sign
-  const sitePeople = new Map();
-  for (const e of employees.values()) if (e.siteId) { if (!sitePeople.has(e.siteId)) sitePeople.set(e.siteId, []); sitePeople.get(e.siteId).push(e.data.id); }
-  for (const [id, s] of agentSites) drawSiteSign(s.sign, s.info, (sitePeople.get(id) || []).filter(x => busyAgent(x) === id).length);
-  for (const e of employees.values()) {
-    const age = (now - e.born) / 1000;
-    if (age < 0) continue;
-    const busy = work.busy.has(e.data.id);
-    e.busyAmt += ((busy ? 1 : 0) - e.busyAmt) * Math.min(1, dt * 3);
-    tmp.copy(e.home);
-    e.root.position.copy(tmp);
-    e.station.rotation.y = e.facing;
-    // idle: leaning back in the chair, face above the monitor, breathing slowly;
-    // busy: leaning in to the screen with a little typing bounce
-    const lean = 0.12 * e.busyAmt - 0.28 * (1 - e.busyAmt);
-    e.body.position.set(Math.sin(e.facing) * lean, 0, Math.cos(e.facing) * lean);
-    e.body.position.y = (0.28 + Math.sin(t * 1.4 + e.phase) * 0.04) * (1 - e.busyAmt) + Math.abs(Math.sin(t * 9 + e.phase)) * 0.05 * e.busyAmt;
-    const k = Math.min(1, age / 0.7);
-    const sel = selected === e.data.id ? 1.18 : 1;
-    e.root.scale.setScalar(Math.max(0.0001, easeOutBack(k) * sel));
-    // idle employees turn round to look at you; busy ones face their screen
-    let look = busy ? e.screen.getWorldPosition(screenWorld) : camera.position;
-    // stopping by a colleague: float over (hopping the desks), stay a while, float back
-    let talk = null;
-    const v = e.visit, host = v && employees.get(v.to);
-    if (v) {
-      const el = (now - v.start) / 1000;
-      if (!host || busy || el > v.walk * 2 + v.stay) e.visit = null;
-      else {
-        const ease = x => x * x * (3 - 2 * x);
-        const f = el < v.walk ? ease(el / v.walk) : el < v.walk + v.stay ? 1 : ease(1 - (el - v.walk - v.stay) / v.walk);
-        // the spot at the host's right, beside their chair
-        visitSpot.set(Math.cos(host.facing) * 1.3 - Math.sin(host.facing) * 0.2, 0.3, -Math.sin(host.facing) * 1.3 - Math.cos(host.facing) * 0.2)
-          .add(host.home).sub(e.home).divideScalar(e.root.scale.x);
-        e.body.position.lerp(visitSpot, f);
-        e.body.position.y += Math.sin(f * Math.PI) * (f < 1 ? 1.1 : 0);
-        if (f > 0.85) {
-          look = host.body.getWorldPosition(visitLook);
-          talk = `${v.reason === 'handoff' ? 'Handing over to' : 'Chatting with'} ${employeeName(host.data)}`;
-          host.visitor = { id: e.data.id, until: now + 200 };
-        }
-      }
-    }
-    // an agent running their skill: over to its building in its uniform, and back to the desk when done
-    const agent = busy ? busyAgent(e.data.id) : null;
-    if (agent && agentSites.has(agent)) e.siteId = agent;
-    e.awayAmt += ((agent && agentSites.has(agent) ? 1 : 0) - e.awayAmt) * Math.min(1, dt * 0.9);
-    const site = e.siteId && agentSites.get(e.siteId);
-    if (site && e.awayAmt > 0.003) {
-      const line = sitePeople.get(e.siteId) || [], n = Math.max(1, line.length), k = Math.max(0, line.indexOf(e.data.id));
-      visitSpot.copy(site.door);
-      visitSpot.z += (k - (n - 1) / 2) * 1.25;
-      visitSpot.sub(e.home).divideScalar(e.root.scale.x);
-      const f = e.awayAmt * e.awayAmt * (3 - 2 * e.awayAmt);
-      e.body.position.lerp(visitSpot, f);
-      e.body.position.y += Math.sin(f * Math.PI) * 1.2;
-      if (f > 0.85) look = siteLook.copy(site.center);
-    } else if (!agent) e.siteId = null;
-    // the uniform: the agent's colour on the shirt and cap while they work for it
-    const dressed = !!e.siteId && e.awayAmt > 0.5;
-    agentTint.set(dressed ? agentColor(e.siteId) : e.shirtBase);
-    e.sphere.material.color.lerp(agentTint, Math.min(1, dt * 4));
-    e.sphere.material.emissive.lerp(agentTint, Math.min(1, dt * 4));
-    e.uniform.cap.visible = dressed;
-    if (dressed) { e.uniform.mat.color.copy(agentTint); e.uniform.mat.emissive.copy(agentTint); drawBadge(e.agentBadge, employeeName(e.data), e.siteId); }
-    e.agentBadge.material.opacity = e.siteId ? Math.min(1, e.awayAmt * 1.4) : 0;
-    e.agentBadge.visible = e.agentBadge.material.opacity > 0.01;
-    // a colleague at your desk: turn to them (unless you're busy)
-    const guest = e.visitor && now < e.visitor.until && employees.get(e.visitor.id);
-    if (guest && !busy) look = guest.body.getWorldPosition(visitLook);
-    e.body.lookAt(look);
-    e.bubble.position.set(e.body.position.x, 2.85 + e.body.position.y - 0.28, e.body.position.z);
-    if (busy !== e.screen.userData.busy || (busy && now - e.screen.userData.drawnAt > 110) || (!busy && now - e.screen.userData.drawnAt > 400)) {
-      drawScreen(e.screen, busy, t);
-      e.screen.userData.busy = busy;
-      e.screen.userData.drawnAt = now;
-    }
-    if (now > e.blinkAt) { e.blinkAt = now + 2500 + Math.random() * 5000; e.blinkUntil = now + 140; }
-    e.eyes.scale.y = now < (e.blinkUntil || 0) ? 0.1 : 1;
-    e.sphere.material.emissiveIntensity = 0.08 + e.busyAmt * (0.6 + Math.sin(t * 6 + e.phase) * 0.25);
-    e.cubicle.edges.material.opacity = 0.55 + e.busyAmt * (0.4 + Math.sin(t * 6 + e.phase) * 0.05) + (selected === e.data.id ? 0.3 : 0);
-    sphereStatus.update(e, dt, now);
-    e.aura.material.opacity = e.busyAmt * 0.35;
-    e.label.material.opacity = dayLabel(0.5 + e.busyAmt * 0.45 + (selected === e.data.id ? 0.3 : 0));
-    e.brainIcon.material.opacity = Math.min(1, 0.6 + e.busyAmt * 0.35 + (selected === e.data.id ? 0.4 : 0));
-    if (busy) setBubble(e.bubble, work.busy.get(e.data.id).prompt || 'working…', e.color);
-    else if (talk) setBubble(e.bubble, talk, e.color);
-    e.talkAmt = (e.talkAmt || 0) + (((talk && !busy) ? 1 : 0) - (e.talkAmt || 0)) * Math.min(1, dt * 4);
-    e.bubble.material.opacity = Math.max(e.busyAmt * 0.95, e.talkAmt * 0.8);
-    e.bubble.visible = e.bubble.material.opacity > 0.01;
-
-    const pos = e.beam.geometry.attributes.position;
-    pos.setXYZ(0, brainWorld.x, brainWorld.y, brainWorld.z);
-    pos.setXYZ(1, tmp.x, tmp.y, tmp.z);
-    pos.needsUpdate = true;
-    e.beam.material.opacity = e.busyAmt * 0.35;
-    e.beam.visible = e.busyAmt > 0.01;
-    e.sparks.forEach((sp, i) => {
-      const f = (t * 0.6 + i / e.sparks.length) % 1;
-      sp.position.copy(brainWorld).lerp(tmp, f);
-      sp.material.opacity = e.busyAmt * Math.sin(f * Math.PI) * 0.9;
-    });
+  const people = [...employees.values()].sort(sourceOrder).map(employee => ({
+    id: employee.data.id, name: employeeName(employee.data), busy: work.busy.has(employee.data.id),
+    agent: busyAgent(employee.data.id),
+    note: work.busy.get(employee.data.id)?.prompt || employee.data.name,
+    cached: sphereStatus.states.get(employee.data.id)?.cached, evolved: sphereStatus.states.get(employee.data.id)?.evolved,
+  }));
+  const agents = [...agentInfo];
+  for (const person of people) if (person.agent && !agents.some(agent => agent.id === person.agent)) {
+    agents.push({ id: person.agent, name: agentLabel(person.agent), status: 'ready' });
   }
-
-  sphereStatus.tick(now);
-
-  // the Manager types while it answers you in the chat, then watches the team; idle it peeks over at you
-  {
-    const brief = bossBrief(), writing = !!managerState.chatting;
-    boss.busyAmt += ((writing ? 1 : 0) - boss.busyAmt) * Math.min(1, dt * 3);
-    const lean = 0.12 * boss.busyAmt - 0.28 * (1 - boss.busyAmt);
-    boss.body.position.set(0, (0.28 + Math.sin(t * 1.4 + boss.phase) * 0.04) * (1 - boss.busyAmt) + Math.abs(Math.sin(t * 9)) * 0.05 * boss.busyAmt, lean);
-    boss.body.lookAt(writing ? boss.screen.getWorldPosition(screenWorld) : camera.position);
-    if (now > boss.blinkAt) { boss.blinkAt = now + 2500 + Math.random() * 5000; boss.blinkUntil = now + 140; }
-    boss.eyes.scale.y = now < (boss.blinkUntil || 0) ? 0.1 : 1;
-    boss.sphere.material.emissiveIntensity = 0.1 + (brief ? 0.35 + Math.sin(t * 4) * 0.12 : 0) + boss.busyAmt * 0.3;
-    const line = bossLine();
-    if (line) setBubble(boss.bubble, line, MANAGER_COLOR);
-    boss.bubble.visible = !!line;
-    boss.bubble.material.opacity = brief ? 0.95 : 0.7;
-    boss.label.material.opacity = dayLabel(brief ? 0.95 : 0.6);
-    const su = boss.screen.userData;
-    if (writing !== su.busy || now - su.drawnAt > (writing ? 110 : 400)) { drawScreen(boss.screen, writing, t); su.busy = writing; su.drawnAt = now; }
-  }
+  desktopScene.update({ name: state.brain?.name, people, agents, selected, managerBusy: managerState.chatting || managerState.busy }, t);
 
   for (const sat of satellites.values()) {
     const busy = sat.data.busy;
@@ -2940,15 +2059,9 @@ function animate() {
     sat.beam.material.opacity = busy ? 0.4 + Math.sin(t * 6) * 0.15 : 0.08;
   }
 
-  // swing the view round to the memory being inspected, and back to the brain after
-  const focused = memories.get(selected) || (linkedDot(selected) && { mesh: linkedDot(selected) });
-  const room = typeof selected === 'string' && selected.startsWith('dept:') && rooms.get(selected.slice(5));
-  if (room) { controls.target.lerp(room.center, Math.min(1, dt * 2)); goHome = true; }
-  else if (focused) { focused.mesh.getWorldPosition(focus); controls.target.lerp(focus, Math.min(1, dt * 2.5)); goHome = true; }
-  else if (goHome) { controls.target.lerp(HOME, Math.min(1, dt * 2.5)); if (controls.target.distanceToSquared(HOME) < 1e-4) goHome = false; }
-
   controls.update();
   composer.render();
+  desktopScene.render();
 }
 
 // Draw only as often as it shows: every frame while you move the view, 30 fps while the team works,
@@ -2958,7 +2071,7 @@ let lastInput = 0, lastFrame = 0, frameReq = 0;
 for (const type of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(type, () => { lastInput = performance.now(); }, { passive: true });
 function frameGap(now) {
   if (now - lastInput < 2000) return 0;
-  return work.busy.size || managerState.chatting || [...employees.values()].some(e => e.visit) ? 1000 / 30 - 2 : 1000 / 20 - 2;
+  return work.busy.size || managerState.chatting ? 1000 / 30 - 2 : 1000 / 20 - 2;
 }
 // a chat window of its own (⧉ New window) shows only the chat: the office isn't drawn there
 const soloChat = document.documentElement.classList.contains('solo-chat');
@@ -2996,7 +2109,7 @@ events.addEventListener('skill-correction', event => {
   const ev = JSON.parse(event.data);
   if (ev.brain && ev.brain !== brainId) return;
   const employee = employees.get(ev.id);
-  if (employee) sphereStatus.evolve(ev.id, employee, performance.now());
+  if (employee) sphereStatus.evolve(employee.data.id, null, performance.now());
 });
 events.addEventListener('brain', () => sphereStatus.reset());
 let lastRaw = null;
