@@ -1,29 +1,58 @@
 // ---------- Chat windows inside TerminalOS (⧉ New window) ----------
-// Each one is a floating window like the popped-out chat panel, showing one chat of its own (the
-// chat-only page, ?chat=<id>, in a frame), so two or more chats can be watched answering at once.
-// Drag the title bar to move it, the corner to resize it; minimize, full screen and close like the
-// chat panel. Which chats are open and where is remembered on this PC.
+// Each one is a window like the chat panel, showing one chat of its own (the chat-only page, ?chat=<id>,
+// in a frame), so two or more chats can be watched answering at once. Like the chat panel, it floats
+// (drag the title bar to move it, the corner to resize it) or docks: docked windows stand as columns on
+// the right, beside the docked chat panel. Minimize, full screen and close as well. Which chats are
+// open, where, and whether docked is remembered on this PC.
 const KEY = 'claudeos.chatWindows';
-const MIN_W = 340, MIN_H = 260;
-const wins = new Map(); // id -> { el, frame, rect, state }
+const MIN_W = 340, MIN_H = 260, GAP = 8;
+const root = document.documentElement;
+const wins = new Map(); // id -> { el, frame, rect, state: ''|'min'|'max', docked, dockedAt }
 let top = 40;
 
-const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state }))));
+const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0 }))));
 function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
   return { x: Math.round(Math.max(80 - w, Math.min(r.x, innerWidth - 80))), y: Math.round(Math.max(0, Math.min(r.y, innerHeight - 30))), w: Math.round(w), h: Math.round(h) };
 }
 function place(w) {
   w.rect = fit(w.rect);
-  Object.assign(w.el.style, { left: w.rect.x + 'px', top: w.rect.y + 'px', width: w.rect.w + 'px', height: w.state === 'min' ? '' : w.rect.h + 'px' });
+  const d = w.docked && w.dock;
+  Object.assign(w.el.style, d
+    ? { left: d.x + 'px', top: '16px', width: d.w + 'px', height: w.state === 'min' ? '' : `${innerHeight - 32}px` }
+    : { left: w.rect.x + 'px', top: w.rect.y + 'px', width: w.rect.w + 'px', height: w.state === 'min' ? '' : w.rect.h + 'px' });
   w.el.classList.toggle('min', w.state === 'min');
   w.el.classList.toggle('max', w.state === 'max');
+  w.el.classList.toggle('docked', !!w.docked);
   w.el.querySelector('[data-w="min"]').textContent = w.state === 'min' ? '▭' : '–';
   w.el.querySelector('[data-w="max"]').textContent = w.state === 'max' ? '❐' : '□';
+  const dock = w.el.querySelector('[data-w="dock"]');
+  dock.textContent = w.docked ? $t('⧉ Pop out') : $t('⇥ Dock');
+  dock.title = w.docked ? $t('Pop the chat out into a window you can move and resize') : $t('Put the chat back on the side');
+}
+// docked windows: columns from the right, left of the chat panel when that's docked, as wide as it is
+function layout() {
+  const aside = document.querySelector('body > aside');
+  const r = aside?.getBoundingClientRect();
+  const panelDocked = !!r && r.width > 0 && getComputedStyle(aside).display !== 'none'
+    && !['chat-float', 'chat-max', 'chat-closed'].some(c => root.classList.contains(c));
+  const colW = Math.round(panelDocked ? r.width : 420);
+  let right = panelDocked ? r.left - GAP : innerWidth - 16;
+  for (const w of [...wins.values()].filter(x => x.docked).sort((a, b) => a.dockedAt - b.dockedAt)) {
+    w.dock = { x: Math.round(right - colW), w: colW };
+    right -= colW + GAP;
+  }
+  for (const w of wins.values()) place(w);
 }
 const raise = w => { w.el.style.zIndex = String(++top); };
+function setDocked(w, on, at) {
+  w.docked = on;
+  if (on) w.dockedAt = Date.now();
+  else if (at) w.rect = { ...w.rect, x: at.x - w.rect.w / 2, y: at.y - 10 };
+  layout(); save();
+}
 
-function open(id, rect, state = '') {
+function open(id, saved = null) {
   if (!/^[0-9a-f]{12}$/.test(id)) return;
   if (wins.has(id)) { const w = wins.get(id); if (w.state === 'min') { w.state = ''; place(w); } raise(w); return; }
   const n = wins.size;
@@ -32,33 +61,45 @@ function open(id, rect, state = '') {
   // the same title bar as the chat panel's
   el.innerHTML = `<div class="cwin-bar"><span class="wicon" aria-hidden="true"></span><b>${$t.h('Manager - Conversation')}</b><span class="cwin-ctl">`
     + `<button type="button" data-w="new" title="${$t.a('Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time')}">${$t.h('⧉ New window')}</button>`
+    + `<button type="button" data-w="dock"></button>`
     + `<button type="button" class="wc" data-w="min" title="${$t.a('Minimize: fold the chat down to its title bar')}">–</button>`
     + `<button type="button" class="wc" data-w="max" title="${$t.a('Full screen: the chat fills the whole window')}">□</button>`
     + `<button type="button" class="wc close" data-w="close" title="${$t.a('Close this window (the chat stays in Chats)')}">✕</button></span></div>`
     + `<iframe src="/?chat=${id}" title="${$t.a('Chat')}"></iframe><div class="cwin-grip" title="${$t.a('Drag to resize')}"></div>`;
   document.body.appendChild(el);
-  const w = { el, frame: el.querySelector('iframe'), state, rect: rect || { x: innerWidth - 980 + n * 28, y: 70 + n * 28, w: 520, h: Math.min(680, innerHeight - 120) } };
+  const w = { el, frame: el.querySelector('iframe'), state: ['min', 'max'].includes(saved?.state) ? saved.state : '', docked: !!saved?.docked, dockedAt: Number(saved?.dockedAt) || 0,
+    rect: saved && Number.isFinite(saved.x) ? { x: saved.x, y: saved.y, w: saved.w, h: saved.h } : { x: innerWidth - 980 + n * 28, y: 70 + n * 28, w: 520, h: Math.min(680, innerHeight - 120) } };
   wins.set(id, w);
   w.id = id;
-  place(w); raise(w); save();
+  layout(); raise(w); save();
   el.addEventListener('pointerdown', () => raise(w), true);
   el.querySelector('.cwin-ctl').addEventListener('pointerdown', e => e.stopPropagation());
   el.querySelector('.cwin-ctl').addEventListener('click', e => {
     const b = e.target.closest('[data-w]');
     if (!b) return;
-    if (b.dataset.w === 'close') { el.remove(); wins.delete(w.id); return save(); }
+    if (b.dataset.w === 'close') { el.remove(); wins.delete(w.id); layout(); return save(); }
     if (b.dataset.w === 'new') return document.getElementById('newWindow')?.click();
+    if (b.dataset.w === 'dock') return setDocked(w, !w.docked);
     w.state = w.state === b.dataset.w ? '' : b.dataset.w;
     place(w); save();
   });
-  // drag the bar to move, the corner to resize (the frame ignores the pointer meanwhile, or it would swallow it)
+  // drag the bar to move (a docked window tears off into a floating one, like the chat panel), the corner
+  // to resize; the frame ignores the pointer meanwhile, or it would swallow it
   const drag = (handle, apply) => handle.addEventListener('pointerdown', e => {
     if (e.button !== 0 || w.state === 'max') return;
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     document.body.classList.add('cwin-dragging');
-    const sx = e.clientX, sy = e.clientY, start = { ...w.rect };
-    const move = ev => { apply(start, ev.clientX - sx, ev.clientY - sy); place(w); };
+    const sx = e.clientX, sy = e.clientY;
+    let start = w.docked ? null : { ...w.rect };
+    const move = ev => {
+      if (!start) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+        setDocked(w, false, { x: ev.clientX, y: ev.clientY });
+        start = { ...w.rect, x: w.rect.x - (ev.clientX - sx), y: w.rect.y - (ev.clientY - sy) };
+      }
+      apply(start, ev.clientX - sx, ev.clientY - sy); place(w);
+    };
     const up = () => { document.body.classList.remove('cwin-dragging'); handle.removeEventListener('pointermove', move); save(); };
     handle.addEventListener('pointermove', move);
     handle.addEventListener('pointerup', up, { once: true });
@@ -66,22 +107,28 @@ function open(id, rect, state = '') {
   });
   drag(el.querySelector('.cwin-bar'), (s, dx, dy) => { w.rect = { ...s, x: s.x + dx, y: s.y + dy }; });
   drag(el.querySelector('.cwin-grip'), (s, dx, dy) => { w.rect = { ...s, w: s.w + dx, h: s.h + dy }; });
-  el.querySelector('.cwin-bar').addEventListener('dblclick', e => { if (!e.target.closest('.cwin-ctl')) { w.state = w.state === 'max' ? '' : 'max'; place(w); save(); } });
+  // double-click the bar: dock or pop out, as on the chat panel
+  el.querySelector('.cwin-bar').addEventListener('dblclick', e => { if (!e.target.closest('.cwin-ctl')) setDocked(w, !w.docked); });
 }
 
-// the chat in a window tells its title, and which chat it shows when you switch it from there
+// the chat in a window says which chat it shows when you switch it from there
 addEventListener('message', e => {
   if (e.origin !== location.origin || e.data?.type !== 'terminalos-chat-window') return;
   const w = [...wins.values()].find(x => x.frame.contentWindow === e.source);
   if (!w) return;
   if (e.data.id && e.data.id !== w.id && /^[0-9a-f]{12}$/.test(e.data.id)) { wins.delete(w.id); w.id = e.data.id; wins.set(w.id, w); save(); }
 });
-addEventListener('resize', () => { for (const w of wins.values()) place(w); });
 document.addEventListener('terminalos:chat-window', e => open(e.detail.id));
 
-// the windows that were open last time
-if (!document.documentElement.classList.contains('solo-chat')) {
+if (!root.classList.contains('solo-chat')) {
+  // docked windows follow the chat panel: its width, popping out, docking, closing, and the window's size
+  addEventListener('resize', layout);
+  const aside = document.querySelector('body > aside');
+  if (aside) new ResizeObserver(() => layout()).observe(aside);
+  new MutationObserver(() => layout()).observe(root, { attributes: true, attributeFilter: ['class', 'data-view'] });
+  new MutationObserver(() => layout()).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // the windows that were open last time
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { saved = []; }
-  for (const s of Array.isArray(saved) ? saved.slice(0, 8) : []) open(String(s.id), { x: s.x, y: s.y, w: s.w, h: s.h }, ['min', 'max'].includes(s.state) ? s.state : '');
+  for (const s of Array.isArray(saved) ? saved.slice(0, 8) : []) open(String(s.id), s);
 }

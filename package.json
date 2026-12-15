@@ -1,6 +1,6 @@
 {
   "name": "claude-os",
-  "version": "0.3.78",
+  "version": "0.3.79",
   "private": true,
   "type": "module",
   "description": "TerminalOS: the home for all your AI agents (Claude, Codex, Gemini, Copilot, Cursor and any ACP agent), with a shared brain you can see.",

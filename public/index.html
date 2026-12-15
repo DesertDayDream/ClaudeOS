@@ -1239,7 +1239,8 @@
   .cwin-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
     background: linear-gradient(135deg, transparent 50%, var(--line) 50%, var(--line) 58%, transparent 58%, transparent 70%, var(--line) 70%, var(--line) 78%, transparent 78%); }
   .cwin.min { height: auto !important; }
-  .cwin.min iframe, .cwin.min .cwin-grip, .cwin.max .cwin-grip { display: none; }
+  .cwin.min iframe, .cwin.min .cwin-grip, .cwin.max .cwin-grip, .cwin.docked .cwin-grip { display: none; }
+  .cwin.docked { border-radius: 14px; box-shadow: 0 12px 34px rgba(0,0,0,.35); }
   .cwin.max { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; }
   body.cwin-dragging iframe { pointer-events: none; }
   html.solo-chat .cwin { display: none !important; }
