@@ -186,27 +186,56 @@ function removeMemory(id) {
   memories.delete(id);
 }
 
-// ---------- the memory timeline ----------
-// Memories sit on a timeline at the back of the office, oldest on the left: one column of dots per day,
-// a tick and a date under it. Days are spaced by how far apart they are, but never so close that two
-// columns touch. `cloud` (the group everything hangs from) sits at TL, which layoutEmployees sets.
+// ---------- the brain orb ----------
+// The brain sits at the back of the office as a glass orb on a pedestal: every memory is a dot
+// drifting inside it. Clicking the orb opens the timeline window (all memories by day, newest first).
+// `cloud` (the group everything hangs from) sits at TL, which layoutEmployees sets.
 const TL = new THREE.Vector3(0, 2.6, -6);
-const TL_DOT = 0.2, TL_COL = 10, TL_SPAN = 14, TL_SCALE = 1.6;
-const timelineMarks = new THREE.Group();
-cloud.add(timelineMarks);
-let timelineKey = '';
+const TL_SCALE = 1.6, ORB_R = 1.45, ORB_Y = 1.6;
+const orbGroup = new THREE.Group();
+cloud.add(orbGroup);
+memoryGroup.position.y = ORB_Y;
+const orbShell = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, 48, 32),
+  new THREE.MeshPhysicalMaterial({ color: 0xd8f1ff, roughness: 0.05, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.22, depthWrite: false }));
+orbShell.position.y = ORB_Y;
+orbShell.userData.kind = 'brain';
+const orbRim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: 0x9fd4ff, transparent: true, opacity: 0.55, depthWrite: false }));
+orbRim.scale.setScalar(ORB_R * 2.25); orbRim.position.y = ORB_Y;
+const orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x7fd0ff, transparent: true, opacity: 0.35,
+  depthWrite: false, blending: THREE.AdditiveBlending }));
+orbGlow.scale.setScalar(ORB_R * 3.4); orbGlow.position.y = ORB_Y;
+const orbPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.95, 0.26, 40),
+  new THREE.MeshPhysicalMaterial({ color: 0x8fc9ff, roughness: 0.25, metalness: 0.2, clearcoat: 1 }));
+orbPedestal.position.y = 0.13;
+orbGroup.add(orbGlow, orbShell, orbRim, orbPedestal);
+let brainLabel = null;
+function paintBrainLabel() {
+  if (brainLabel) { orbGroup.remove(brainLabel); disposeTree(brainLabel); }
+  brainLabel = dateSprite($t('Brain · {} memories', memories.size), 512);
+  brainLabel.scale.set(6, 0.75, 1);
+  brainLabel.position.y = ORB_Y + ORB_R + 0.45;
+  brainLabel.userData.kind = 'brain';
+  orbGroup.add(brainLabel);
+}
+// a memory's place inside the orb: the same spot every time (from its id), never outside the glass
+function orbSpot(id) {
+  const r = rng(hash(String(id)));
+  const u = r() * 2 - 1, a = r() * Math.PI * 2, d = Math.cbrt(0.08 + r() * 0.92) * ORB_R * 0.78;
+  const s = Math.sqrt(1 - u * u);
+  return new THREE.Vector3(d * s * Math.cos(a), d * u, d * s * Math.sin(a));
+}
 const dayKey = t => t > 946684800000 ? new Date(t).toDateString() : 'earlier';
-function dateSprite(text) {
+function dateSprite(text, w = 256) {
   const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
+  c.width = w; c.height = 64;
   const g = c.getContext('2d');
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   const paint = light => {
-    g.clearRect(0, 0, 256, 64);
+    g.clearRect(0, 0, w, 64);
     g.textAlign = 'center'; g.font = '600 30px system-ui, Segoe UI, sans-serif';
     g.fillStyle = light ? '#2d5574' : '#aab2dc';
-    g.fillText(text, 128, 42);
+    g.fillText(text, w / 2, 42);
     t.needsUpdate = true;
   };
   paint(document.documentElement.dataset.theme === 'light');
@@ -216,64 +245,71 @@ function dateSprite(text) {
   s.scale.set(1.6, 0.4, 1);
   return s;
 }
+let brainCount = -1;
 function layoutTimeline() {
   cloud.position.copy(TL);
   cloud.scale.setScalar(TL_SCALE);
-  const all = [...memories.values()].sort((a, b) => (a.data.created || 0) - (b.data.created || 0));
-  const days = [];
-  for (const e of all) {
-    const k = dayKey(e.data.created || 0);
-    if (days.at(-1)?.key !== k) days.push({ key: k, t: e.data.created || 0, items: [] });
-    days.at(-1).items.push(e);
-  }
-  const dated = days.filter(d => d.key !== 'earlier');
-  const t0 = dated[0]?.t || 0, span = (dated.at(-1)?.t || 0) - t0;
-  const scale = span > 86400000 ? TL_SPAN / span : 0;
-  let prev = null;
-  for (const d of days) {
-    d.cols = Math.ceil(d.items.length / TL_COL);
-    d.w = d.cols * TL_DOT;
-    const raw = d.key === 'earlier' ? -Infinity : (d.t - t0) * scale;
-    d.x = prev ? Math.max(prev.x + (prev.w + d.w) / 2 + 0.45, raw) : 0;
-    prev = d;
-  }
-  const mid = days.length ? (days[0].x + days.at(-1).x) / 2 : 0;
-  for (const d of days) {
-    d.x -= mid;
-    d.items.forEach((e, i) => {
-      const col = Math.floor(i / TL_COL), row = i % TL_COL;
-      const target = new THREE.Vector3(d.x + (col - (d.cols - 1) / 2) * TL_DOT, 0.3 + row * TL_DOT, 0);
-      if (!e.target) e.mesh.position.copy(target);
-      e.target = target;
-    });
-  }
-  // the line, ticks and dates: redrawn only when the days or their places change
-  const key = days.map(d => d.key + '@' + d.x.toFixed(2)).join('|');
-  if (key === timelineKey) return;
-  timelineKey = key;
-  for (const c of [...timelineMarks.children]) { timelineMarks.remove(c); disposeTree(c); }
-  if (!days.length) return;
-  const x0 = days[0].x - days[0].w / 2 - 0.8, x1 = days.at(-1).x + days.at(-1).w / 2 + 0.8;
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0x7c86c8, transparent: true, opacity: 0.75 });
-  const axis = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.04, 0.04), lineMat);
-  axis.position.x = (x0 + x1) / 2;
-  timelineMarks.add(axis);
-  let lastLabel = -Infinity;
-  days.forEach((d, i) => {
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.03), lineMat);
-    tick.position.set(d.x, -0.05, 0);
-    timelineMarks.add(tick);
-    // a date under the day, unless the one before is too close (the last day always gets one)
-    if (d.x - lastLabel < 1.7 && i !== days.length - 1) return;
-    const label = dateSprite(d.key === 'earlier' ? 'Earlier' : new Date(d.t).toLocaleDateString([], { month: 'short', day: 'numeric' }));
-    label.position.set(d.x, -0.42, 0);
-    timelineMarks.add(label);
-    lastLabel = d.x;
-  });
-  const title = dateSprite('Memories');
-  title.position.set(x0 - 1, 0.05, 0);
-  timelineMarks.add(title);
+  for (const e of memories.values()) if (!e.target) { e.target = orbSpot(e.data.id); e.mesh.position.copy(e.target); }
+  if (brainCount !== memories.size) { brainCount = memories.size; paintBrainLabel(); }
 }
+
+// ---------- the timeline window ----------
+const tlWin = document.getElementById('brainTimeline');
+const tlState = { hidden: new Set(), q: '' };
+const TYPE_NAMES = { brain: 'Brain', user: 'About you', feedback: 'Preferences', project: 'Projects', reference: 'References' };
+const kindOf = m => TYPE_COLORS[m.type] ? m.type : 'project';
+function renderBrainTimeline() {
+  const all = [...memories.values()].map(e => e.data).sort((a, b) => (b.created || 0) - (a.created || 0));
+  const kinds = [...new Set(all.map(kindOf))];
+  document.getElementById('btlKinds').innerHTML = kinds.map(k => `<button class="chip ${tlState.hidden.has(k) ? 'off' : ''}" data-kind="${k}">
+    <i style="background:${hex(TYPE_COLORS[k])}"></i>${$t.h(TYPE_NAMES[k] || k)} <span>${all.filter(m => kindOf(m) === k).length}</span></button>`).join('');
+  const q = tlState.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = all.filter(m => !tlState.hidden.has(kindOf(m)) &&
+    q.every(w => `${m.name} ${m.description} ${m.projectLabel || ''}`.toLowerCase().includes(w)));
+  let html = '', day = null;
+  for (const m of shown) {
+    const k = dayKey(m.created || 0);
+    if (k !== day) {
+      if (day !== null) html += '</div>';
+      day = k;
+      const label = k === 'earlier' ? $t('Earlier') : new Date(m.created).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      html += `<div class="btl-day"><h4>${esc(label)}<span>${shown.filter(x => dayKey(x.created || 0) === k).length}</span></h4>`;
+    }
+    html += `<button class="btl-fact" data-id="${esc(m.id)}"><i style="background:${hex(TYPE_COLORS[kindOf(m)])}"></i>
+      <span><b>${esc(m.name)}</b><em>${esc(m.description || '')}</em></span></button>`;
+  }
+  if (day !== null) html += '</div>';
+  document.getElementById('btlList').innerHTML = html || `<div class="btl-empty">${all.length ? $t.h('No memory matches that.') : $t.h('No memories yet. Everything Claude saves in this brain shows up here.')}</div>`;
+  document.getElementById('btlCount').textContent = $t('{} of {} memories', shown.length, all.length);
+}
+function openBrainTimeline() {
+  renderBrainTimeline();
+  document.body.classList.add('btl-open');
+  tlWin.setAttribute('aria-hidden', 'false');
+  document.getElementById('btlSearch').focus({ preventScroll: true });
+}
+function closeBrainTimeline() {
+  document.body.classList.remove('btl-open');
+  tlWin.setAttribute('aria-hidden', 'true');
+}
+document.getElementById('btlClose').addEventListener('click', closeBrainTimeline);
+document.getElementById('btlScrim').addEventListener('click', closeBrainTimeline);
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('btl-open')) { e.stopPropagation(); closeBrainTimeline(); } }, true);
+document.getElementById('btlSearch').addEventListener('input', e => { tlState.q = e.target.value; renderBrainTimeline(); });
+document.getElementById('btlKinds').addEventListener('click', e => {
+  const b = e.target.closest('[data-kind]'); if (!b) return;
+  const k = b.dataset.kind; tlState.hidden.has(k) ? tlState.hidden.delete(k) : tlState.hidden.add(k);
+  renderBrainTimeline();
+});
+// a memory in the timeline opens in the side panel, like clicking its dot used to
+document.getElementById('btlList').addEventListener('click', e => {
+  const row = e.target.closest('.btl-fact'); if (!row || !memories.has(row.dataset.id)) return;
+  closeBrainTimeline();
+  document.body.classList.add('ops-chat');
+  const t = document.getElementById('opsChatToggle'); t.setAttribute('aria-expanded', 'true'); t.textContent = $t('Back to overview');
+  selected = row.dataset.id;
+  renderPanel();
+});
 
 // ---------- linked brains: small satellite clouds beside this one ----------
 const satellites = new Map(); // brain id -> { group, glow, beam, dots: Map(memory id -> mesh), data }
@@ -2679,24 +2715,26 @@ document.getElementById('team').addEventListener('click', async e => {
 const ray = new THREE.Raycaster();
 const mouse = new THREE.Vector2();
 const tip = document.getElementById('tip');
-let downAt = null;
+let downAt = null, orbHover = false;
 function pick(ev) {
   const bounds = canvas.getBoundingClientRect();
   mouse.set((ev.clientX - bounds.left) / bounds.width * 2 - 1, -(ev.clientY - bounds.top) / bounds.height * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const targets = [boss.sphere, boss.head, boss.screen, ...[...employees.values()].flatMap(e => [e.sphere, e.head, e.screen, ...(e.cabinet ? [e.cabinet] : [])]), ...[...memories.values()].map(m => m.mesh),
+  const targets = [boss.sphere, boss.head, boss.screen, ...[...employees.values()].flatMap(e => [e.sphere, e.head, e.screen, ...(e.cabinet ? [e.cabinet] : [])]), orbShell, ...(brainLabel ? [brainLabel] : []),
     ...[...satellites.values()].flatMap(s => [...s.dots.values()]), ...[...rooms.values()].flatMap(r => r.pickables)];
   const hit = ray.intersectObjects(targets, false)[0];
   return hit?.object.userData;
 }
 canvas.addEventListener('pointermove', ev => {
   const u = pick(ev);
+  orbHover = u?.kind === 'brain';
   if (!u) { tip.style.display = 'none'; canvas.style.cursor = ''; return; }
   canvas.style.cursor = 'pointer';
   let title, sub;
   if (u.kind === 'employee') { const s = employees.get(u.id).data; title = `${employeeName(s)} · ${s.name}${u.view === 'computer' ? ' · computer' : u.view === 'cabinet' ? ' · file cabinet' : ''}`; const b = work.busy.get(s.id); const ag = busyAgent(s.id); sub = b ? 'Working on: ' + (b.prompt || 'a task') + (ag ? ` · on ${agentLabel(ag)}` : '') : `${work.load.get(s.id) || 0} jobs done`; }
   else if (u.kind === 'manager') { title = 'Manager · briefs & splits the work'; sub = bossLine() || 'Talk to the Manager in the Chat tab. Queue requests there to brief the team on several at once.'; }
   else if (u.kind === 'dept') { const d = deptById(u.id.slice(5)); if (!d) return; title = `${d.name} department`; sub = `${d.employees.filter(id => employees.has(id)).length} people · ${d.projects.filter(p => p.status === 'active').length} active projects. Click to open it.`; }
+  else if (u.kind === 'brain') { title = $t('Brain · {} memories', memories.size); sub = $t('Click to open its timeline: everything this brain has saved, newest first.'); }
   else if (u.kind === 'linked') { title = `${u.memory.name} · ${u.brain.name}`; sub = u.memory.description; }
   else { const m = memories.get(u.id).data; title = m.name; sub = m.description; }
   tip.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
@@ -2708,6 +2746,7 @@ canvas.addEventListener('pointerdown', ev => { downAt = [ev.clientX, ev.clientY]
 canvas.addEventListener('pointerup', ev => {
   if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) return;
   const u = pick(ev);
+  if (u?.kind === 'brain') { tip.style.display = 'none'; return openBrainTimeline(); }
   if (u) { document.body.classList.add('ops-chat'); document.getElementById('opsChatToggle').setAttribute('aria-expanded', 'true'); document.getElementById('opsChatToggle').textContent = $t('Back to overview'); }
   if (u?.kind === 'dept') return openDept(u.id.slice(5));
   if (u?.kind === 'employee') deskView = u.view || 'chat';
@@ -2738,6 +2777,10 @@ function animate() {
     p.material.opacity = u.op * (0.85 + fill * 0.6);
   }
   core.material.opacity = 0.03 + fill * 0.08 + Math.sin(t * 1.3) * 0.01;
+  // the orb: dots drift round inside it; it swells a little under the pointer
+  memoryGroup.rotation.y = t * 0.12;
+  orbGroup.scale.setScalar(THREE.MathUtils.lerp(orbGroup.scale.x, orbHover ? 1.06 : 1, Math.min(1, dt * 8)));
+  orbGlow.material.opacity = 0.25 + fill * 0.15 + (orbHover ? 0.25 : 0) + Math.sin(t * 1.3) * 0.04;
   brainLight.intensity = 14 + fill * 40 + work.busy.size * 8;
 
   for (const e of memories.values()) {
@@ -2756,7 +2799,7 @@ function animate() {
   }
 
   cloud.updateMatrixWorld();
-  brainWorld.copy(TL).setY(TL.y + 0.8);
+  brainWorld.copy(TL).setY(TL.y + ORB_Y * TL_SCALE);
   brainLight.position.copy(brainWorld);
   // who is at each agent's building (their place in the line there), and the count on its sign
   const sitePeople = new Map();

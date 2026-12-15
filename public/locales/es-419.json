@@ -1204,5 +1204,14 @@
  "Chat": "Chat",
  "Close this window (the chat stays in Chats)": "Cerrar esta ventana (el chat sigue en Chats)",
  "Drag to resize": "Arrastra para cambiar el tamaño",
- "Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time": "Abre un chat nuevo en su propia ventana dentro de TerminalOS, para ver dos chats respondiendo a la vez"
+ "Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time": "Abre un chat nuevo en su propia ventana dentro de TerminalOS, para ver dos chats respondiendo a la vez",
+ "🧠 Brain timeline": "🧠 Línea de tiempo del cerebro",
+ "Search the brain…": "Buscar en el cerebro…",
+ "Brain · {} memories": "Cerebro · {} recuerdos",
+ "Click to open its timeline: everything this brain has saved, newest first.": "Haz clic para abrir su línea de tiempo: todo lo que este cerebro guardó, lo más nuevo primero.",
+ "{} of {} memories": "{} de {} recuerdos",
+ "About you": "Sobre ti",
+ "Preferences": "Preferencias",
+ "References": "Referencias",
+ "Brain timeline": "Línea de tiempo del cerebro"
 }

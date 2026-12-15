@@ -1244,6 +1244,45 @@
   .cwin.max { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; }
   body.cwin-dragging iframe { pointer-events: none; }
   html.solo-chat .cwin { display: none !important; }
+  /* the brain timeline: opened by clicking the brain orb in the 3D view */
+  #btlScrim { position: fixed; inset: 0; z-index: 40; background: rgba(5,10,25,0.35); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #brainTimeline { position: fixed; left: 50%; top: 50%; z-index: 41; width: min(720px, calc(100vw - 32px)); height: min(680px, calc(100vh - 32px));
+    display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: #111827; color: #dfe6f5; border: 1px solid #2b3a58;
+    box-shadow: 0 18px 50px rgba(0,0,0,0.45); opacity: 0; pointer-events: none; transform: translate(-50%, -48%) scale(.97); transition: opacity .2s, transform .2s; }
+  body.btl-open #btlScrim { opacity: 1; pointer-events: auto; }
+  body.btl-open #brainTimeline { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+  #brainTimeline .btl-bar { display: flex; align-items: center; padding: 9px 12px 9px 16px; font-weight: 600; color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,0.3);
+    background: linear-gradient(180deg, #9fd4ff 0%, #4a9ff0 50%, #2a78d0 100%); }
+  #brainTimeline .btl-bar span { flex: 1; }
+  #btlClose { width: 28px; height: 24px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.6); background: #ff7466; color: #fff; cursor: pointer; }
+  #brainTimeline .btl-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #263450; }
+  #btlSearch { flex: 1; min-width: 160px; }
+  #btlKinds { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  #btlKinds .chip { display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; border: 1px solid #33456a; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+  #btlKinds .chip i, .btl-fact i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  #btlKinds .chip span { opacity: .6; }
+  #btlKinds .chip.off { opacity: .4; }
+  #btlList { flex: 1; overflow: auto; padding: 4px 16px 16px; }
+  .btl-day { margin-left: 6px; padding-left: 16px; border-left: 2px solid #2b3f66; }
+  .btl-day h4 { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 0 0 -24px; padding: 12px 0 6px; font-size: 13px; color: #7cc0ff; background: #111827; }
+  .btl-day h4::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: #4a9ff0; box-shadow: 0 0 0 3px rgba(74,159,240,0.25); }
+  .btl-day h4 span { font-weight: 400; font-size: 12px; opacity: .6; }
+  .btl-fact { display: flex; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .btl-fact:hover { background: rgba(124,192,255,0.1); }
+  .btl-fact i { margin-top: 6px; }
+  .btl-fact b { display: block; font-size: 12.5px; color: #9fd0ff; }
+  .btl-fact em { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-style: normal; font-size: 13px; opacity: .85; }
+  .btl-empty { padding: 30px; text-align: center; opacity: .6; }
+  #btlCount { padding: 6px 16px; font-size: 12px; opacity: .6; border-top: 1px solid #263450; }
+  :root[data-theme="light"] #brainTimeline { background: #fff; color: #1d2a3a; border-color: #bcd6ee; box-shadow: 0 18px 50px rgba(20,70,130,0.3); }
+  :root[data-theme="light"] #btlScrim { background: rgba(13,42,74,0.2); }
+  :root[data-theme="light"] #brainTimeline .btl-tools { background: #f6faff; border-color: #d5e1ee; }
+  :root[data-theme="light"] #btlKinds .chip { border-color: #c9d7e6; background: #fff; color: #33475e; }
+  :root[data-theme="light"] .btl-day { border-color: #cfe3f7; }
+  :root[data-theme="light"] .btl-day h4 { background: #fff; color: #2a78d0; }
+  :root[data-theme="light"] .btl-fact:hover { background: #f2f8ff; }
+  :root[data-theme="light"] .btl-fact b { color: #2a78d0; }
+  :root[data-theme="light"] #btlCount { background: #f6faff; border-color: #e4ecf5; }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -1383,6 +1422,13 @@
 </section>
 <div id="pvDockBtn" hidden><button type="button" data-pv-act="restore" title="Show the preview again"><span class="wicon" aria-hidden="true"></span><b></b></button><button type="button" data-pv-act="close" class="pv-x" title="Close the preview" aria-label="Close">✕</button></div>
 <section id="plugins" hidden></section>
+<div id="btlScrim"></div>
+<div id="brainTimeline" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Brain timeline">
+  <div class="btl-bar"><span>🧠 Brain timeline</span><button id="btlClose" title="Close (Esc)">✕</button></div>
+  <div class="btl-tools"><input type="search" id="btlSearch" placeholder="Search the brain…" autocomplete="off" spellcheck="false"><div id="btlKinds"></div></div>
+  <div id="btlList"></div>
+  <div id="btlCount"></div>
+</div>
 <div id="tip"></div>
 <div id="conn">connecting…</div>
 <script>window.CLAUDEOS_TOKEN = "__CLAUDEOS_TOKEN__";</script>
