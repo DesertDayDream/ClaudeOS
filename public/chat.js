@@ -536,7 +536,11 @@ async function load() {
   mx.setContact(employee ? { name: employee.name, note: employee.skill, dp: mx.dp(employee.name, employee.name) } : { name: $t('Manager'), note: $t('Briefs the team and splits the work'), dp: mx.MANAGER_DP });
   mx.resetStatus();
   titleEl.textContent = employee ? `${employee.name} · ${employee.skill}` : s.title || $t('New chat');
-  if (soloChat) document.title = `${titleEl.textContent} · TerminalOS`;
+  if (soloChat) {
+    document.title = `${titleEl.textContent} · TerminalOS`;
+    // in a chat window inside TerminalOS: its title bar shows this chat's name
+    if (parent !== window) parent.postMessage({ type: 'terminalos-chat-window', id: soloChat, title: titleEl.textContent }, location.origin);
+  }
   log.innerHTML = '';
   messages.clear();
   dismissed.clear();
@@ -1084,8 +1088,8 @@ newBtn.addEventListener('click', async () => {
 document.getElementById('newWindow')?.addEventListener('click', async () => {
   const r = await api('/api/chat/create', {});
   if (r.error) return alert(r.error);
-  const w = window.open(`${location.pathname}?chat=${r.id}`, `terminalos-chat-${r.id}`, 'width=760,height=900');
-  if (!w) alert($t('The window could not open. Allow pop-ups for TerminalOS and try again.'));
+  // a floating window inside TerminalOS, like the popped-out chat (chatwin.js)
+  document.dispatchEvent(new CustomEvent('terminalos:chat-window', { detail: { id: r.id } }));
 });
 
 // ---------- Claude's plan: the checklist from TodoWrite / TaskCreate ----------

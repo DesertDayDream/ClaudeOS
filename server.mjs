@@ -1251,7 +1251,7 @@ const server = http.createServer((req, res) => {
       const hashes = [...content.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
         .filter(([, attributes]) => !/\bsrc\s*=/i.test(attributes))
         .map(([, , code]) => `'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`);
-      headers['content-security-policy'] = `default-src 'self'; script-src 'self' ${hashes.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self' data: https:; connect-src 'self' http: https: ws: wss:; frame-src http: https: blob: data:; worker-src 'self' blob:; media-src 'self' blob: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+      headers['content-security-policy'] = `default-src 'self'; script-src 'self' ${hashes.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self' data: https:; connect-src 'self' http: https: ws: wss:; frame-src http: https: blob: data:; worker-src 'self' blob:; media-src 'self' blob: http: https:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
     }
     res.writeHead(200, headers);
     return res.end(content);

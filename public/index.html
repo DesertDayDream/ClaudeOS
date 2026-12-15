@@ -1220,6 +1220,25 @@
     max-width: none !important; border-radius: 0 !important; z-index: 25 !important; }
   :root.chat-max body > aside > .win-edge, :root.chat-max #asideGrip { display: none !important; }
   :root.chat-closed body > aside { display: none !important; }
+  /* chat windows inside TerminalOS (⧉ New window, chatwin.js): like the popped-out chat panel */
+  .cwin { position: fixed; display: flex; flex-direction: column; min-width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); }
+  .cwin-bar { flex: none; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 10px; cursor: grab; touch-action: none; user-select: none;
+    color: var(--text); font-size: 12px; border-bottom: 1px solid var(--line); }
+  :root[data-theme] .cwin-bar { background: var(--mf-bar); color: var(--mf-ink); border-bottom-color: var(--mf-line); }
+  .cwin-bar b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cwin-ctl { display: flex; gap: 2px; }
+  .cwin-ctl button { min-width: 24px; height: 20px; padding: 0 5px; border: 0; border-radius: 5px; background: none; color: inherit; font: 12px/20px inherit; font-family: inherit; cursor: pointer; }
+  .cwin-ctl button:hover { background: rgba(255,255,255,.12); }
+  .cwin-ctl button.close:hover { color: #fff; background: #d9443a; }
+  .cwin iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--panel); }
+  .cwin-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
+    background: linear-gradient(135deg, transparent 50%, var(--line) 50%, var(--line) 58%, transparent 58%, transparent 70%, var(--line) 70%, var(--line) 78%, transparent 78%); }
+  .cwin.min { height: auto !important; }
+  .cwin.min iframe, .cwin.min .cwin-grip, .cwin.max .cwin-grip { display: none; }
+  .cwin.max { left: 0 !important; top: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; }
+  body.cwin-dragging iframe { pointer-events: none; }
+  html.solo-chat .cwin { display: none !important; }
 </style>
 <script src="/theme.js"></script>
 </head>
@@ -1256,7 +1275,7 @@
 <button type="button" id="chatReopen" hidden title="Open the chat again">💬 Chat</button>
 <aside>
   <div id="asideGrip" title="Drag to make the panel wider (double-click: back to normal)"></div>
-  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><span class="wtitle"><span class="wicon" aria-hidden="true"></span><b>Manager - Conversation</b></span><i aria-hidden="true"></i><span id="asideCtl"><button type="button" id="newWindow" title="Open a new chat in a window of its own, to watch two chats answer at the same time">⧉ New window</button><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button><button type="button" class="wc" id="asideMin" title="Minimize: fold the chat down to its title bar">–</button><button type="button" class="wc" id="asideMax" title="Full screen: the chat fills the whole window">□</button><button type="button" class="wc close" id="asideClose" title="Close the chat (the 💬 Chat button brings it back)">✕</button></span></div>
+  <div id="asideBar" title="Drag to move the chat anywhere (it pops out into its own window)"><span class="wtitle"><span class="wicon" aria-hidden="true"></span><b>Manager - Conversation</b></span><i aria-hidden="true"></i><span id="asideCtl"><button type="button" id="newWindow" title="Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time">⧉ New window</button><button type="button" id="asidePop" title="Pop the chat out into a window you can move and resize">⧉ Pop out</button><button type="button" class="wc" id="asideMin" title="Minimize: fold the chat down to its title bar">–</button><button type="button" class="wc" id="asideMax" title="Full screen: the chat fills the whole window">□</button><button type="button" class="wc close" id="asideClose" title="Close the chat (the 💬 Chat button brings it back)">✕</button></span></div>
   <div class="win-edge" data-edge="n"></div><div class="win-edge" data-edge="s"></div><div class="win-edge" data-edge="e"></div><div class="win-edge" data-edge="w"></div>
   <div class="win-edge" data-edge="ne"></div><div class="win-edge" data-edge="nw"></div><div class="win-edge" data-edge="se"></div><div class="win-edge" data-edge="sw"></div>
   <header>
@@ -1370,6 +1389,7 @@
 <script type="module" src="/projects.js"></script>
 <script type="module" src="/brains.js"></script>
 <script type="module" src="/desk.js"></script>
+<script type="module" src="/chatwin.js"></script>
 <script type="module" src="/git.js"></script>
 <script type="module" src="/settings.js"></script>
 <script type="module" src="/schedule.js"></script>

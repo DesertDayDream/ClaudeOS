@@ -1200,5 +1200,9 @@
  "Open the chat again": "Abrir el chat de nuevo",
  "Restore the chat": "Restaurar el chat",
  "Restore the chat to its size": "Devolver el chat a su tamaño",
- "💬 Chat": "💬 Chat"
+ "💬 Chat": "💬 Chat",
+ "Chat": "Chat",
+ "Close this window (the chat stays in Chats)": "Cerrar esta ventana (el chat sigue en Chats)",
+ "Drag to resize": "Arrastra para cambiar el tamaño",
+ "Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time": "Abre un chat nuevo en su propia ventana dentro de TerminalOS, para ver dos chats respondiendo a la vez"
 }
