@@ -76,13 +76,9 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   // nearer or farther from the camera, the spot under the pointer staying under it; done once it settles.
   const toward = new THREE.Vector3(), normal = new THREE.Vector3(), hit = new THREE.Vector3();
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(), ndc = new THREE.Vector2();
-  // Shift + wheel turns it about its upright axis (Y) instead, up to ±80°, and Alt + wheel tilts it back or
+  // Shift + wheel turns it about its upright axis (Y) instead, up to ±80°, and Ctrl + wheel tilts it back or
   // forward (X), up to ±70°; turned([y, x]) once it settles. Windows turn first, then tilt (Euler order YXZ).
   const TURN_MAX = 1.4, TILT_MAX = 1.2;
-  // a lone Alt press shows the desktop app's hidden menu bar when it is let go: not after tilting a window
-  let altTilted = false;
-  addEventListener('keyup', e => { if (e.key === 'Alt' && altTilted) { e.preventDefault(); altTilted = false; } }, true);
-  addEventListener('keydown', e => { if (e.key === 'Alt') altTilted = false; }, true);
   // a saved angle: a number (an older turn, Y only) or [y, x]
   function setTurn(object, turn) {
     if (Number.isFinite(turn)) object.rotation.y = turn;
@@ -96,10 +92,11 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     bar.addEventListener('wheel', e => {
       if (!active()) return;
       e.preventDefault(); e.stopPropagation();
-      if ((e.shiftKey || e.altKey) && turned) {
+      if ((e.shiftKey || e.ctrlKey) && turned) {
+        // (preventDefault above also stops Ctrl + wheel zooming the page)
         // (with Shift held, Windows may report the wheel as sideways scrolling)
         const delta = e.deltaY || e.deltaX, step = Math.sign(delta) * Math.min(Math.abs(delta), 120) / 120 * 0.06;
-        if (e.altKey) { object.rotation.x = Math.max(-TILT_MAX, Math.min(TILT_MAX, object.rotation.x + step)); altTilted = true; }
+        if (e.ctrlKey) object.rotation.x = Math.max(-TILT_MAX, Math.min(TILT_MAX, object.rotation.x + step));
         else object.rotation.y = Math.max(-TURN_MAX, Math.min(TURN_MAX, object.rotation.y + step));
         clearTimeout(settle); object.userData.wheeling = true;
         settle = setTimeout(() => { object.userData.wheeling = false; turned([+object.rotation.y.toFixed(3), +object.rotation.x.toFixed(3)]); }, 250);
