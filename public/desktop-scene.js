@@ -76,12 +76,22 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   // nearer or farther from the camera, the spot under the pointer staying under it; done once it settles.
   const toward = new THREE.Vector3(), normal = new THREE.Vector3(), hit = new THREE.Vector3();
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(), ndc = new THREE.Vector2();
-  function draggable(bar, object, done, active = () => true) {
+  // Shift + wheel turns it about its upright axis instead (turned(angle) once it settles), up to ±80°.
+  const TURN_MAX = 1.4;
+  function draggable(bar, object, done, active = () => true, turned = null) {
     bar.style.cursor = 'grab'; bar.style.touchAction = 'none';
     let settle = 0;
     bar.addEventListener('wheel', e => {
       if (!active()) return;
       e.preventDefault(); e.stopPropagation();
+      if (e.shiftKey && turned) {
+        // (with Shift held, Windows may report the wheel as sideways scrolling)
+        const delta = e.deltaY || e.deltaX;
+        object.rotation.y = Math.max(-TURN_MAX, Math.min(TURN_MAX, object.rotation.y + Math.sign(delta) * Math.min(Math.abs(delta), 120) / 120 * 0.06));
+        clearTimeout(settle); object.userData.wheeling = true;
+        settle = setTimeout(() => { object.userData.wheeling = false; turned(+object.rotation.y.toFixed(3)); }, 250);
+        return;
+      }
       camera.updateMatrixWorld();
       const d = object.position.distanceTo(camera.position), next = Math.max(5, Math.min(70, d * Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) / 600)));
       // where the pointer meets the window's plane (its centre if it misses); moving the window by
@@ -150,7 +160,10 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   footer.onclick = () => onSelect({ kind:'brain' });
   team.element.append(intro, list, footer);
   try { const p = JSON.parse(localStorage.getItem(TEAM_KEY) || 'null'); if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) { team.object.position.fromArray(p); team.baseY = p[1]; } } catch { /* the default place */ }
-  draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
+  const TEAM_TURN_KEY = 'claudeos.team3dTurn';
+  const turn = Number(localStorage.getItem(TEAM_TURN_KEY));
+  if (localStorage.getItem(TEAM_TURN_KEY) !== null && Number.isFinite(turn)) team.object.rotation.y = turn;
+  draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); }, undefined, a => localStorage.setItem(TEAM_TURN_KEY, String(a)));
   const TEAM_SIZE_KEY = 'claudeos.team3dSize';
   try { const s = JSON.parse(localStorage.getItem(TEAM_SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) Object.assign(team.element.style, { width: s.w + 'px', height: s.h + 'px' }); } catch { /* the default size */ }
   resizable(team.element, team.object, (s, p) => { team.baseY = p[1]; localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s)); localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
@@ -165,16 +178,17 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   // i: the window's turn among those in the scene (its default place); pos: where it was moved to, if it was;
   // moved(pos) is told where it is let go
   // bar: what drags it (a chat window's title bar unless told); selectable: its text can be selected (the chat panel);
-  // resized(size): told its new size when its corner is let go (its place is told to moved as well)
-  function adopt(el, i, pos, moved, { bar = el.querySelector('.cwin-bar'), selectable = false, resized = null } = {}) {
+  // resized(size): told its new size when its corner is let go (its place is told to moved as well);
+  // turn: the angle it was turned to, if it was (Shift + wheel), and turned(angle) is told a new one
+  function adopt(el, i, pos, moved, { bar = el.querySelector('.cwin-bar'), selectable = false, resized = null, turn = null, turned = null } = {}) {
     // one 3D object per window, made once (so its bar gets one drag handler, live only while in the scene)
     let object = objects.get(el);
     if (!object) {
       object = new CSS3DObject(el); object.scale.setScalar(0.012); objects.set(el, object);
-      draggable(bar, object, p => object.userData.moved?.(p), () => held.get(el) === object);
+      draggable(bar, object, p => object.userData.moved?.(p), () => held.get(el) === object, a => object.userData.turned?.(a));
       resizable(el, object, (s, p) => { object.userData.resized?.(s); object.userData.moved?.(p); }, () => held.get(el) === object);
     }
-    object.userData.resized = resized;
+    object.userData.resized = resized; object.userData.turned = turned;
     // back in the scene: the renderer only rewrites a transform that changed, so put back the one it last set
     if (!held.has(el)) { Object.assign(el.style, { position: 'absolute', pointerEvents: 'auto', userSelect: selectable ? '' : 'none', transform: object.userData.transform || '' }); panels.add(object); held.set(el, object); }
     else if (selectable) el.style.userSelect = '';
@@ -183,7 +197,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     const extra = Math.max(0, i - SLOTS.length + 1);
     if (Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)) object.position.fromArray(pos);
     else object.position.set(x + extra * 5.8, y, z - extra * 1.8);
-    object.rotation.y = r;
+    object.rotation.y = Number.isFinite(turn) ? turn : r;
   }
   function release(el) {
     const object = held.get(el);

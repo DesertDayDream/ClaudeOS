@@ -155,12 +155,13 @@ applyWin();
 
 // ---------- In the 3D view ----------
 // In the simple view on a wide screen the chat panel is not docked at the side: it floats in the 3D scene
-// (desktop-scene.js) like the Team window and the chat windows; drag its bar to move it and its corner to
-// resize it (both remembered).
+// (desktop-scene.js) like the Team window and the chat windows; drag its bar to move it, its corner to resize
+// it, the wheel over its bar to push it back or bring it near, Shift + wheel to turn it (all remembered).
 // Full screen still fills the window; closed, 💬 Chat brings it back into the scene.
 var in3d = false; // (var: applyView, above, already calls place3d)
 function place3d() {
-  const POS_KEY = 'claudeos.chat3d', SIZE_KEY = 'claudeos.chat3dSize';
+  const POS_KEY = 'claudeos.chat3d', SIZE_KEY = 'claudeos.chat3dSize', TURN_KEY = 'claudeos.chat3dTurn';
+  const turn = localStorage.getItem(TURN_KEY) === null ? null : Number(localStorage.getItem(TURN_KEY));
   let size = { w: 500, h: 680 };
   try { const s = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) size = s; } catch { /* the default size */ }
   const d3 = window.terminalosDesk3D;
@@ -168,7 +169,8 @@ function place3d() {
   if (want) {
     let pos = null;
     try { pos = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { pos = null; }
-    d3.adopt(aside, 0, pos, p => localStorage.setItem(POS_KEY, JSON.stringify(p)), { bar, selectable: true, resized: s => localStorage.setItem(SIZE_KEY, JSON.stringify(s)) });
+    d3.adopt(aside, 0, pos, p => localStorage.setItem(POS_KEY, JSON.stringify(p)), { bar, selectable: true, resized: s => localStorage.setItem(SIZE_KEY, JSON.stringify(s)),
+      turn, turned: a => localStorage.setItem(TURN_KEY, String(a)) });
     Object.assign(aside.style, { top: 'auto', left: 'auto', right: 'auto', bottom: 'auto', maxWidth: 'none', width: size.w + 'px', height: view === 'min' ? 'auto' : size.h + 'px' });
   } else if (in3d) {
     d3?.release(aside);
