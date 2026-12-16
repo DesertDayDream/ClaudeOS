@@ -34,7 +34,19 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-card .dc-bar { flex:none; display:flex; align-items:center; gap:7px; height:28px; padding:0 10px; font-size:12px;
       background:var(--mf-bar); border-bottom:1px solid var(--mf-line); color:var(--mf-ink); }
     .desktop-card .dc-bar b { flex:1; min-width:0; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .desktop-card .dc-bar i { font-style:normal; opacity:.75; letter-spacing:6px; }
+    .desktop-card .dc-ctl { display:flex; gap:2px; }
+    .desktop-card .dc-ctl button { height:18px; min-width:22px; padding:0 5px; border:0; border-radius:5px; background:none; color:inherit; opacity:.8; font:12px/18px "Segoe UI Symbol", "Segoe UI", sans-serif; cursor:pointer; }
+    .desktop-card .dc-ctl button:hover { opacity:1; background:rgba(42,167,232,.22); }
+    .desktop-card .dc-ctl button.close:hover { color:#fff; background:#d9443a; }
+    /* the Team window minimized (its bar only), full screen (out of the scene, filling the page) or closed (👥 Team brings it back) */
+    .desktop-card.min { height:auto !important; }
+    .desktop-card.min > :not(.dc-bar) { display:none !important; }
+    .desktop-card.max { position:fixed !important; inset:0 !important; width:auto !important; height:auto !important; transform:none !important; z-index:25; border-radius:0; }
+    .desktop-card.closed { display:none !important; }
+    #teamReopen { position:fixed; right:18px; bottom:18px; z-index:30; padding:9px 16px; border-radius:22px; border:1px solid var(--line); background:var(--panel); color:var(--text);
+      font:600 13px/1 inherit; font-family:inherit; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.35); }
+    #teamReopen:hover { border-color:#d97757; }
+    :root:not([data-view="simple"]) #teamReopen, .solo-chat #teamReopen { display:none !important; }
     .desktop-card .me-card { margin:8px 8px 4px; }
     .desktop-card .desktop-list { overflow:auto; flex:1; min-height:0; margin:0 8px; padding:4px; background:var(--mf-pane);
       border:1px solid var(--mf-line); border-radius:4px; scrollbar-width:thin; }
@@ -68,7 +80,11 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     bar.className = 'dc-bar';
     const icon = document.createElement('span'); icon.className = 'wicon'; icon.setAttribute('aria-hidden', 'true');
     const name = document.createElement('b'); name.textContent = translate(title);
-    const ctl = document.createElement('i'); ctl.setAttribute('aria-hidden', 'true'); ctl.textContent = '– □ ✕';
+    const ctl = document.createElement('span'); ctl.className = 'dc-ctl';
+    for (const [w, text, tip] of [['min', '–', 'Minimize: fold the window down to its title bar'], ['max', '□', 'Full screen: the window fills the whole screen'], ['close', '✕', 'Close this window']]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'wc' + (w === 'close' ? ' close' : ''); b.dataset.w = w; b.textContent = text; b.title = translate(tip);
+      ctl.append(b);
+    }
     bar.append(icon, name, ctl); element.append(bar);
     const object = new CSS3DObject(element);
     object.scale.setScalar(0.012);
@@ -226,8 +242,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     b.addEventListener('pointerdown', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); if (active()) faceCamera(object); });
     // first among the bar's buttons (the Team window's are drawn, so before those)
-    const ctl = bar.querySelector('.cwin-ctl, #asideCtl');
-    if (ctl) ctl.prepend(b); else bar.insertBefore(b, bar.querySelector(':scope > i'));
+    bar.querySelector('.cwin-ctl, #asideCtl, .dc-ctl')?.prepend(b);
   }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
   // the top: who you are and the brain, like the Team tab's card
@@ -245,12 +260,46 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const TEAM_TURN_KEY = 'claudeos.team3dTurn';
   team.object.rotation.order = 'YXZ'; team.object.userData.home = { pos: [-3.1, 3.5, -0.7], turn: 0.16 };
   try { setTurn(team.object, JSON.parse(localStorage.getItem(TEAM_TURN_KEY) || 'null')); } catch { /* the default angle */ }
-  draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); }, undefined, a => localStorage.setItem(TEAM_TURN_KEY, JSON.stringify(a)));
+  draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); }, () => !teamOut, a => localStorage.setItem(TEAM_TURN_KEY, JSON.stringify(a)));
   const TEAM_SIZE_KEY = 'claudeos.team3dSize';
   try { const s = JSON.parse(localStorage.getItem(TEAM_SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) Object.assign(team.element.style, { width: s.w + 'px', height: s.h + 'px' }); } catch { /* the default size */ }
-  resizable(team.element, team.object, (s, p) => { team.baseY = p[1]; localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s)); localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
+  resizable(team.element, team.object, (s, p) => { team.baseY = p[1]; localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s)); localStorage.setItem(TEAM_KEY, JSON.stringify(p)); }, () => !teamOut);
   // the bar moves the window: the bob must not fight the drag
   team.dragging = () => document.body.classList.contains('cwin-dragging') || !!team.object.userData.settling;
+  // its title bar's buttons, as on the chat panel: minimize, full screen (it leaves the scene for the page, as
+  // the chat does) and close, then 👥 Team in the bottom right (left of 💬 Chat when that shows) brings it back;
+  // remembered on this PC. A minimized window opens again from a click on its bar.
+  const TEAM_STATE_KEY = 'claudeos.team3dState';
+  let teamView = ['min', 'max', 'closed'].includes(localStorage.getItem(TEAM_STATE_KEY)) ? localStorage.getItem(TEAM_STATE_KEY) : '';
+  const teamReopen = document.createElement('button'); teamReopen.type = 'button'; teamReopen.id = 'teamReopen'; teamReopen.hidden = true;
+  teamReopen.textContent = '👥 ' + translate('Team'); teamReopen.title = translate('Open the Team window again');
+  document.body.append(teamReopen);
+  const chatReopen = document.getElementById('chatReopen');
+  const placeReopen = () => { teamReopen.style.right = chatReopen && !chatReopen.hidden ? `${18 + chatReopen.offsetWidth + 10}px` : ''; };
+  if (chatReopen) new MutationObserver(placeReopen).observe(chatReopen, { attributes: true, attributeFilter: ['hidden'] });
+  let teamOut = false; // out of the scene, on the page (full screen)
+  function applyTeamView() {
+    const el = team.element, out = teamView === 'max';
+    for (const k of ['min', 'max', 'closed']) el.classList.toggle(k, teamView === k);
+    el.querySelector('[data-w="min"]').textContent = teamView === 'min' ? '▭' : '–';
+    el.querySelector('[data-w="max"]').textContent = out ? '❐' : '□';
+    if (out && !teamOut) { team.object.userData.transform = el.style.transform; panels.remove(team.object); document.body.append(el); }
+    else if (!out && teamOut) { el.style.transform = team.object.userData.transform || ''; panels.add(team.object); }
+    teamOut = out;
+    teamReopen.hidden = teamView !== 'closed'; placeReopen();
+    if (teamView) localStorage.setItem(TEAM_STATE_KEY, teamView); else localStorage.removeItem(TEAM_STATE_KEY);
+  }
+  const teamBar = team.element.querySelector('.dc-bar');
+  teamBar.querySelector('.dc-ctl').addEventListener('pointerdown', e => e.stopPropagation());
+  teamBar.querySelector('.dc-ctl').addEventListener('click', e => {
+    const b = e.target.closest('[data-w]');
+    if (!b) return;
+    const v = b.dataset.w === 'close' ? 'closed' : b.dataset.w;
+    teamView = teamView === v ? '' : v; applyTeamView();
+  });
+  teamBar.addEventListener('click', e => { if (teamView === 'min' && !e.target.closest('.dc-ctl')) { teamView = ''; applyTeamView(); } });
+  teamReopen.addEventListener('click', () => { teamView = ''; applyTeamView(); });
+  applyTeamView();
   // ---- real chat windows in the scene ----
   // The chat panel (desk.js) and the chat windows (chatwin.js) float here, tilted like the Team window; full
   // screen they go back to the page. Slot 0 is the chat panel's, the chat windows take the next ones.
