@@ -18,6 +18,8 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       border:1px solid rgba(40,110,170,.45); border-radius:9px 0 9px 0; box-shadow:0 1px 3px rgba(10,40,80,.2); }
     .desktop-space .d3-turn:hover, .desktop-space .d3-turn.drag { background:radial-gradient(circle at 35% 30%, #fff 0%, #8fd0f4 100%); }
     .desktop-space .d3-turn.drag { cursor:grabbing; }
+    /* keep the title bar's icon clear of the corner (bars have 10px left padding, the corner is 22px) */
+    .desktop-space .wicon { margin-left:16px; }
     /* the corner that resizes a window in the scene */
     .desktop-space .d3-grip { position:absolute; right:0; bottom:0; width:18px; height:18px; z-index:7; cursor:nwse-resize; touch-action:none;
       background:linear-gradient(135deg, transparent 50%, rgba(40,90,150,.45) 50%, rgba(40,90,150,.45) 58%, transparent 58%, transparent 70%, rgba(40,90,150,.45) 70%, rgba(40,90,150,.45) 78%, transparent 78%); }
