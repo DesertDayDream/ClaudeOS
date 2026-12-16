@@ -1223,5 +1223,14 @@
  "Team - Contacts": "Equipo - Contactos",
  "Away": "Ausente",
  "says:": "dice:",
- "Manager is typing…": "El gerente está escribiendo…"
+ "Manager is typing…": "El gerente está escribiendo…",
+ "Place: nearer, farther, turn and tilt this window": "Ubicación: acerca, aleja, gira e inclina esta ventana",
+ "Nearer": "Más cerca",
+ "Farther": "Más lejos",
+ "Face left": "Girar a la izquierda",
+ "Face right": "Girar a la derecha",
+ "Lean back": "Inclinar hacia atrás",
+ "Lean forward": "Inclinar hacia adelante",
+ "Back to start": "Volver al inicio",
+ "Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt. Drag the corner to resize.": "Sobre la barra de título: desplaza la rueda para acercar o alejar, Shift + rueda para girar, Ctrl + rueda para inclinar. Arrastra la esquina para cambiar el tamaño."
 }

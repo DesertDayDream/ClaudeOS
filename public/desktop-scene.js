@@ -10,6 +10,19 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .solo-chat .desktop-space { display:none; }
     .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
     .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock], .desktop-space .cwin.min .d3-grip { display:none; }
+    /* ⇄ in the title bar and its panel: only in the scene */
+    .d3-place, .d3-place-panel { display:none; }
+    .desktop-space .d3-place { display:inline-block; }
+    .desktop-space .dc-bar .d3-place { height:18px; padding:0 6px; border:0; border-radius:5px; background:none; color:inherit; font:12px/18px inherit; font-family:inherit; cursor:pointer; }
+    .desktop-space .d3-place:hover { background:var(--mf-hot, rgba(255,255,255,.12)); }
+    .desktop-space .d3-place-panel { display:grid; grid-template-columns:1fr 1fr; gap:4px; position:absolute; top:30px; right:8px; z-index:9; width:230px; padding:8px;
+      background:var(--mf-pane, var(--panel)); color:var(--mf-ink, var(--text)); border:1px solid var(--mf-line, var(--line)); border-radius:6px;
+      box-shadow:0 8px 24px rgba(10,40,80,.25); font:12px/1.3 "Segoe UI", Tahoma, system-ui, sans-serif; cursor:default; user-select:none; }
+    .desktop-space .d3-place-panel button { padding:5px 6px; border:1px solid var(--mf-line, var(--line)); border-radius:4px; background:var(--mf-strip, transparent);
+      color:inherit; font:inherit; text-align:left; cursor:pointer; }
+    .desktop-space .d3-place-panel button:hover { background:var(--mf-hot, rgba(255,255,255,.1)); border-color:var(--mf-hotline, var(--line)); }
+    .desktop-space .d3-place-panel .wide { grid-column:1 / -1; text-align:center; }
+    .desktop-space .d3-place-panel small { grid-column:1 / -1; color:var(--mf-soft, var(--dim)); font-size:11px; }
     /* the corner that resizes a window in the scene */
     .desktop-space .d3-grip { position:absolute; right:0; bottom:0; width:18px; height:18px; z-index:7; cursor:nwse-resize; touch-action:none;
       background:linear-gradient(135deg, transparent 50%, rgba(40,90,150,.45) 50%, rgba(40,90,150,.45) 58%, transparent 58%, transparent 70%, rgba(40,90,150,.45) 70%, rgba(40,90,150,.45) 78%, transparent 78%); }
@@ -86,37 +99,57 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     else return false;
     return true;
   }
-  function draggable(bar, object, done, active = () => true, turned = null) {
-    bar.style.cursor = 'grab'; bar.style.touchAction = 'none';
-    let settle = 0;
-    bar.addEventListener('wheel', e => {
-      if (!active()) return;
-      e.preventDefault(); e.stopPropagation();
-      if ((e.shiftKey || e.ctrlKey) && turned) {
-        // (preventDefault above also stops Ctrl + wheel zooming the page)
-        // (with Shift held, Windows may report the wheel as sideways scrolling)
-        const delta = e.deltaY || e.deltaX, step = Math.sign(delta) * Math.min(Math.abs(delta), 120) / 120 * 0.06;
-        if (e.ctrlKey) object.rotation.x = Math.max(-TILT_MAX, Math.min(TILT_MAX, object.rotation.x + step));
-        else object.rotation.y = Math.max(-TURN_MAX, Math.min(TURN_MAX, object.rotation.y + step));
-        clearTimeout(settle); object.userData.wheeling = true;
-        settle = setTimeout(() => { object.userData.wheeling = false; turned([+object.rotation.y.toFixed(3), +object.rotation.x.toFixed(3)]); }, 250);
-        return;
-      }
-      camera.updateMatrixWorld();
-      const d = object.position.distanceTo(camera.position), next = Math.max(5, Math.min(70, d * Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) / 600)));
-      // where the pointer meets the window's plane (its centre if it misses); moving the window by
-      // (s - 1) × (that point - camera) keeps that point on the same line of sight, s times as far
+  // nearer (k < 0) or farther (k > 0), by a factor of e^k in distance; the spot at (x, y) on screen (the
+  // window's centre if not given) stays put: moving the window by (s - 1) × (that point - camera) keeps that
+  // point on the same line of sight, s times as far
+  function pushBy(object, k, x, y) {
+    camera.updateMatrixWorld();
+    const d = object.position.distanceTo(camera.position), next = Math.max(5, Math.min(70, d * Math.exp(k)));
+    hit.copy(object.position);
+    if (x !== undefined) {
       const r = canvas.getBoundingClientRect();
-      ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+      ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
       ray.setFromCamera(ndc, camera);
       plane.setFromNormalAndCoplanarPoint(normal.set(0, 0, 1).applyQuaternion(object.quaternion), object.position);
       if (!ray.ray.intersectPlane(plane, hit)) hit.copy(object.position);
-      toward.copy(hit).sub(camera.position);
-      object.position.addScaledVector(toward, next / d - 1);
-      // (the Team window's bob waits meanwhile; not the page-wide dragging flag, which re-lays out the chat windows)
+    }
+    toward.copy(hit).sub(camera.position);
+    object.position.addScaledVector(toward, next / d - 1);
+  }
+  // turn about the upright axis ('y') or tilt ('x'), within the limits
+  function turnBy(object, axis, step) {
+    const max = axis === 'x' ? TILT_MAX : TURN_MAX;
+    object.rotation[axis] = Math.max(-max, Math.min(max, object.rotation[axis] + step));
+  }
+  function draggable(bar, object, done, active = () => true, turned = null) {
+    bar.style.cursor = 'grab'; bar.style.touchAction = 'none';
+    let settle = 0;
+    // tell the owner once the window has settled (the Team window's bob waits meanwhile; not the page-wide
+    // dragging flag, which re-lays out the chat windows)
+    // (what changed is kept until then: a turn then a move in quick succession saves both)
+    let pending = new Set();
+    const commit = kind => {
       clearTimeout(settle); object.userData.wheeling = true;
-      settle = setTimeout(() => { object.userData.wheeling = false; done(object.position.toArray().map(n => +n.toFixed(3))); }, 250);
+      if (kind === 'all') { pending.add('turn'); pending.add('move'); } else pending.add(kind);
+      settle = setTimeout(() => {
+        object.userData.wheeling = false;
+        const now = pending; pending = new Set();
+        if (now.has('turn')) turned?.([+object.rotation.y.toFixed(3), +object.rotation.x.toFixed(3)]);
+        if (now.has('move')) done(object.position.toArray().map(n => +n.toFixed(3)));
+      }, 250);
+    };
+    object.userData.commit = commit; object.userData.canTurn = !!turned;
+    bar.addEventListener('wheel', e => {
+      if (!active()) return;
+      // (this also stops Ctrl + wheel zooming the page)
+      e.preventDefault(); e.stopPropagation();
+      // (with Shift held, Windows may report the wheel as sideways scrolling)
+      const delta = e.deltaY || e.deltaX, notch = Math.sign(delta) * Math.min(Math.abs(delta), 120) / 120;
+      if ((e.shiftKey || e.ctrlKey) && turned) { turnBy(object, e.ctrlKey ? 'x' : 'y', notch * 0.06); return commit('turn'); }
+      pushBy(object, notch * 0.2, e.clientX, e.clientY);
+      commit('move');
     }, { passive: false });
+    placeButton(bar, object, active);
     bar.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('button') || !active()) return;
       e.preventDefault(); bar.setPointerCapture(e.pointerId);
@@ -157,6 +190,66 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       grip.addEventListener('pointercancel', up, { once: true });
     });
   }
+  // ⇄ in a window's title bar: a little panel that does what the wheel does, for those without one (or who
+  // forget the keys). Hold a button to keep going. Back to start puts the window where it first stood.
+  const PLACE = [['nearer', '＋', 'Nearer'], ['farther', '－', 'Farther'], ['left', '◀', 'Face left'], ['right', '▶', 'Face right'],
+    ['back', '⤒', 'Lean back'], ['forward', '⤓', 'Lean forward']];
+  let openPanel = null;
+  const closePanel = () => { openPanel?.remove(); openPanel = null; };
+  addEventListener('pointerdown', e => { if (openPanel && !openPanel.contains(e.target) && !e.target.closest('.d3-place')) closePanel(); }, true);
+  addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+  function placeButton(bar, object, active) {
+    const el = object.element;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'd3-place';
+    button.textContent = '⇄'; button.title = translate('Place: nearer, farther, turn and tilt this window');
+    // with the window's other buttons (they keep a press from starting a drag), else before the bar's fake ones
+    const ctl = bar.querySelector('#asideCtl, .cwin-ctl');
+    if (ctl) ctl.prepend(button); else bar.insertBefore(button, bar.querySelector('i'));
+    button.addEventListener('click', e => {
+      e.stopPropagation();
+      if (openPanel?.owner === object) return closePanel();
+      closePanel();
+      if (!active()) return;
+      const panel = document.createElement('div'); panel.className = 'd3-place-panel'; panel.owner = object;
+      const act = {
+        nearer: () => { pushBy(object, -0.12); object.userData.commit('move'); },
+        farther: () => { pushBy(object, 0.12); object.userData.commit('move'); },
+        left: () => { turnBy(object, 'y', -0.06); object.userData.commit('turn'); },
+        right: () => { turnBy(object, 'y', 0.06); object.userData.commit('turn'); },
+        back: () => { turnBy(object, 'x', -0.06); object.userData.commit('turn'); },
+        forward: () => { turnBy(object, 'x', 0.06); object.userData.commit('turn'); },
+      };
+      for (const [key, icon, label] of PLACE) {
+        if (!object.userData.canTurn && !['nearer', 'farther'].includes(key)) continue;
+        const b = document.createElement('button'); b.type = 'button'; b.dataset.place = key;
+        b.textContent = icon + ' ' + translate(label);
+        // hold to repeat (the button keeps the pointer: the window, and the button with it, moves away under it)
+        let timer = 0;
+        const stop = () => { clearTimeout(timer); clearInterval(timer); };
+        b.addEventListener('pointerdown', ev => {
+          if (ev.button !== 0) return;
+          ev.preventDefault(); ev.stopPropagation(); b.setPointerCapture(ev.pointerId); act[key]();
+          timer = setTimeout(() => { timer = setInterval(act[key], 70); }, 350);
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, stop);
+        panel.append(b);
+      }
+      const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'wide'; reset.dataset.place = 'reset';
+      reset.textContent = '↺ ' + translate('Back to start');
+      reset.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const home = object.userData.home;
+        if (!home) return;
+        object.position.fromArray(home.pos); object.rotation.set(0, home.turn, 0);
+        object.userData.commit('all');
+      });
+      const tip = document.createElement('small');
+      tip.textContent = translate('Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt. Drag the corner to resize.');
+      panel.append(reset, tip);
+      panel.addEventListener('pointerdown', ev => ev.stopPropagation());
+      el.append(panel); openPanel = panel;
+    });
+  }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
   // the top: who you are and the brain, like the Team tab's card
   const intro = document.createElement('div'); intro.className = 'me-card';
@@ -171,7 +264,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   team.element.append(intro, list, footer);
   try { const p = JSON.parse(localStorage.getItem(TEAM_KEY) || 'null'); if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) { team.object.position.fromArray(p); team.baseY = p[1]; } } catch { /* the default place */ }
   const TEAM_TURN_KEY = 'claudeos.team3dTurn';
-  team.object.rotation.order = 'YXZ';
+  team.object.rotation.order = 'YXZ'; team.object.userData.home = { pos: [-3.1, 3.5, -0.7], turn: 0.16 };
   try { setTurn(team.object, JSON.parse(localStorage.getItem(TEAM_TURN_KEY) || 'null')); } catch { /* the default angle */ }
   draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); }, undefined, a => localStorage.setItem(TEAM_TURN_KEY, JSON.stringify(a)));
   const TEAM_SIZE_KEY = 'claudeos.team3dSize';
@@ -205,8 +298,9 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     object.userData.moved = moved;
     const [x, y, z, r] = SLOTS[Math.min(i, SLOTS.length - 1)];
     const extra = Math.max(0, i - SLOTS.length + 1);
+    object.userData.home = { pos: [x + extra * 5.8, y, z - extra * 1.8], turn: r };
     if (Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)) object.position.fromArray(pos);
-    else object.position.set(x + extra * 5.8, y, z - extra * 1.8);
+    else object.position.fromArray(object.userData.home.pos);
     if (!setTurn(object, turn)) object.rotation.set(0, r, 0);
   }
   function release(el) {
