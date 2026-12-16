@@ -43,7 +43,7 @@ function applyWin() {
 const chatPanel = document.querySelector('aside');
 function placeDocked() {
   const r = chatPanel?.getBoundingClientRect();
-  const beside = r && r.width && !narrow() && !root.classList.contains('chat-float') && getComputedStyle(chatPanel).display !== 'none' && r.left > 360;
+  const beside = r && r.width && !narrow() && !root.classList.contains('chat-float') && !root.classList.contains('chat-3d') && getComputedStyle(chatPanel).display !== 'none' && r.left > 360;
   panel.style.right = beside ? `${Math.round(innerWidth - r.left + 16)}px` : '';
   panel.style.width = beside ? `${Math.round(Math.min(820, r.left - 32))}px` : '';
 }

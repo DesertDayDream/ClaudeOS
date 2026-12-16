@@ -1222,6 +1222,11 @@
     max-width: none !important; border-radius: 0 !important; z-index: 25 !important; }
   :root.chat-max body > aside > .win-edge, :root.chat-max #asideGrip { display: none !important; }
   :root.chat-closed body > aside { display: none !important; }
+  /* in the 3D view the chat panel floats in the scene (desk.js): nothing to pop out, dock or widen, and the top bar has the width */
+  :root.chat-3d :is(#asidePop, #asideGrip, .win-edge) { display: none !important; }
+  :root.chat-3d.chat-min aside > :not(#asideBar) { display: none !important; }
+  :root.chat-3d[data-view="simple"] .hud { right: 20px; }
+  :root.chat-3d[data-view="simple"] #projectBar { max-width: calc(100% - 40px); }
   /* chat windows inside TerminalOS (⧉ New window, chatwin.js): like the popped-out chat panel */
   .cwin { position: fixed; display: flex; flex-direction: column; min-width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
     overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); }

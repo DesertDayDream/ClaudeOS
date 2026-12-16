@@ -15,16 +15,17 @@ function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
   return { x: Math.round(Math.max(80 - w, Math.min(r.x, innerWidth - 80))), y: Math.round(Math.max(0, Math.min(r.y, innerHeight - 30))), w: Math.round(w), h: Math.round(h) };
 }
-// popped out (not docked, not full screen) a window floats in the 3D view (desktop-scene.js), tilted like
-// the Team window; there it is a fixed size and stays put. Small screens keep it flat on the page.
+// in the 3D view (desktop-scene.js) every window but a full-screen one floats in the scene, tilted like the
+// Team window, after the chat panel (which floats there too): no docking at the side there. It is a fixed
+// size; drag its bar to move it. Small screens keep it flat on the page.
 const SIZE_3D = { w: 480, h: 660 };
 const desk3d = () => window.terminalosDesk3D && !root.classList.contains('solo-chat') && innerWidth > 760 ? window.terminalosDesk3D : null;
 function place(w) {
   w.rect = fit(w.rect);
   const d3 = desk3d();
-  if (d3 && !w.docked && w.state !== 'max') {
-    const floating = [...wins.values()].filter(x => !x.docked && x.state !== 'max');
-    d3.adopt(w.el, Math.max(0, floating.indexOf(w)), w.pos3d, p => { w.pos3d = p; save(); });
+  if (d3 && w.state !== 'max') {
+    const floating = [...wins.values()].filter(x => x.state !== 'max');
+    d3.adopt(w.el, Math.max(0, floating.indexOf(w)) + (root.classList.contains('chat-3d') ? 1 : 0), w.pos3d, p => { w.pos3d = p; save(); });
     w.in3d = true;
     Object.assign(w.el.style, { left: '', top: '', width: SIZE_3D.w + 'px', height: w.state === 'min' ? '' : SIZE_3D.h + 'px' });
   } else if (w.in3d) {
@@ -32,13 +33,13 @@ function place(w) {
     window.terminalosDesk3D?.release(w.el);
   }
   w.el.classList.toggle('in3d', !!w.in3d);
-  const d = w.docked && w.dock;
+  const d = w.docked && !w.in3d && w.dock;
   if (!w.in3d) Object.assign(w.el.style, d
     ? { left: d.x + 'px', top: '16px', width: d.w + 'px', height: w.state === 'min' ? '' : `${innerHeight - 32}px` }
     : { left: w.rect.x + 'px', top: w.rect.y + 'px', width: w.rect.w + 'px', height: w.state === 'min' ? '' : w.rect.h + 'px' });
   w.el.classList.toggle('min', w.state === 'min');
   w.el.classList.toggle('max', w.state === 'max');
-  w.el.classList.toggle('docked', !!w.docked);
+  w.el.classList.toggle('docked', !!w.docked && !w.in3d);
   w.el.querySelector('[data-w="min"]').textContent = w.state === 'min' ? '▭' : '–';
   w.el.querySelector('[data-w="max"]').textContent = w.state === 'max' ? '❐' : '□';
   const dock = w.el.querySelector('[data-w="dock"]');
@@ -50,7 +51,7 @@ function layout() {
   const aside = document.querySelector('body > aside');
   const r = aside?.getBoundingClientRect();
   const panelDocked = !!r && r.width > 0 && getComputedStyle(aside).display !== 'none'
-    && !['chat-float', 'chat-max', 'chat-closed'].some(c => root.classList.contains(c));
+    && !['chat-float', 'chat-max', 'chat-closed', 'chat-3d'].some(c => root.classList.contains(c));
   const colW = Math.round(panelDocked ? r.width : 420);
   let right = panelDocked ? r.left - GAP : innerWidth - 16;
   for (const w of [...wins.values()].filter(x => x.docked).sort((a, b) => a.dockedAt - b.dockedAt)) {
@@ -101,7 +102,7 @@ function open(id, saved = null) {
   // drag the bar to move (a docked window tears off into a floating one, like the chat panel), the corner
   // to resize; the frame ignores the pointer meanwhile, or it would swallow it
   const drag = (handle, apply) => handle.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || w.state === 'max' || (w.in3d && !w.docked)) return;
+    if (e.button !== 0 || w.state === 'max' || w.in3d) return;
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     document.body.classList.add('cwin-dragging');
@@ -123,7 +124,7 @@ function open(id, saved = null) {
   drag(el.querySelector('.cwin-bar'), (s, dx, dy) => { w.rect = { ...s, x: s.x + dx, y: s.y + dy }; });
   drag(el.querySelector('.cwin-grip'), (s, dx, dy) => { w.rect = { ...s, w: s.w + dx, h: s.h + dy }; });
   // double-click the bar: dock or pop out, as on the chat panel
-  el.querySelector('.cwin-bar').addEventListener('dblclick', e => { if (!e.target.closest('.cwin-ctl')) setDocked(w, !w.docked); });
+  el.querySelector('.cwin-bar').addEventListener('dblclick', e => { if (!e.target.closest('.cwin-ctl') && !w.in3d) setDocked(w, !w.docked); });
 }
 
 // the chat in a window says which chat it shows when you switch it from there

@@ -9,7 +9,8 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-space { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
     .solo-chat .desktop-space { display:none; }
     .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
-    .desktop-space .cwin.in3d .cwin-grip { display:none; }
+    .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock] { display:none; }
+    .desktop-space > div > aside { box-shadow:0 22px 55px rgba(4,25,47,.35); }
     .desktop-card { width:350px; height:490px; display:flex; flex-direction:column; overflow:hidden; pointer-events:auto;
       border-radius:9px; color:var(--mf-ink, var(--text)); font:13px/1.4 "Segoe UI", Tahoma, system-ui, sans-serif; backface-visibility:hidden; }
     .desktop-card .dc-bar { flex:none; display:flex; align-items:center; gap:7px; height:28px; padding:0 10px; font-size:12px;
@@ -100,22 +101,24 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   // the bar moves the window: the bob must not fight the drag
   team.dragging = () => document.body.classList.contains('cwin-dragging');
   // ---- real chat windows in the scene ----
-  // A chat window (chatwin.js) that is popped out floats here, tilted like the Team window; docked or full
-  // screen it goes back to the page. They are the same windows as the chat panel: the whole chat page.
+  // The chat panel (desk.js) and the chat windows (chatwin.js) float here, tilted like the Team window; full
+  // screen they go back to the page. Slot 0 is the chat panel's, the chat windows take the next ones.
   const SLOTS = [[2.6, 4.3, -1.0, -0.14], [8.6, 4.3, -2.6, -0.34], [-9.4, 4.3, -2.6, 0.36], [14.2, 4.3, -4.8, -0.5]];
   const held = new Map(); // window element -> its CSS3DObject, while it is in the scene
   const objects = new WeakMap();
   // i: the window's turn among those in the scene (its default place); pos: where it was moved to, if it was;
   // moved(pos) is told where it is let go
-  function adopt(el, i, pos, moved) {
+  // bar: what drags it (a chat window's title bar unless told); selectable: its text can be selected (the chat panel)
+  function adopt(el, i, pos, moved, { bar = el.querySelector('.cwin-bar'), selectable = false } = {}) {
     // one 3D object per window, made once (so its bar gets one drag handler, live only while in the scene)
     let object = objects.get(el);
     if (!object) {
       object = new CSS3DObject(el); object.scale.setScalar(0.012); objects.set(el, object);
-      draggable(el.querySelector('.cwin-bar'), object, p => object.userData.moved?.(p), () => held.get(el) === object);
+      draggable(bar, object, p => object.userData.moved?.(p), () => held.get(el) === object);
     }
     // back in the scene: the renderer only rewrites a transform that changed, so put back the one it last set
-    if (!held.has(el)) { Object.assign(el.style, { position: 'absolute', pointerEvents: 'auto', userSelect: 'none', transform: object.userData.transform || '' }); panels.add(object); held.set(el, object); }
+    if (!held.has(el)) { Object.assign(el.style, { position: 'absolute', pointerEvents: 'auto', userSelect: selectable ? '' : 'none', transform: object.userData.transform || '' }); panels.add(object); held.set(el, object); }
+    else if (selectable) el.style.userSelect = '';
     object.userData.moved = moved;
     const [x, y, z, r] = SLOTS[Math.min(i, SLOTS.length - 1)];
     const extra = Math.max(0, i - SLOTS.length + 1);

@@ -80,7 +80,7 @@ popBtn.addEventListener('click', () => (win ? dock() : popOut()));
 document.getElementById('asideCtl').addEventListener('pointerdown', e => e.stopPropagation());
 // dragging the bar moves the window; dragging it while docked tears the chat off into a window
 bar.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || narrow()) return;
+  if (e.button !== 0 || narrow() || in3d) return;
   e.preventDefault();
   bar.setPointerCapture(e.pointerId);
   const sx = e.clientX, sy = e.clientY;
@@ -100,7 +100,7 @@ bar.addEventListener('pointerdown', e => {
   bar.addEventListener('pointerup', up, { once: true });
   bar.addEventListener('pointercancel', up, { once: true });
 });
-bar.addEventListener('dblclick', e => { if (!e.target.closest('#asideCtl') && !narrow()) (win ? dock() : popOut()); });
+bar.addEventListener('dblclick', e => { if (!e.target.closest('#asideCtl') && !narrow() && !in3d) (win ? dock() : popOut()); });
 
 // Minimize (title bar only), full screen (the chat fills the window) and close (💬 Chat brings it back),
 // remembered on this PC
@@ -116,6 +116,7 @@ function applyView() {
   maxBtn.textContent = view === 'max' ? '❐' : '□';
   maxBtn.title = view === 'max' ? $t('Restore the chat to its size') : $t('Full screen: the chat fills the whole window');
   reopenBtn.hidden = view !== 'closed';
+  place3d();
   if (root.classList.contains('solo-chat')) return;
   if (view) localStorage.setItem(STATE_KEY, view); else localStorage.removeItem(STATE_KEY);
 }
@@ -149,8 +150,32 @@ for (const edge of aside.querySelectorAll('.win-edge')) {
     edge.addEventListener('pointercancel', up, { once: true });
   });
 }
-addEventListener('resize', () => { if (win) applyWin(); });
+addEventListener('resize', () => { if (win) applyWin(); place3d(); });
 applyWin();
+
+// ---------- In the 3D view ----------
+// In the simple view on a wide screen the chat panel is not docked at the side: it floats in the 3D scene
+// (desktop-scene.js) like the Team window and the chat windows; drag its bar to move it (remembered).
+// Full screen still fills the window; closed, 💬 Chat brings it back into the scene.
+var in3d = false; // (var: applyView, above, already calls place3d)
+function place3d() {
+  const POS_KEY = 'claudeos.chat3d', SIZE_3D = { w: 500, h: 680 };
+  const d3 = window.terminalosDesk3D;
+  const want = !!d3 && !root.classList.contains('solo-chat') && root.dataset.view === 'simple' && !narrow() && view !== 'max' && view !== 'closed';
+  if (want) {
+    let pos = null;
+    try { pos = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { pos = null; }
+    d3.adopt(aside, 0, pos, p => localStorage.setItem(POS_KEY, JSON.stringify(p)), { bar, selectable: true });
+    Object.assign(aside.style, { top: 'auto', left: 'auto', right: 'auto', bottom: 'auto', maxWidth: 'none', width: SIZE_3D.w + 'px', height: view === 'min' ? 'auto' : SIZE_3D.h + 'px' });
+  } else if (in3d) {
+    d3?.release(aside);
+    for (const k of ['top', 'left', 'right', 'bottom', 'maxWidth', 'width', 'height']) aside.style[k] = '';
+  }
+  if (in3d !== want) { in3d = want; root.classList.toggle('chat-3d', want); }
+}
+document.addEventListener('terminalos:desk3d', place3d);
+new MutationObserver(place3d).observe(root, { attributes: true, attributeFilter: ['data-view'] });
+place3d();
 
 // ---------- Terminal ----------
 // Each tab is a real console on the server (ConPTY); here xterm.js draws it and sends your keys, so

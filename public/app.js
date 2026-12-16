@@ -95,7 +95,7 @@ function resize() {
   camera.aspect = w / h;
   const aside = document.querySelector('aside');
   const docked = [...document.querySelectorAll('.cwin.docked:not(.min):not(.max)')];
-  if (!['chat-float', 'chat-max', 'chat-closed'].some(name => document.documentElement.classList.contains(name))) docked.push(aside);
+  if (!['chat-float', 'chat-max', 'chat-closed', 'chat-3d'].some(name => document.documentElement.classList.contains(name))) docked.push(aside);
   const left = Math.min(w, ...docked.filter(element => element && getComputedStyle(element).display !== 'none')
     .map(element => element.getBoundingClientRect()).filter(rect => rect.width > 0).map(rect => Math.max(0, rect.left)));
   const available = Math.max(300, left);
