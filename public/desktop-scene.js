@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
+import { snapMenu, snapRect, isZone } from '/snap.js';
 
 export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const style = document.createElement('style');
@@ -42,6 +43,8 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-card.min { height:auto !important; }
     .desktop-card.min > :not(.dc-bar) { display:none !important; }
     .desktop-card.max { position:fixed !important; inset:0 !important; width:auto !important; height:auto !important; transform:none !important; z-index:25; border-radius:0; }
+    .desktop-card.snapped { position:fixed !important; left:var(--sx) !important; top:var(--sy) !important; width:var(--sw) !important; height:var(--sh) !important; transform:none !important; z-index:25; }
+    .desktop-card.snapped.min { height:auto !important; }
     .desktop-card.closed { display:none !important; }
     #teamReopen { position:fixed; right:18px; bottom:18px; z-index:30; padding:9px 16px; border-radius:22px; border:1px solid var(--line); background:var(--panel); color:var(--text);
       font:600 13px/1 inherit; font-family:inherit; cursor:pointer; box-shadow:0 8px 24px rgba(0,0,0,.35); }
@@ -277,12 +280,19 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const chatReopen = document.getElementById('chatReopen');
   const placeReopen = () => { teamReopen.style.right = chatReopen && !chatReopen.hidden ? `${18 + chatReopen.offsetWidth + 10}px` : ''; };
   if (chatReopen) new MutationObserver(placeReopen).observe(chatReopen, { attributes: true, attributeFilter: ['hidden'] });
-  let teamOut = false; // out of the scene, on the page (full screen)
+  let teamOut = false; // out of the scene, on the page (full screen or snapped)
+  const TEAM_SNAP_KEY = 'claudeos.team3dSnap';
+  let teamSnap = null;
+  try { teamSnap = JSON.parse(localStorage.getItem(TEAM_SNAP_KEY) || 'null'); } catch { teamSnap = null; }
+  if (!isZone(teamSnap)) teamSnap = null;
   function applyTeamView() {
-    const el = team.element, out = teamView === 'max';
+    const el = team.element, snapped = !!teamSnap && teamView !== 'max', out = teamView === 'max' || snapped;
     for (const k of ['min', 'max', 'closed']) el.classList.toggle(k, teamView === k);
+    el.classList.toggle('snapped', snapped);
+    if (snapped) { const r = snapRect(teamSnap); for (const [k, v] of Object.entries({ x: r.x, y: r.y, w: r.w, h: r.h })) el.style.setProperty('--s' + k, v + 'px'); }
+    if (teamSnap) localStorage.setItem(TEAM_SNAP_KEY, JSON.stringify(teamSnap)); else localStorage.removeItem(TEAM_SNAP_KEY);
     el.querySelector('[data-w="min"]').textContent = teamView === 'min' ? '▭' : '–';
-    el.querySelector('[data-w="max"]').textContent = out ? '❐' : '□';
+    el.querySelector('[data-w="max"]').textContent = teamView === 'max' ? '❐' : '□';
     if (out && !teamOut) { team.object.userData.transform = el.style.transform; panels.remove(team.object); document.body.append(el); }
     else if (!out && teamOut) { el.style.transform = team.object.userData.transform || ''; panels.add(team.object); }
     teamOut = out;
@@ -295,8 +305,16 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     const b = e.target.closest('[data-w]');
     if (!b) return;
     const v = b.dataset.w === 'close' ? 'closed' : b.dataset.w;
+    if (v === 'max') teamSnap = null;
     teamView = teamView === v ? '' : v; applyTeamView();
   });
+  // hovering full screen offers the snap layouts (snap.js), as on the chat windows: a zone lays the window flat
+  // there on the page; dragging its bar puts it back in the scene where it was
+  snapMenu(teamBar.querySelector('[data-w="max"]'), z => { teamSnap = z; teamView = ''; applyTeamView(); }, () => innerWidth > 760);
+  teamBar.addEventListener('pointerdown', e => {
+    if (e.button === 0 && teamSnap && teamView !== 'max' && !e.target.closest('.dc-ctl')) { teamSnap = null; applyTeamView(); }
+  });
+  addEventListener('resize', () => { if (teamSnap) applyTeamView(); });
   teamBar.addEventListener('click', e => { if (teamView === 'min' && !e.target.closest('.dc-ctl')) { teamView = ''; applyTeamView(); } });
   teamReopen.addEventListener('click', () => { teamView = ''; applyTeamView(); });
   applyTeamView();

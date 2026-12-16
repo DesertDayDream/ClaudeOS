@@ -45,7 +45,7 @@ await build({
 // 2. the page: three.js bundled into app.js, so no import map is needed
 await build({
   entryPoints: [path.join(ROOT, 'public', 'app.js')], outfile: path.join(WORK, 'www', 'app.js'),
-  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['/events.js', '/markdown.js', '/preview.js', '/messenger.js'], logLevel: 'warning',
+  bundle: true, format: 'esm', target: 'es2022', minify: true, external: ['/events.js', '/markdown.js', '/preview.js', '/messenger.js', '/snap.js'], logLevel: 'warning',
 });
 // desk.js with xterm.js inside (the Terminal tab), and xterm's stylesheet where the page links it
 await build({
