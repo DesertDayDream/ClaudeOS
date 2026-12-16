@@ -222,24 +222,21 @@ const orbGroup = new THREE.Group();
 cloud.add(orbGroup);
 memoryGroup.position.y = ORB_Y;
 const orbShell = new THREE.Mesh(new THREE.SphereGeometry(ORB_R, 48, 32),
-  new THREE.MeshPhysicalMaterial({ color: 0xd8f1ff, roughness: 0.05, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.22, depthWrite: false }));
+  new THREE.MeshPhysicalMaterial({ color: 0x9fd8ff, roughness: 0.05, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.38, depthWrite: false }));
 orbShell.position.y = ORB_Y;
-orbShell.userData.kind = 'brain';
-const orbRim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: 0x9fd4ff, transparent: true, opacity: 0.55, depthWrite: false }));
+orbShell.userData.kind = 'brain'; orbShell.renderOrder = -1; // the glass first, so the memory dots show through it
+const orbRim = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: 0x4aa6f0, transparent: true, opacity: 0.85, depthWrite: false }));
 orbRim.scale.setScalar(ORB_R * 2.25); orbRim.position.y = ORB_Y;
 const orbGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x7fd0ff, transparent: true, opacity: 0.35,
   depthWrite: false, blending: THREE.AdditiveBlending }));
 orbGlow.scale.setScalar(ORB_R * 3.4); orbGlow.position.y = ORB_Y;
-const orbPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.95, 0.26, 40),
-  new THREE.MeshPhysicalMaterial({ color: 0x8fc9ff, roughness: 0.25, metalness: 0.2, clearcoat: 1 }));
-orbPedestal.position.y = 0.13;
-orbGroup.add(orbGlow, orbShell, orbRim, orbPedestal);
+orbGroup.add(orbGlow, orbShell, orbRim); // no stand: the orb floats
 let brainLabel = null;
 function paintBrainLabel() {
   if (brainLabel) { orbGroup.remove(brainLabel); disposeTree(brainLabel); }
   brainLabel = dateSprite($t('Brain · {} memories', memories.size), 512);
   brainLabel.scale.set(5, 0.65, 1);
-  brainLabel.position.set(0, -0.55, 1.7);
+  brainLabel.position.set(0, ORB_Y - ORB_R - 0.4, 0);
   brainLabel.userData.kind = 'brain';
   orbGroup.add(brainLabel);
 }
@@ -521,7 +518,7 @@ function removeEmployee(id) {
 const sourceOrder = (a, b) => (a.data.source === b.data.source ? 0 : a.data.source === 'project' ? -1 : b.data.source === 'project' ? 1 : a.data.source.localeCompare(b.data.source))
   || a.data.name.localeCompare(b.data.name);
 function layoutEmployees() {
-  TL.set(0.1, -0.08, 1.65);
+  TL.set(0.1, -1.75, 1.65); // the orb floats in front, below the windows (they are page elements and would cover it)
   layoutTimeline();
 }
 canvas.addEventListener('wheel', () => { userMoved = true; }, { passive: true });
@@ -2012,6 +2009,7 @@ function animate() {
   // the orb: dots drift round inside it; it swells a little under the pointer
   memoryGroup.rotation.y = t * 0.12;
   orbGroup.scale.setScalar(THREE.MathUtils.lerp(orbGroup.scale.x, orbHover ? 1.06 : 1, Math.min(1, dt * 8)));
+  orbGroup.position.y = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.sin(t * 0.9) * 0.12; // drifting gently
   orbGlow.material.opacity = 0.25 + fill * 0.15 + (orbHover ? 0.25 : 0) + Math.sin(t * 1.3) * 0.04;
   brainLight.intensity = 1.5 + fill * 2 + Math.min(3, work.busy.size) * 0.5;
 
