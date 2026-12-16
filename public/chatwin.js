@@ -123,9 +123,17 @@ function open(id, saved = null) {
     const move = ev => {
       if (!start) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-        if (w.snap) { // a snapped window comes loose where it lies (in the 3D view, back into the scene)
+        if (w.snap) { // a snapped window comes loose where it lies (in the 3D view, into the scene right there,
+          // facing you as big as it looked, and the bar goes on dragging it there)
           w.rect = snapRect(w.snap); w.snap = null;
-          if (desk3d()) { up(); layout(); return; }
+          const d3 = desk3d();
+          if (d3) {
+            const s = d3.fromScreen(w.rect);
+            w.pos3d = s.pos; w.turn3d = s.turn; if (w.state !== 'min') w.size3d = s.size;
+            up(); layout();
+            if (handle.classList.contains('cwin-bar')) d3.grab(el, ev);
+            return;
+          }
           start = { ...w.rect };
         } else {
           setDocked(w, false, { x: ev.clientX, y: ev.clientY });

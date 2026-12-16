@@ -97,10 +97,17 @@ bar.addEventListener('pointerdown', e => {
   const move = ev => {
     if (!start) { // docked: pop out once the pointer has really moved
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-      if (snap) { // snapped: it comes loose where it lies (in the 3D view, back into the scene)
+      if (snap) { // snapped: it comes loose where it lies (in the 3D view, into the scene right there, facing
+        // you as big as it looked, and the bar goes on dragging it there)
+        const d3 = window.terminalosDesk3D;
+        if (d3 && !root.classList.contains('solo-chat') && root.dataset.view === 'simple' && !narrow() && view !== 'max' && view !== 'closed') {
+          const s = d3.fromScreen(snapRect(snap));
+          localStorage.setItem('claudeos.chat3d', JSON.stringify(s.pos)); localStorage.setItem('claudeos.chat3dTurn', JSON.stringify(s.turn));
+          if (view !== 'min') localStorage.setItem('claudeos.chat3dSize', JSON.stringify(s.size));
+        }
         win = snapRect(snap); snap = null; saveSnap(); applyWin();
         place3d();
-        if (in3d) { up(); return; }
+        if (in3d) { up(); d3.grab(aside, ev); return; }
         start = { ...win };
       } else {
         popOut({ x: ev.clientX, y: ev.clientY });

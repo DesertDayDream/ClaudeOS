@@ -164,16 +164,46 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     }, { passive: false });
     bar.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('button') || !active()) return;
-      e.preventDefault(); bar.setPointerCapture(e.pointerId);
+      grab(e);
+    });
+    // (also called to carry on a drag that began on the page: a snapped window coming loose, see grab below)
+    const grab = e => {
+      // a window just back from the page goes into the scene's layer now, not at the next frame: moving it
+      // there drops the pointer capture, and the pointer would then talk to whatever lies over the bar
+      const layer = domRenderer.domElement.firstChild;
+      if (layer && object.parent === panels && object.element.parentNode !== layer) layer.appendChild(object.element);
+      e.preventDefault?.(); try { bar.setPointerCapture(e.pointerId); } catch { /* the pointer is already up */ }
       document.body.classList.add('cwin-dragging');
       const sx = e.clientX, sy = e.clientY, start = object.position.clone();
       let at = null;
       const move = ev => { at = dragTo(object, start, ev.clientX - sx, ev.clientY - sy); };
-      const up = () => { document.body.classList.remove('cwin-dragging'); bar.removeEventListener('pointermove', move); if (at) done(at); };
-      bar.addEventListener('pointermove', move);
-      bar.addEventListener('pointerup', up, { once: true });
-      bar.addEventListener('pointercancel', up, { once: true });
-    });
+      // the whole page listens until it is let go, so the drag goes on even if the capture is lost
+      const up = () => {
+        document.body.classList.remove('cwin-dragging');
+        removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+        if (at) done(at);
+      };
+      addEventListener('pointermove', move, true);
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', up, true);
+    };
+    object.userData.grab = grab;
+  }
+  // where a window lying flat on the page at rect (page pixels) goes in the scene to look the same there: facing
+  // the camera squarely, at the depth where one of its pixels is one pixel on screen, under the same spot.
+  // { pos, turn: [y, x], size: { w, h } }, as adopt takes them
+  const fwd = new THREE.Vector3(), seen = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  function fromScreen(rect) {
+    camera.updateMatrixWorld();
+    const box = canvas.getBoundingClientRect();
+    const d = 0.012 * Math.max(1, box.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    seen.set((rect.x + rect.w / 2 - box.left) / box.width * 2 - 1, -(rect.y + rect.h / 2 - box.top) / box.height * 2 + 1, 0.5).unproject(camera).sub(camera.position);
+    camera.getWorldDirection(fwd);
+    seen.multiplyScalar(d / Math.max(1e-6, seen.dot(fwd))).add(camera.position);
+    euler.setFromQuaternion(camera.quaternion, 'YXZ');
+    const r3 = n => +n.toFixed(3);
+    return { pos: seen.toArray().map(r3), turn: [r3(Math.max(-TURN_MAX, Math.min(TURN_MAX, euler.y))), r3(Math.max(-TILT_MAX, Math.min(TILT_MAX, euler.x)))],
+      size: { w: Math.round(rect.w), h: Math.round(rect.h) } };
   }
   // drag a window's corner to resize it (in its own pixels, so the corner follows the pointer: it grows to the
   // right and down while the top-left stays put); done(size, position) when let go
@@ -311,8 +341,26 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   // hovering full screen offers the snap layouts (snap.js), as on the chat windows: a zone lays the window flat
   // there on the page; dragging its bar puts it back in the scene where it was
   snapMenu(teamBar.querySelector('[data-w="max"]'), z => { teamSnap = z; teamView = ''; applyTeamView(); }, () => innerWidth > 760);
+  // dragged while snapped, it comes loose into the scene right where it lies (facing you, as big as it looked)
+  // and goes on following the pointer from there
   teamBar.addEventListener('pointerdown', e => {
-    if (e.button === 0 && teamSnap && teamView !== 'max' && !e.target.closest('.dc-ctl')) { teamSnap = null; applyTeamView(); }
+    if (e.button !== 0 || !teamSnap || teamView === 'max' || e.target.closest('.dc-ctl')) return;
+    const sx = e.clientX, sy = e.clientY;
+    const move = ev => {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      stop();
+      const s = fromScreen(snapRect(teamSnap));
+      team.object.position.fromArray(s.pos); team.baseY = s.pos[1]; setTurn(team.object, s.turn);
+      if (teamView !== 'min') Object.assign(team.element.style, { width: s.size.w + 'px', height: s.size.h + 'px' });
+      localStorage.setItem(TEAM_KEY, JSON.stringify(s.pos)); localStorage.setItem(TEAM_TURN_KEY, JSON.stringify(s.turn));
+      if (teamView !== 'min') localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s.size));
+      teamSnap = null; applyTeamView();
+      team.object.userData.grab(ev);
+    };
+    const stop = () => { teamBar.removeEventListener('pointermove', move); teamBar.removeEventListener('pointerup', stop); };
+    teamBar.setPointerCapture(e.pointerId);
+    teamBar.addEventListener('pointermove', move);
+    teamBar.addEventListener('pointerup', stop);
   });
   addEventListener('resize', () => { if (teamSnap) applyTeamView(); });
   teamBar.addEventListener('click', e => { if (teamView === 'min' && !e.target.closest('.dc-ctl')) { teamView = ''; applyTeamView(); } });
@@ -358,7 +406,9 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     Object.assign(el.style, { position: '', transform: '', pointerEvents: '', userSelect: '' });
     document.body.appendChild(el);
   }
-  window.terminalosDesk3D = { adopt, release };
+  // carry on a drag begun on the page (pointer event ev) in the scene, for a window that just came into it
+  const grab = (el, ev) => held.get(el)?.userData.grab?.(ev);
+  window.terminalosDesk3D = { adopt, release, fromScreen, grab };
   document.dispatchEvent(new Event('terminalos:desk3d'));
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const landscape = new THREE.Group(); scene.add(landscape);
