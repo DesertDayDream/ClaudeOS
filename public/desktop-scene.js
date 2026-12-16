@@ -57,6 +57,32 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     panels.add(object);
     return { element, object, baseY: position[1] };
   };
+  const TEAM_KEY = 'claudeos.team3d';
+  const right = new THREE.Vector3(), up = new THREE.Vector3();
+  // where a pixel of pointer movement takes a window at its distance: across the view, following the pointer
+  function dragTo(object, start, dx, dy) {
+    camera.updateMatrixWorld();
+    right.setFromMatrixColumn(camera.matrixWorld, 0); up.setFromMatrixColumn(camera.matrixWorld, 1);
+    const k = 2 * camera.position.distanceTo(start) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.max(1, canvas.clientHeight);
+    object.position.copy(start).addScaledVector(right, dx * k).addScaledVector(up, -dy * k);
+    return object.position.toArray().map(n => +n.toFixed(3));
+  }
+  // drag a window by its bar (not its buttons); done(position) when let go
+  function draggable(bar, object, done, active = () => true) {
+    bar.style.cursor = 'grab'; bar.style.touchAction = 'none';
+    bar.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button') || !active()) return;
+      e.preventDefault(); bar.setPointerCapture(e.pointerId);
+      document.body.classList.add('cwin-dragging');
+      const sx = e.clientX, sy = e.clientY, start = object.position.clone();
+      let at = null;
+      const move = ev => { at = dragTo(object, start, ev.clientX - sx, ev.clientY - sy); };
+      const up = () => { document.body.classList.remove('cwin-dragging'); bar.removeEventListener('pointermove', move); if (at) done(at); };
+      bar.addEventListener('pointermove', move);
+      bar.addEventListener('pointerup', up, { once: true });
+      bar.addEventListener('pointercancel', up, { once: true });
+    });
+  }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
   // the top: who you are and the brain, like the Team tab's card
   const intro = document.createElement('div'); intro.className = 'me-card';
@@ -69,22 +95,39 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const footer = document.createElement('button'); footer.type = 'button'; footer.className = 'dc-status'; footer.textContent = '🧠 ' + translate('Brain timeline');
   footer.onclick = () => onSelect({ kind:'brain' });
   team.element.append(intro, list, footer);
+  try { const p = JSON.parse(localStorage.getItem(TEAM_KEY) || 'null'); if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) { team.object.position.fromArray(p); team.baseY = p[1]; } } catch { /* the default place */ }
+  draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
+  // the bar moves the window: the bob must not fight the drag
+  team.dragging = () => document.body.classList.contains('cwin-dragging');
   // ---- real chat windows in the scene ----
   // A chat window (chatwin.js) that is popped out floats here, tilted like the Team window; docked or full
   // screen it goes back to the page. They are the same windows as the chat panel: the whole chat page.
   const SLOTS = [[2.6, 4.3, -1.0, -0.14], [8.6, 4.3, -2.6, -0.34], [-9.4, 4.3, -2.6, 0.36], [14.2, 4.3, -4.8, -0.5]];
-  const held = new Map(); // window element -> its CSS3DObject
-  function adopt(el, i) {
-    let object = held.get(el);
-    if (!object) { object = new CSS3DObject(el); object.scale.setScalar(0.012); panels.add(object); held.set(el, object); }
+  const held = new Map(); // window element -> its CSS3DObject, while it is in the scene
+  const objects = new WeakMap();
+  // i: the window's turn among those in the scene (its default place); pos: where it was moved to, if it was;
+  // moved(pos) is told where it is let go
+  function adopt(el, i, pos, moved) {
+    // one 3D object per window, made once (so its bar gets one drag handler, live only while in the scene)
+    let object = objects.get(el);
+    if (!object) {
+      object = new CSS3DObject(el); object.scale.setScalar(0.012); objects.set(el, object);
+      draggable(el.querySelector('.cwin-bar'), object, p => object.userData.moved?.(p), () => held.get(el) === object);
+    }
+    // back in the scene: the renderer only rewrites a transform that changed, so put back the one it last set
+    if (!held.has(el)) { Object.assign(el.style, { position: 'absolute', pointerEvents: 'auto', userSelect: 'none', transform: object.userData.transform || '' }); panels.add(object); held.set(el, object); }
+    object.userData.moved = moved;
     const [x, y, z, r] = SLOTS[Math.min(i, SLOTS.length - 1)];
     const extra = Math.max(0, i - SLOTS.length + 1);
-    object.position.set(x + extra * 5.8, y, z - extra * 1.8); object.rotation.y = r;
+    if (Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)) object.position.fromArray(pos);
+    else object.position.set(x + extra * 5.8, y, z - extra * 1.8);
+    object.rotation.y = r;
   }
   function release(el) {
     const object = held.get(el);
     if (!object) return;
     held.delete(el);
+    object.userData.transform = el.style.transform;
     panels.remove(object); // (this takes the element out of the scene)
     Object.assign(el.style, { position: '', transform: '', pointerEvents: '', userSelect: '' });
     document.body.appendChild(el);
@@ -111,7 +154,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       hills.forEach((hill, index) => hill.material.color.setHex(light ? (index % 2 ? 0x65b34c : 0x86cb5c) : (index % 2 ? 0x163b43 : 0x254e55)));
       ground.material.color.setHex(light ? 0x78bb5f : 0x17323c);
     }
-    for (const panel of [team]) panel.object.position.y = panel.baseY + (reducedMotion.matches ? 0 : Math.sin(time * 0.7 + panel.baseY) * 0.035);
+    for (const panel of [team]) if (!panel.dragging()) panel.object.position.y = panel.baseY + (reducedMotion.matches ? 0 : Math.sin(time * 0.7 + panel.baseY) * 0.035);
     if (time - lastUpdate < 0.2) return;
     lastUpdate = time;
     const key = JSON.stringify([data.name, data.people, data.agents, data.selected, data.managerBusy]);

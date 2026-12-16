@@ -10,7 +10,7 @@ const root = document.documentElement;
 const wins = new Map(); // id -> { el, frame, rect, state: ''|'min'|'max', docked, dockedAt }
 let top = 40;
 
-const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0 }))));
+const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0, pos3d: w.pos3d || null }))));
 function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
   return { x: Math.round(Math.max(80 - w, Math.min(r.x, innerWidth - 80))), y: Math.round(Math.max(0, Math.min(r.y, innerHeight - 30))), w: Math.round(w), h: Math.round(h) };
@@ -24,7 +24,7 @@ function place(w) {
   const d3 = desk3d();
   if (d3 && !w.docked && w.state !== 'max') {
     const floating = [...wins.values()].filter(x => !x.docked && x.state !== 'max');
-    d3.adopt(w.el, Math.max(0, floating.indexOf(w)));
+    d3.adopt(w.el, Math.max(0, floating.indexOf(w)), w.pos3d, p => { w.pos3d = p; save(); });
     w.in3d = true;
     Object.assign(w.el.style, { left: '', top: '', width: SIZE_3D.w + 'px', height: w.state === 'min' ? '' : SIZE_3D.h + 'px' });
   } else if (w.in3d) {
@@ -82,7 +82,7 @@ function open(id, saved = null) {
     + `<button type="button" class="wc close" data-w="close" title="${$t.a('Close this window (the chat stays in Chats)')}">✕</button></span></div>`
     + `<iframe src="/?chat=${id}" title="${$t.a('Chat')}"></iframe><div class="cwin-grip" title="${$t.a('Drag to resize')}"></div>`;
   document.body.appendChild(el);
-  const w = { el, frame: el.querySelector('iframe'), state: ['min', 'max'].includes(saved?.state) ? saved.state : '', docked: !!saved?.docked, dockedAt: Number(saved?.dockedAt) || 0,
+  const w = { el, frame: el.querySelector('iframe'), state: ['min', 'max'].includes(saved?.state) ? saved.state : '', docked: !!saved?.docked, dockedAt: Number(saved?.dockedAt) || 0, pos3d: Array.isArray(saved?.pos3d) ? saved.pos3d : null,
     rect: saved && Number.isFinite(saved.x) ? { x: saved.x, y: saved.y, w: saved.w, h: saved.h } : { x: innerWidth - 980 + n * 28, y: 70 + n * 28, w: 520, h: Math.min(680, innerHeight - 120) } };
   wins.set(id, w);
   w.id = id;
