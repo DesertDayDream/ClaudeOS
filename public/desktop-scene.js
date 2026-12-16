@@ -10,7 +10,11 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .solo-chat .desktop-space { display:none; }
     .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
     .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock], .desktop-space .cwin.min .d3-grip { display:none; }
-    /* ⇄ in the title bar and its panel: only in the scene */
+    /* ◎ (face the camera) in the title bar: only in the scene */
+    .d3-face { display:none; }
+    .desktop-space .d3-face { display:inline-block; }
+    .desktop-card .dc-bar .d3-face { height:18px; padding:0 6px; border:0; border-radius:5px; background:none; color:inherit; font:13px/18px "Segoe UI Symbol", "Segoe UI", sans-serif; cursor:pointer; }
+    .desktop-space .d3-face:hover { background:rgba(42,167,232,.22); }
     /* the corner that turns a window in the scene (top left, over the title bar's icon) */
     .d3-turn { display:none; }
     .desktop-space .d3-turn { display:grid; place-items:center; position:absolute; left:0; top:0; width:22px; height:22px; z-index:8; cursor:grab; touch-action:none;
@@ -132,7 +136,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       }, 250);
     };
     object.userData.commit = commit; object.userData.canTurn = !!turned;
-    if (turned) turnCorner(object, active);
+    if (turned) { turnCorner(object, active); faceButton(bar, object, active); }
     bar.addEventListener('wheel', e => {
       if (!active()) return;
       e.preventDefault(); e.stopPropagation();
@@ -199,6 +203,31 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       grip.addEventListener('pointerup', up, { once: true });
       grip.addEventListener('pointercancel', up, { once: true });
     });
+  }
+  // ◎ in the title bar turns the window to face the camera head on (it eases there, then is remembered).
+  // A window facing +Z turned by y then tilted by x (YXZ) faces (cos x sin y, -sin x, cos x cos y)
+  const look = new THREE.Vector3();
+  function faceCamera(object) {
+    look.copy(camera.position).sub(object.position);
+    const y = Math.max(-TURN_MAX, Math.min(TURN_MAX, Math.atan2(look.x, look.z)));
+    const x = Math.max(-TILT_MAX, Math.min(TILT_MAX, -Math.atan2(look.y, Math.hypot(look.x, look.z))));
+    const y0 = object.rotation.y, x0 = object.rotation.x, t0 = performance.now(), ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350;
+    const step = now => {
+      const t = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - (1 - t) ** 3;
+      object.rotation.y = y0 + (y - y0) * e; object.rotation.x = x0 + (x - x0) * e;
+      object.userData.commit('turn');
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  function faceButton(bar, object, active) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'd3-face'; b.textContent = '◎';
+    b.title = translate('Face me: turn the window straight toward you'); b.setAttribute('aria-label', translate('Face me'));
+    b.addEventListener('pointerdown', e => e.stopPropagation());
+    b.addEventListener('click', e => { e.stopPropagation(); if (active()) faceCamera(object); });
+    // first among the bar's buttons (the Team window's are drawn, so before those)
+    const ctl = bar.querySelector('.cwin-ctl, #asideCtl');
+    if (ctl) ctl.prepend(b); else bar.insertBefore(b, bar.querySelector(':scope > i'));
   }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
   // the top: who you are and the brain, like the Team tab's card
