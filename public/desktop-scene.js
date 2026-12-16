@@ -11,30 +11,6 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
     .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock], .desktop-space .cwin.min .d3-grip { display:none; }
     /* ⇄ in the title bar and its panel: only in the scene */
-    .d3-place { display:none; }
-    .desktop-space .d3-place { display:inline-block; }
-    .desktop-space .dc-bar .d3-place { height:18px; padding:0 6px; border:0; border-radius:5px; background:none; color:inherit; font:12px/18px inherit; font-family:inherit; cursor:pointer; }
-    .desktop-space .d3-place:hover { background:var(--mf-hot, rgba(255,255,255,.12)); }
-    /* the gyroscope pops up flat on the screen beside its button, so it doesn't turn with the window it turns */
-    .d3-place-panel { display:flex; flex-direction:column; align-items:stretch; gap:6px; position:fixed; z-index:40; width:190px; padding:8px;
-      background:var(--mf-pane, var(--panel)); color:var(--mf-ink, var(--text)); border:1px solid var(--mf-line, var(--line)); border-radius:6px;
-      box-shadow:0 8px 24px rgba(10,40,80,.25); font:12px/1.3 "Segoe UI", Tahoma, system-ui, sans-serif; cursor:default; user-select:none; }
-    .d3-place-panel .gyro { width:140px; height:140px; align-self:center; cursor:grab; touch-action:none; }
-    .d3-place-panel .gyro.drag { cursor:grabbing; }
-    .gyro .g-ball { fill:url(#gyroShade); stroke:rgba(40,110,170,.45); stroke-width:1.5; }
-    .gyro .g-card { fill:rgba(42,167,232,.28); stroke:#1b8fd8; stroke-width:1.5; stroke-linejoin:round; }
-    .gyro .g-card.back { fill:rgba(120,140,160,.18); stroke-dasharray:4 3; }
-    .gyro .g-top { stroke:#0b5d99; stroke-width:4; stroke-linecap:round; }
-    .gyro .g-ring .hit { fill:none; stroke:transparent; stroke-width:12; }
-    .gyro .g-ring .line { fill:none; stroke-width:2.5; pointer-events:none; }
-    .gyro .g-turn .line { stroke:#2c9c4c; } .gyro .g-tilt .line { stroke:#d0487a; }
-    .gyro .g-ring:hover .line, .gyro[data-only=y] .g-turn .line, .gyro[data-only=x] .g-tilt .line { stroke-width:4.5; }
-    .d3-place-panel .g-dist { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--mf-soft, var(--dim)); }
-    .d3-place-panel .g-dist input { flex:1; min-width:0; }
-    .d3-place-panel button { padding:5px 6px; border:1px solid var(--mf-line, var(--line)); border-radius:4px; background:var(--mf-strip, transparent);
-      color:inherit; font:inherit; text-align:center; cursor:pointer; }
-    .d3-place-panel button:hover { background:var(--mf-hot, rgba(255,255,255,.1)); border-color:var(--mf-hotline, var(--line)); }
-    .d3-place-panel small { color:var(--mf-soft, var(--dim)); font-size:11px; }
     /* the corner that turns a window in the scene (top left, over the title bar's icon) */
     .d3-turn { display:none; }
     .desktop-space .d3-turn { display:grid; place-items:center; position:absolute; left:0; top:0; width:22px; height:22px; z-index:8; cursor:grab; touch-action:none;
@@ -104,12 +80,9 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     object.position.copy(start).addScaledVector(right, dx * k).addScaledVector(up, -dy * k);
     return object.position.toArray().map(n => +n.toFixed(3));
   }
-  // drag a window by its bar (not its buttons); done(position) when let go. The wheel over the bar moves it
-  // nearer or farther from the camera, the spot under the pointer staying under it; done once it settles.
-  const toward = new THREE.Vector3(), normal = new THREE.Vector3(), hit = new THREE.Vector3();
-  const ray = new THREE.Raycaster(), plane = new THREE.Plane(), ndc = new THREE.Vector2();
-  // Shift + wheel turns it about its upright axis (Y) instead, up to ±80°, and Ctrl + wheel tilts it back or
-  // forward (X), up to ±70°; turned([y, x]) once it settles. Windows turn first, then tilt (Euler order YXZ).
+  // drag a window by its bar (not its buttons); done(position) when let go. Its top-left corner turns it
+  // about its upright axis (Y), up to ±80°, and tilts it back or forward (X), up to ±70°; turned([y, x]) once
+  // it settles. Windows turn first, then tilt (Euler order YXZ).
   const TURN_MAX = 1.4, TILT_MAX = 1.2;
   // a saved angle: a number (an older turn, Y only) or [y, x]
   function setTurn(object, turn) {
@@ -117,23 +90,6 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     else if (Array.isArray(turn) && turn.length === 2 && turn.every(Number.isFinite)) { object.rotation.y = turn[0]; object.rotation.x = turn[1]; }
     else return false;
     return true;
-  }
-  // nearer (k < 0) or farther (k > 0), by a factor of e^k in distance; the spot at (x, y) on screen (the
-  // window's centre if not given) stays put: moving the window by (s - 1) × (that point - camera) keeps that
-  // point on the same line of sight, s times as far
-  function pushBy(object, k, x, y) {
-    camera.updateMatrixWorld();
-    const d = object.position.distanceTo(camera.position), next = Math.max(5, Math.min(70, d * Math.exp(k)));
-    hit.copy(object.position);
-    if (x !== undefined) {
-      const r = canvas.getBoundingClientRect();
-      ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
-      ray.setFromCamera(ndc, camera);
-      plane.setFromNormalAndCoplanarPoint(normal.set(0, 0, 1).applyQuaternion(object.quaternion), object.position);
-      if (!ray.ray.intersectPlane(plane, hit)) hit.copy(object.position);
-    }
-    toward.copy(hit).sub(camera.position);
-    object.position.addScaledVector(toward, next / d - 1);
   }
   // turn about the upright axis ('y') or tilt ('x'), within the limits
   function turnBy(object, axis, step) {
@@ -148,27 +104,16 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     // (what changed is kept until then: a turn then a move in quick succession saves both)
     let pending = new Set();
     const commit = kind => {
-      clearTimeout(settle); object.userData.wheeling = true;
+      clearTimeout(settle); object.userData.settling = true;
       if (kind === 'all') { pending.add('turn'); pending.add('move'); } else pending.add(kind);
       settle = setTimeout(() => {
-        object.userData.wheeling = false;
+        object.userData.settling = false;
         const now = pending; pending = new Set();
         if (now.has('turn')) turned?.([+object.rotation.y.toFixed(3), +object.rotation.x.toFixed(3)]);
         if (now.has('move')) done(object.position.toArray().map(n => +n.toFixed(3)));
       }, 250);
     };
     object.userData.commit = commit; object.userData.canTurn = !!turned;
-    bar.addEventListener('wheel', e => {
-      if (!active()) return;
-      // (this also stops Ctrl + wheel zooming the page)
-      e.preventDefault(); e.stopPropagation();
-      // (with Shift held, Windows may report the wheel as sideways scrolling)
-      const delta = e.deltaY || e.deltaX, notch = Math.sign(delta) * Math.min(Math.abs(delta), 120) / 120;
-      if ((e.shiftKey || e.ctrlKey) && turned) { turnBy(object, e.ctrlKey ? 'x' : 'y', notch * 0.06); return commit('turn'); }
-      pushBy(object, notch * 0.2, e.clientX, e.clientY);
-      commit('move');
-    }, { passive: false });
-    placeButton(bar, object, active);
     if (turned) turnCorner(object, active);
     bar.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('button') || !active()) return;
@@ -210,109 +155,8 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       grip.addEventListener('pointercancel', up, { once: true });
     });
   }
-  // ⇄ in a window's title bar opens a gyroscope: drag the ball to turn and tilt the window freely, or drag one
-  // of its rings to do only that (the level ring turns, the upright ring tilts); the little card inside shows
-  // the window's angle as you go. Below it a slider sets how far away it stands, and Back to start puts it
-  // where it first stood. The wheel shortcuts over the title bar still work.
-  const SVG = 'http://www.w3.org/2000/svg';
-  const svg = (name, attrs = {}) => { const n = document.createElementNS(SVG, name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
-  const NEAR = 5, FAR = 70, card = new THREE.Vector3(), angle = new THREE.Euler(0, 0, 0, 'YXZ');
-  let openPanel = null;
-  const closePanel = () => { openPanel?.remove(); openPanel = null; };
-  addEventListener('pointerdown', e => { if (openPanel && !openPanel.contains(e.target) && !e.target.closest('.d3-place')) closePanel(); }, true);
-  addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
-  function placeButton(bar, object, active) {
-    const el = object.element;
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'd3-place';
-    button.textContent = '⇄'; button.title = translate('Gyroscope: turn, tilt and move this window nearer or farther');
-    // with the window's other buttons (they keep a press from starting a drag), else before the bar's fake ones
-    const ctl = bar.querySelector('#asideCtl, .cwin-ctl');
-    if (ctl) ctl.prepend(button); else bar.insertBefore(button, bar.querySelector('i'));
-    button.addEventListener('click', e => {
-      e.stopPropagation();
-      if (openPanel?.owner === object) return closePanel();
-      closePanel();
-      if (!active()) return;
-      const panel = document.createElement('div'); panel.className = 'd3-place-panel'; panel.owner = object;
-      // the ball: its outline, the level ring (turn), the upright ring (tilt) and the window's card
-      const C = 70, R = 58;
-      const ball = svg('svg', { viewBox: '0 0 140 140', class: 'gyro', role: 'img', 'aria-label': translate('Gyroscope') });
-      const defs = svg('defs'), grad = svg('radialGradient', { id: 'gyroShade', cx: '38%', cy: '32%', r: '75%' });
-      grad.append(svg('stop', { offset: '0%', 'stop-color': '#ffffff' }), svg('stop', { offset: '100%', 'stop-color': '#bfe2f7' }));
-      defs.append(grad);
-      const sphere = svg('circle', { cx: C, cy: C, r: R, class: 'g-ball' });
-      const cardFace = svg('polygon', { class: 'g-card' }), cardTop = svg('line', { class: 'g-top' });
-      const ring = (cls, rx, ry) => { const g = svg('g', { class: 'g-ring ' + cls }); g.append(svg('ellipse', { cx: C, cy: C, rx, ry, class: 'hit' }), svg('ellipse', { cx: C, cy: C, rx, ry, class: 'line' })); return g; };
-      const turnRing = ring('g-turn', R, 15), tiltRing = ring('g-tilt', 15, R);
-      ball.append(defs, sphere, cardFace, cardTop, turnRing, tiltRing);
-      const draw = () => {
-        angle.set(object.rotation.x, object.rotation.y, 0, 'YXZ');
-        const pts = [[-30, 21], [30, 21], [30, -21], [-30, -21]].map(([x, y]) => { card.set(x, y, 0).applyEuler(angle); return [C + card.x, C - card.y]; });
-        cardFace.setAttribute('points', pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' '));
-        // the card's top edge is drawn thicker, so you can tell back from forward; its back shows dashed
-        cardTop.setAttribute('x1', pts[3][0].toFixed(1)); cardTop.setAttribute('y1', pts[3][1].toFixed(1));
-        cardTop.setAttribute('x2', pts[2][0].toFixed(1)); cardTop.setAttribute('y2', pts[2][1].toFixed(1));
-        card.set(0, 0, 1).applyEuler(angle);
-        cardFace.classList.toggle('back', card.z < 0);
-      };
-      // drag: right turns the window to face right, down leans its top toward you; a ring does just its own
-      ball.addEventListener('pointerdown', ev => {
-        if (ev.button !== 0) return;
-        ev.preventDefault(); ev.stopPropagation(); ball.setPointerCapture(ev.pointerId);
-        const only = ev.target.closest('.g-turn') ? 'y' : ev.target.closest('.g-tilt') ? 'x' : '';
-        ball.dataset.only = only; ball.classList.add('drag');
-        let lx = ev.clientX, ly = ev.clientY;
-        const move = m => {
-          const dx = m.clientX - lx, dy = m.clientY - ly; lx = m.clientX; ly = m.clientY;
-          if (only !== 'x') turnBy(object, 'y', dx * 0.012);
-          if (only !== 'y') turnBy(object, 'x', dy * 0.012);
-          draw(); object.userData.commit('turn');
-        };
-        const up = () => { ball.classList.remove('drag'); delete ball.dataset.only; ball.removeEventListener('pointermove', move); };
-        ball.addEventListener('pointermove', move);
-        ball.addEventListener('pointerup', up, { once: true });
-        ball.addEventListener('pointercancel', up, { once: true });
-      });
-      // how far away: a slider (even steps feel even: it moves on a log scale)
-      const distance = document.createElement('label'); distance.className = 'g-dist';
-      const near = document.createElement('span'); near.textContent = translate('Nearer');
-      const far = document.createElement('span'); far.textContent = translate('Farther');
-      const slider = document.createElement('input'); slider.type = 'range'; slider.min = '0'; slider.max = '1000'; slider.dataset.place = 'distance';
-      slider.setAttribute('aria-label', translate('Distance'));
-      const toSlider = () => { const d = object.position.distanceTo(camera.position); slider.value = String(Math.round(1000 * Math.log(Math.max(NEAR, Math.min(FAR, d)) / NEAR) / Math.log(FAR / NEAR))); };
-      slider.addEventListener('input', () => {
-        const want = NEAR * Math.exp(Number(slider.value) / 1000 * Math.log(FAR / NEAR));
-        pushBy(object, Math.log(want / object.position.distanceTo(camera.position)));
-        object.userData.commit('move');
-      });
-      distance.append(near, slider, far);
-      // the wheel over the ball moves it nearer or farther too
-      ball.addEventListener('wheel', ev => { ev.preventDefault(); ev.stopPropagation(); pushBy(object, Math.sign(ev.deltaY) * 0.12); object.userData.commit('move'); toSlider(); }, { passive: false });
-      const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'wide'; reset.dataset.place = 'reset';
-      reset.textContent = '↺ ' + translate('Back to start');
-      reset.addEventListener('click', ev => {
-        ev.stopPropagation();
-        const home = object.userData.home;
-        if (!home) return;
-        object.position.fromArray(home.pos); object.rotation.set(0, home.turn, 0);
-        object.userData.commit('all'); draw(); toSlider();
-      });
-      const tip = document.createElement('small');
-      tip.textContent = translate('Drag the ball to turn and tilt, or a ring to do only one. Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt.');
-      if (object.userData.canTurn) panel.append(ball);
-      panel.append(distance, reset, tip);
-      panel.addEventListener('pointerdown', ev => ev.stopPropagation());
-      panel.addEventListener('wheel', ev => ev.stopPropagation());
-      draw(); toSlider();
-      // below the button, kept on screen
-      document.body.append(panel); openPanel = panel;
-      const at = button.getBoundingClientRect(), w = panel.offsetWidth, h = panel.offsetHeight;
-      panel.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, at.right - w))) + 'px';
-      panel.style.top = Math.round(Math.max(8, Math.min(innerHeight - h - 8, at.bottom + 6))) + 'px';
-    });
-  }
   // the top-left corner turns the window, as the bottom-right one resizes it: drag sideways to turn it,
-  // up or down to tilt it (like dragging the gyroscope's ball)
+  // up or down to tilt it
   function turnCorner(object, active) {
     const grip = document.createElement('div'); grip.className = 'd3-turn'; grip.title = translate('Drag to turn and tilt');
     grip.textContent = '⟲'; object.element.append(grip);
@@ -353,7 +197,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   try { const s = JSON.parse(localStorage.getItem(TEAM_SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) Object.assign(team.element.style, { width: s.w + 'px', height: s.h + 'px' }); } catch { /* the default size */ }
   resizable(team.element, team.object, (s, p) => { team.baseY = p[1]; localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s)); localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
   // the bar moves the window: the bob must not fight the drag
-  team.dragging = () => document.body.classList.contains('cwin-dragging') || !!team.object.userData.wheeling;
+  team.dragging = () => document.body.classList.contains('cwin-dragging') || !!team.object.userData.settling;
   // ---- real chat windows in the scene ----
   // The chat panel (desk.js) and the chat windows (chatwin.js) float here, tilted like the Team window; full
   // screen they go back to the page. Slot 0 is the chat panel's, the chat windows take the next ones.
