@@ -35,6 +35,13 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       color:inherit; font:inherit; text-align:center; cursor:pointer; }
     .d3-place-panel button:hover { background:var(--mf-hot, rgba(255,255,255,.1)); border-color:var(--mf-hotline, var(--line)); }
     .d3-place-panel small { color:var(--mf-soft, var(--dim)); font-size:11px; }
+    /* the corner that turns a window in the scene (top left, over the title bar's icon) */
+    .d3-turn { display:none; }
+    .desktop-space .d3-turn { display:grid; place-items:center; position:absolute; left:0; top:0; width:22px; height:22px; z-index:8; cursor:grab; touch-action:none;
+      font:15px/1 "Segoe UI Symbol", "Segoe UI", sans-serif; color:#0b5d99; background:radial-gradient(circle at 35% 30%, #fff 0%, #bfe2f7 100%);
+      border:1px solid rgba(40,110,170,.45); border-radius:9px 0 9px 0; box-shadow:0 1px 3px rgba(10,40,80,.2); }
+    .desktop-space .d3-turn:hover, .desktop-space .d3-turn.drag { background:radial-gradient(circle at 35% 30%, #fff 0%, #8fd0f4 100%); }
+    .desktop-space .d3-turn.drag { cursor:grabbing; }
     /* the corner that resizes a window in the scene */
     .desktop-space .d3-grip { position:absolute; right:0; bottom:0; width:18px; height:18px; z-index:7; cursor:nwse-resize; touch-action:none;
       background:linear-gradient(135deg, transparent 50%, rgba(40,90,150,.45) 50%, rgba(40,90,150,.45) 58%, transparent 58%, transparent 70%, rgba(40,90,150,.45) 70%, rgba(40,90,150,.45) 78%, transparent 78%); }
@@ -162,6 +169,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       commit('move');
     }, { passive: false });
     placeButton(bar, object, active);
+    if (turned) turnCorner(object, active);
     bar.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('button') || !active()) return;
       e.preventDefault(); bar.setPointerCapture(e.pointerId);
@@ -303,6 +311,27 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       panel.style.top = Math.round(Math.max(8, Math.min(innerHeight - h - 8, at.bottom + 6))) + 'px';
     });
   }
+  // the top-left corner turns the window, as the bottom-right one resizes it: drag sideways to turn it,
+  // up or down to tilt it (like dragging the gyroscope's ball)
+  function turnCorner(object, active) {
+    const grip = document.createElement('div'); grip.className = 'd3-turn'; grip.title = translate('Drag to turn and tilt');
+    grip.textContent = '⟲'; object.element.append(grip);
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !active()) return;
+      e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
+      grip.classList.add('drag');
+      let lx = e.clientX, ly = e.clientY;
+      const move = m => {
+        turnBy(object, 'y', (m.clientX - lx) * 0.01); turnBy(object, 'x', (m.clientY - ly) * 0.01);
+        lx = m.clientX; ly = m.clientY;
+        object.userData.commit('turn');
+      };
+      const up = () => { grip.classList.remove('drag'); grip.removeEventListener('pointermove', move); };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up, { once: true });
+      grip.addEventListener('pointercancel', up, { once: true });
+    });
+  }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
   // the top: who you are and the brain, like the Team tab's card
   const intro = document.createElement('div'); intro.className = 'me-card';
@@ -328,7 +357,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   // ---- real chat windows in the scene ----
   // The chat panel (desk.js) and the chat windows (chatwin.js) float here, tilted like the Team window; full
   // screen they go back to the page. Slot 0 is the chat panel's, the chat windows take the next ones.
-  const SLOTS = [[2.6, 4.3, -1.0, -0.14], [8.6, 4.3, -2.6, -0.34], [-9.4, 4.3, -2.6, 0.36], [14.2, 4.3, -4.8, -0.5]];
+  const SLOTS = [[2.6, 4.3, -1.0, -0.14], [9.6, 4.3, -2.6, -0.34], [-9.4, 4.3, -2.6, 0.36], [14.2, 4.3, -4.8, -0.5]];
   const held = new Map(); // window element -> its CSS3DObject, while it is in the scene
   const objects = new WeakMap();
   // i: the window's turn among those in the scene (its default place); pos: where it was moved to, if it was;

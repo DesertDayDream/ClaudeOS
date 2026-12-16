@@ -1230,5 +1230,6 @@
  "Gyroscope: turn, tilt and move this window nearer or farther": "Giroscopio: gira, inclina y acerca o aleja esta ventana",
  "Gyroscope": "Giroscopio",
  "Distance": "Distancia",
- "Drag the ball to turn and tilt, or a ring to do only one. Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt.": "Arrastra la esfera para girar e inclinar, o un anillo para hacer solo una cosa. Sobre la barra de título: rueda para acercar o alejar, Shift + rueda para girar, Ctrl + rueda para inclinar."
+ "Drag the ball to turn and tilt, or a ring to do only one. Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt.": "Arrastra la esfera para girar e inclinar, o un anillo para hacer solo una cosa. Sobre la barra de título: rueda para acercar o alejar, Shift + rueda para girar, Ctrl + rueda para inclinar.",
+ "Drag to turn and tilt": "Arrastra para girar e inclinar"
 }
