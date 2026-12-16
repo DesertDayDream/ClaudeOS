@@ -11,18 +11,30 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
     .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock], .desktop-space .cwin.min .d3-grip { display:none; }
     /* ⇄ in the title bar and its panel: only in the scene */
-    .d3-place, .d3-place-panel { display:none; }
+    .d3-place { display:none; }
     .desktop-space .d3-place { display:inline-block; }
     .desktop-space .dc-bar .d3-place { height:18px; padding:0 6px; border:0; border-radius:5px; background:none; color:inherit; font:12px/18px inherit; font-family:inherit; cursor:pointer; }
     .desktop-space .d3-place:hover { background:var(--mf-hot, rgba(255,255,255,.12)); }
-    .desktop-space .d3-place-panel { display:grid; grid-template-columns:1fr 1fr; gap:4px; position:absolute; top:30px; right:8px; z-index:9; width:230px; padding:8px;
+    /* the gyroscope pops up flat on the screen beside its button, so it doesn't turn with the window it turns */
+    .d3-place-panel { display:flex; flex-direction:column; align-items:stretch; gap:6px; position:fixed; z-index:40; width:190px; padding:8px;
       background:var(--mf-pane, var(--panel)); color:var(--mf-ink, var(--text)); border:1px solid var(--mf-line, var(--line)); border-radius:6px;
       box-shadow:0 8px 24px rgba(10,40,80,.25); font:12px/1.3 "Segoe UI", Tahoma, system-ui, sans-serif; cursor:default; user-select:none; }
-    .desktop-space .d3-place-panel button { padding:5px 6px; border:1px solid var(--mf-line, var(--line)); border-radius:4px; background:var(--mf-strip, transparent);
-      color:inherit; font:inherit; text-align:left; cursor:pointer; }
-    .desktop-space .d3-place-panel button:hover { background:var(--mf-hot, rgba(255,255,255,.1)); border-color:var(--mf-hotline, var(--line)); }
-    .desktop-space .d3-place-panel .wide { grid-column:1 / -1; text-align:center; }
-    .desktop-space .d3-place-panel small { grid-column:1 / -1; color:var(--mf-soft, var(--dim)); font-size:11px; }
+    .d3-place-panel .gyro { width:140px; height:140px; align-self:center; cursor:grab; touch-action:none; }
+    .d3-place-panel .gyro.drag { cursor:grabbing; }
+    .gyro .g-ball { fill:url(#gyroShade); stroke:rgba(40,110,170,.45); stroke-width:1.5; }
+    .gyro .g-card { fill:rgba(42,167,232,.28); stroke:#1b8fd8; stroke-width:1.5; stroke-linejoin:round; }
+    .gyro .g-card.back { fill:rgba(120,140,160,.18); stroke-dasharray:4 3; }
+    .gyro .g-top { stroke:#0b5d99; stroke-width:4; stroke-linecap:round; }
+    .gyro .g-ring .hit { fill:none; stroke:transparent; stroke-width:12; }
+    .gyro .g-ring .line { fill:none; stroke-width:2.5; pointer-events:none; }
+    .gyro .g-turn .line { stroke:#2c9c4c; } .gyro .g-tilt .line { stroke:#d0487a; }
+    .gyro .g-ring:hover .line, .gyro[data-only=y] .g-turn .line, .gyro[data-only=x] .g-tilt .line { stroke-width:4.5; }
+    .d3-place-panel .g-dist { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--mf-soft, var(--dim)); }
+    .d3-place-panel .g-dist input { flex:1; min-width:0; }
+    .d3-place-panel button { padding:5px 6px; border:1px solid var(--mf-line, var(--line)); border-radius:4px; background:var(--mf-strip, transparent);
+      color:inherit; font:inherit; text-align:center; cursor:pointer; }
+    .d3-place-panel button:hover { background:var(--mf-hot, rgba(255,255,255,.1)); border-color:var(--mf-hotline, var(--line)); }
+    .d3-place-panel small { color:var(--mf-soft, var(--dim)); font-size:11px; }
     /* the corner that resizes a window in the scene */
     .desktop-space .d3-grip { position:absolute; right:0; bottom:0; width:18px; height:18px; z-index:7; cursor:nwse-resize; touch-action:none;
       background:linear-gradient(135deg, transparent 50%, rgba(40,90,150,.45) 50%, rgba(40,90,150,.45) 58%, transparent 58%, transparent 70%, rgba(40,90,150,.45) 70%, rgba(40,90,150,.45) 78%, transparent 78%); }
@@ -190,10 +202,13 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       grip.addEventListener('pointercancel', up, { once: true });
     });
   }
-  // ⇄ in a window's title bar: a little panel that does what the wheel does, for those without one (or who
-  // forget the keys). Hold a button to keep going. Back to start puts the window where it first stood.
-  const PLACE = [['nearer', '＋', 'Nearer'], ['farther', '－', 'Farther'], ['left', '◀', 'Face left'], ['right', '▶', 'Face right'],
-    ['back', '⤒', 'Lean back'], ['forward', '⤓', 'Lean forward']];
+  // ⇄ in a window's title bar opens a gyroscope: drag the ball to turn and tilt the window freely, or drag one
+  // of its rings to do only that (the level ring turns, the upright ring tilts); the little card inside shows
+  // the window's angle as you go. Below it a slider sets how far away it stands, and Back to start puts it
+  // where it first stood. The wheel shortcuts over the title bar still work.
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svg = (name, attrs = {}) => { const n = document.createElementNS(SVG, name); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const NEAR = 5, FAR = 70, card = new THREE.Vector3(), angle = new THREE.Euler(0, 0, 0, 'YXZ');
   let openPanel = null;
   const closePanel = () => { openPanel?.remove(); openPanel = null; };
   addEventListener('pointerdown', e => { if (openPanel && !openPanel.contains(e.target) && !e.target.closest('.d3-place')) closePanel(); }, true);
@@ -201,7 +216,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   function placeButton(bar, object, active) {
     const el = object.element;
     const button = document.createElement('button'); button.type = 'button'; button.className = 'd3-place';
-    button.textContent = '⇄'; button.title = translate('Place: nearer, farther, turn and tilt this window');
+    button.textContent = '⇄'; button.title = translate('Gyroscope: turn, tilt and move this window nearer or farther');
     // with the window's other buttons (they keep a press from starting a drag), else before the bar's fake ones
     const ctl = bar.querySelector('#asideCtl, .cwin-ctl');
     if (ctl) ctl.prepend(button); else bar.insertBefore(button, bar.querySelector('i'));
@@ -211,29 +226,60 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       closePanel();
       if (!active()) return;
       const panel = document.createElement('div'); panel.className = 'd3-place-panel'; panel.owner = object;
-      const act = {
-        nearer: () => { pushBy(object, -0.12); object.userData.commit('move'); },
-        farther: () => { pushBy(object, 0.12); object.userData.commit('move'); },
-        left: () => { turnBy(object, 'y', -0.06); object.userData.commit('turn'); },
-        right: () => { turnBy(object, 'y', 0.06); object.userData.commit('turn'); },
-        back: () => { turnBy(object, 'x', -0.06); object.userData.commit('turn'); },
-        forward: () => { turnBy(object, 'x', 0.06); object.userData.commit('turn'); },
+      // the ball: its outline, the level ring (turn), the upright ring (tilt) and the window's card
+      const C = 70, R = 58;
+      const ball = svg('svg', { viewBox: '0 0 140 140', class: 'gyro', role: 'img', 'aria-label': translate('Gyroscope') });
+      const defs = svg('defs'), grad = svg('radialGradient', { id: 'gyroShade', cx: '38%', cy: '32%', r: '75%' });
+      grad.append(svg('stop', { offset: '0%', 'stop-color': '#ffffff' }), svg('stop', { offset: '100%', 'stop-color': '#bfe2f7' }));
+      defs.append(grad);
+      const sphere = svg('circle', { cx: C, cy: C, r: R, class: 'g-ball' });
+      const cardFace = svg('polygon', { class: 'g-card' }), cardTop = svg('line', { class: 'g-top' });
+      const ring = (cls, rx, ry) => { const g = svg('g', { class: 'g-ring ' + cls }); g.append(svg('ellipse', { cx: C, cy: C, rx, ry, class: 'hit' }), svg('ellipse', { cx: C, cy: C, rx, ry, class: 'line' })); return g; };
+      const turnRing = ring('g-turn', R, 15), tiltRing = ring('g-tilt', 15, R);
+      ball.append(defs, sphere, cardFace, cardTop, turnRing, tiltRing);
+      const draw = () => {
+        angle.set(object.rotation.x, object.rotation.y, 0, 'YXZ');
+        const pts = [[-30, 21], [30, 21], [30, -21], [-30, -21]].map(([x, y]) => { card.set(x, y, 0).applyEuler(angle); return [C + card.x, C - card.y]; });
+        cardFace.setAttribute('points', pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' '));
+        // the card's top edge is drawn thicker, so you can tell back from forward; its back shows dashed
+        cardTop.setAttribute('x1', pts[3][0].toFixed(1)); cardTop.setAttribute('y1', pts[3][1].toFixed(1));
+        cardTop.setAttribute('x2', pts[2][0].toFixed(1)); cardTop.setAttribute('y2', pts[2][1].toFixed(1));
+        card.set(0, 0, 1).applyEuler(angle);
+        cardFace.classList.toggle('back', card.z < 0);
       };
-      for (const [key, icon, label] of PLACE) {
-        if (!object.userData.canTurn && !['nearer', 'farther'].includes(key)) continue;
-        const b = document.createElement('button'); b.type = 'button'; b.dataset.place = key;
-        b.textContent = icon + ' ' + translate(label);
-        // hold to repeat (the button keeps the pointer: the window, and the button with it, moves away under it)
-        let timer = 0;
-        const stop = () => { clearTimeout(timer); clearInterval(timer); };
-        b.addEventListener('pointerdown', ev => {
-          if (ev.button !== 0) return;
-          ev.preventDefault(); ev.stopPropagation(); b.setPointerCapture(ev.pointerId); act[key]();
-          timer = setTimeout(() => { timer = setInterval(act[key], 70); }, 350);
-        });
-        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, stop);
-        panel.append(b);
-      }
+      // drag: right turns the window to face right, down leans its top toward you; a ring does just its own
+      ball.addEventListener('pointerdown', ev => {
+        if (ev.button !== 0) return;
+        ev.preventDefault(); ev.stopPropagation(); ball.setPointerCapture(ev.pointerId);
+        const only = ev.target.closest('.g-turn') ? 'y' : ev.target.closest('.g-tilt') ? 'x' : '';
+        ball.dataset.only = only; ball.classList.add('drag');
+        let lx = ev.clientX, ly = ev.clientY;
+        const move = m => {
+          const dx = m.clientX - lx, dy = m.clientY - ly; lx = m.clientX; ly = m.clientY;
+          if (only !== 'x') turnBy(object, 'y', dx * 0.012);
+          if (only !== 'y') turnBy(object, 'x', dy * 0.012);
+          draw(); object.userData.commit('turn');
+        };
+        const up = () => { ball.classList.remove('drag'); delete ball.dataset.only; ball.removeEventListener('pointermove', move); };
+        ball.addEventListener('pointermove', move);
+        ball.addEventListener('pointerup', up, { once: true });
+        ball.addEventListener('pointercancel', up, { once: true });
+      });
+      // how far away: a slider (even steps feel even: it moves on a log scale)
+      const distance = document.createElement('label'); distance.className = 'g-dist';
+      const near = document.createElement('span'); near.textContent = translate('Nearer');
+      const far = document.createElement('span'); far.textContent = translate('Farther');
+      const slider = document.createElement('input'); slider.type = 'range'; slider.min = '0'; slider.max = '1000'; slider.dataset.place = 'distance';
+      slider.setAttribute('aria-label', translate('Distance'));
+      const toSlider = () => { const d = object.position.distanceTo(camera.position); slider.value = String(Math.round(1000 * Math.log(Math.max(NEAR, Math.min(FAR, d)) / NEAR) / Math.log(FAR / NEAR))); };
+      slider.addEventListener('input', () => {
+        const want = NEAR * Math.exp(Number(slider.value) / 1000 * Math.log(FAR / NEAR));
+        pushBy(object, Math.log(want / object.position.distanceTo(camera.position)));
+        object.userData.commit('move');
+      });
+      distance.append(near, slider, far);
+      // the wheel over the ball moves it nearer or farther too
+      ball.addEventListener('wheel', ev => { ev.preventDefault(); ev.stopPropagation(); pushBy(object, Math.sign(ev.deltaY) * 0.12); object.userData.commit('move'); toSlider(); }, { passive: false });
       const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'wide'; reset.dataset.place = 'reset';
       reset.textContent = '↺ ' + translate('Back to start');
       reset.addEventListener('click', ev => {
@@ -241,13 +287,20 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
         const home = object.userData.home;
         if (!home) return;
         object.position.fromArray(home.pos); object.rotation.set(0, home.turn, 0);
-        object.userData.commit('all');
+        object.userData.commit('all'); draw(); toSlider();
       });
       const tip = document.createElement('small');
-      tip.textContent = translate('Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt. Drag the corner to resize.');
-      panel.append(reset, tip);
+      tip.textContent = translate('Drag the ball to turn and tilt, or a ring to do only one. Over the title bar: scroll for nearer or farther, Shift + scroll to turn, Ctrl + scroll to tilt.');
+      if (object.userData.canTurn) panel.append(ball);
+      panel.append(distance, reset, tip);
       panel.addEventListener('pointerdown', ev => ev.stopPropagation());
-      el.append(panel); openPanel = panel;
+      panel.addEventListener('wheel', ev => ev.stopPropagation());
+      draw(); toSlider();
+      // below the button, kept on screen
+      document.body.append(panel); openPanel = panel;
+      const at = button.getBoundingClientRect(), w = panel.offsetWidth, h = panel.offsetHeight;
+      panel.style.left = Math.round(Math.max(8, Math.min(innerWidth - w - 8, at.right - w))) + 'px';
+      panel.style.top = Math.round(Math.max(8, Math.min(innerHeight - h - 8, at.bottom + 6))) + 'px';
     });
   }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
