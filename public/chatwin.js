@@ -17,7 +17,8 @@ function fit(r) {
 }
 // in the 3D view (desktop-scene.js) every window but a full-screen one floats in the scene, tilted like the
 // Team window, after the chat panel (which floats there too): no docking at the side there. Drag its bar to
-// move it, its bottom-right corner to resize it, its top-left corner to turn and tilt it (all remembered). Small screens keep it flat on the page.
+// move it, the wheel over its bar to bring it nearer or push it back, its bottom-right corner to resize it,
+// its top-left corner to turn and tilt it (all remembered). Small screens keep it flat on the page.
 const SIZE_3D = { w: 480, h: 660 };
 const desk3d = () => window.terminalosDesk3D && !root.classList.contains('solo-chat') && innerWidth > 760 ? window.terminalosDesk3D : null;
 function place(w) {

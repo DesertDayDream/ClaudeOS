@@ -82,7 +82,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     object.position.copy(start).addScaledVector(right, dx * k).addScaledVector(up, -dy * k);
     return object.position.toArray().map(n => +n.toFixed(3));
   }
-  // drag a window by its bar (not its buttons); done(position) when let go. Its top-left corner turns it
+  // drag a window by its bar (not its buttons); done(position) when let go (the wheel over it too, see pushBy). Its top-left corner turns it
   // about its upright axis (Y), up to ±80°, and tilts it back or forward (X), up to ±70°; turned([y, x]) once
   // it settles. Windows turn first, then tilt (Euler order YXZ).
   const TURN_MAX = 1.4, TILT_MAX = 1.2;
@@ -92,6 +92,22 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     else if (Array.isArray(turn) && turn.length === 2 && turn.every(Number.isFinite)) { object.rotation.y = turn[0]; object.rotation.x = turn[1]; }
     else return false;
     return true;
+  }
+  // the wheel over a window's title bar moves it nearer or farther (5 to 70 from the camera), by a factor of
+  // e^k in distance; the spot under the pointer stays under it: moving the window by (s - 1) × (that point -
+  // camera) keeps that point on the same line of sight, s times as far
+  const toward = new THREE.Vector3(), normal = new THREE.Vector3(), hit = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), plane = new THREE.Plane(), ndc = new THREE.Vector2();
+  function pushBy(object, k, x, y) {
+    camera.updateMatrixWorld();
+    const d = object.position.distanceTo(camera.position), next = Math.max(5, Math.min(70, d * Math.exp(k)));
+    const r = canvas.getBoundingClientRect();
+    ndc.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    plane.setFromNormalAndCoplanarPoint(normal.set(0, 0, 1).applyQuaternion(object.quaternion), object.position);
+    if (!ray.ray.intersectPlane(plane, hit)) hit.copy(object.position);
+    toward.copy(hit).sub(camera.position);
+    object.position.addScaledVector(toward, next / d - 1);
   }
   // turn about the upright axis ('y') or tilt ('x'), within the limits
   function turnBy(object, axis, step) {
@@ -117,6 +133,12 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     };
     object.userData.commit = commit; object.userData.canTurn = !!turned;
     if (turned) turnCorner(object, active);
+    bar.addEventListener('wheel', e => {
+      if (!active()) return;
+      e.preventDefault(); e.stopPropagation();
+      pushBy(object, Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) / 120 * 0.2, e.clientX, e.clientY);
+      commit('move');
+    }, { passive: false });
     bar.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('button') || !active()) return;
       e.preventDefault(); bar.setPointerCapture(e.pointerId);

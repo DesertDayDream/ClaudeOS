@@ -156,7 +156,8 @@ applyWin();
 // ---------- In the 3D view ----------
 // In the simple view on a wide screen the chat panel is not docked at the side: it floats in the 3D scene
 // (desktop-scene.js) like the Team window and the chat windows; drag its bar to move it, its bottom-right
-// corner to resize it, its top-left corner to turn and tilt it (all remembered).
+// corner to resize it, its top-left corner to turn and tilt it, the wheel over its bar to bring it nearer or
+// push it back (all remembered).
 // Full screen still fills the window; closed, 💬 Chat brings it back into the scene.
 var in3d = false; // (var: applyView, above, already calls place3d)
 function place3d() {
