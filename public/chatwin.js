@@ -3,14 +3,16 @@
 // in a frame), so two or more chats can be watched answering at once. Like the chat panel, it floats
 // (drag the title bar to move it, the corner to resize it) or docks: docked windows stand as columns on
 // the right, beside the docked chat panel. Minimize, full screen and close as well. Which chats are
-// open, where, and whether docked is remembered on this PC.
+// open, where, and whether docked is remembered on this PC. Hovering full screen offers snap layouts (snap.js):
+// a snapped window lies flat over that part of the window, even in the 3D view, until it's dragged away.
+import { snapMenu, snapRect, isZone } from '/snap.js';
 const KEY = 'claudeos.chatWindows';
 const MIN_W = 340, MIN_H = 260, GAP = 8;
 const root = document.documentElement;
 const wins = new Map(); // id -> { el, frame, rect, state: ''|'min'|'max', docked, dockedAt }
 let top = 40;
 
-const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0, pos3d: w.pos3d || null, size3d: w.size3d || null, turn3d: w.turn3d ?? null }))));
+const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0, pos3d: w.pos3d || null, size3d: w.size3d || null, turn3d: w.turn3d ?? null, snap: w.snap || null }))));
 function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
   return { x: Math.round(Math.max(80 - w, Math.min(r.x, innerWidth - 80))), y: Math.round(Math.max(0, Math.min(r.y, innerHeight - 30))), w: Math.round(w), h: Math.round(h) };
@@ -24,8 +26,8 @@ const desk3d = () => window.terminalosDesk3D && !root.classList.contains('solo-c
 function place(w) {
   w.rect = fit(w.rect);
   const d3 = desk3d();
-  if (d3 && w.state !== 'max') {
-    const floating = [...wins.values()].filter(x => x.state !== 'max');
+  if (d3 && w.state !== 'max' && !w.snap) {
+    const floating = [...wins.values()].filter(x => x.state !== 'max' && !x.snap);
     d3.adopt(w.el, Math.max(0, floating.indexOf(w)) + (root.classList.contains('chat-3d') ? 1 : 0), w.pos3d, p => { w.pos3d = p; save(); }, { resized: s => { w.size3d = s; save(); }, turn: w.turn3d, turned: a => { w.turn3d = a; save(); } });
     w.in3d = true;
     const size = w.size3d || SIZE_3D;
@@ -36,12 +38,15 @@ function place(w) {
   }
   w.el.classList.toggle('in3d', !!w.in3d);
   const d = w.docked && !w.in3d && w.dock;
-  if (!w.in3d) Object.assign(w.el.style, d
+  const sr = w.snap && !w.in3d && snapRect(w.snap);
+  if (sr) Object.assign(w.el.style, { left: sr.x + 'px', top: sr.y + 'px', width: sr.w + 'px', height: w.state === 'min' ? '' : sr.h + 'px' });
+  else if (!w.in3d) Object.assign(w.el.style, d
     ? { left: d.x + 'px', top: '16px', width: d.w + 'px', height: w.state === 'min' ? '' : `${innerHeight - 32}px` }
     : { left: w.rect.x + 'px', top: w.rect.y + 'px', width: w.rect.w + 'px', height: w.state === 'min' ? '' : w.rect.h + 'px' });
   w.el.classList.toggle('min', w.state === 'min');
   w.el.classList.toggle('max', w.state === 'max');
   w.el.classList.toggle('docked', !!w.docked && !w.in3d);
+  w.el.classList.toggle('snapped', !!sr);
   w.el.querySelector('[data-w="min"]').textContent = w.state === 'min' ? '▭' : '–';
   w.el.querySelector('[data-w="max"]').textContent = w.state === 'max' ? '❐' : '□';
   const dock = w.el.querySelector('[data-w="dock"]');
@@ -65,6 +70,7 @@ function layout() {
 const raise = w => { w.el.style.zIndex = String(++top); };
 function setDocked(w, on, at) {
   w.docked = on;
+  w.snap = null;
   if (on) w.dockedAt = Date.now();
   else if (at) w.rect = { ...w.rect, x: at.x - w.rect.w / 2, y: at.y - 10 };
   layout(); save();
@@ -86,6 +92,7 @@ function open(id, saved = null) {
     + `<iframe src="/?chat=${id}" title="${$t.a('Chat')}"></iframe><div class="cwin-grip" title="${$t.a('Drag to resize')}"></div>`;
   document.body.appendChild(el);
   const w = { el, frame: el.querySelector('iframe'), state: ['min', 'max'].includes(saved?.state) ? saved.state : '', docked: !!saved?.docked, dockedAt: Number(saved?.dockedAt) || 0, pos3d: Array.isArray(saved?.pos3d) ? saved.pos3d : null,
+    snap: isZone(saved?.snap) ? saved.snap : null,
     turn3d: Number.isFinite(saved?.turn3d) || (Array.isArray(saved?.turn3d) && saved.turn3d.length === 2 && saved.turn3d.every(Number.isFinite)) ? saved.turn3d : null,
     size3d: Number.isFinite(saved?.size3d?.w) && Number.isFinite(saved?.size3d?.h) ? { w: saved.size3d.w, h: saved.size3d.h } : null,
     rect: saved && Number.isFinite(saved.x) ? { x: saved.x, y: saved.y, w: saved.w, h: saved.h } : { x: innerWidth - 980 + n * 28, y: 70 + n * 28, w: 520, h: Math.min(680, innerHeight - 120) } };
@@ -100,6 +107,7 @@ function open(id, saved = null) {
     if (b.dataset.w === 'close') { if (w.in3d) window.terminalosDesk3D?.release(el); el.remove(); wins.delete(w.id); layout(); return save(); }
     if (b.dataset.w === 'new') return document.getElementById('newWindow')?.click();
     if (b.dataset.w === 'dock') return setDocked(w, !w.docked);
+    if (b.dataset.w === 'max') w.snap = null;
     w.state = w.state === b.dataset.w ? '' : b.dataset.w;
     place(w); save();
   });
@@ -111,12 +119,18 @@ function open(id, saved = null) {
     handle.setPointerCapture(e.pointerId);
     document.body.classList.add('cwin-dragging');
     const sx = e.clientX, sy = e.clientY;
-    let start = w.docked ? null : { ...w.rect };
+    let start = w.docked || w.snap ? null : { ...w.rect };
     const move = ev => {
       if (!start) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-        setDocked(w, false, { x: ev.clientX, y: ev.clientY });
-        start = { ...w.rect, x: w.rect.x - (ev.clientX - sx), y: w.rect.y - (ev.clientY - sy) };
+        if (w.snap) { // a snapped window comes loose where it lies (in the 3D view, back into the scene)
+          w.rect = snapRect(w.snap); w.snap = null;
+          if (desk3d()) { up(); layout(); return; }
+          start = { ...w.rect };
+        } else {
+          setDocked(w, false, { x: ev.clientX, y: ev.clientY });
+          start = { ...w.rect, x: w.rect.x - (ev.clientX - sx), y: w.rect.y - (ev.clientY - sy) };
+        }
       }
       apply(start, ev.clientX - sx, ev.clientY - sy); place(w);
     };
@@ -127,6 +141,7 @@ function open(id, saved = null) {
   });
   drag(el.querySelector('.cwin-bar'), (s, dx, dy) => { w.rect = { ...s, x: s.x + dx, y: s.y + dy }; });
   drag(el.querySelector('.cwin-grip'), (s, dx, dy) => { w.rect = { ...s, w: s.w + dx, h: s.h + dy }; });
+  snapMenu(el.querySelector('[data-w="max"]'), z => { w.snap = z; w.state = ''; w.docked = false; layout(); raise(w); save(); });
   // double-click the bar: dock or pop out, as on the chat panel
   el.querySelector('.cwin-bar').addEventListener('dblclick', e => { if (!e.target.closest('.cwin-ctl') && !w.in3d) setDocked(w, !w.docked); });
 }

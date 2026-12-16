@@ -1,5 +1,6 @@
 import { events } from '/events.js';
 import { previewPage } from '/preview.js';
+import { snapMenu, snapRect, isZone } from '/snap.js';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -49,6 +50,12 @@ const WIN_KEY = 'claudeos.chatWindow';
 const MIN_W = 320, MIN_H = 260;
 let win = null; // { x, y, w, h } while floating
 try { win = JSON.parse(localStorage.getItem(WIN_KEY) || 'null'); } catch { win = null; }
+// snapped (hover full screen, snap.js): a zone of the window; the panel lies flat there, even in the 3D view
+const SNAP_KEY = 'claudeos.chatSnap';
+var snap = null; // (var: applyView, below, already reads it through place3d)
+try { snap = JSON.parse(localStorage.getItem(SNAP_KEY) || 'null'); } catch { snap = null; }
+if (!isZone(snap) || root.classList.contains('solo-chat')) snap = null;
+const saveSnap = () => { if (snap) localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); else localStorage.removeItem(SNAP_KEY); };
 const narrow = () => innerWidth <= 760;
 function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16));
@@ -59,22 +66,24 @@ function fit(r) {
   return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 }
 function applyWin() {
-  const on = !!win;
+  const on = !!win || !!snap;
   root.classList.toggle('chat-float', on);
+  root.classList.toggle('chat-snap', !!snap);
   popBtn.textContent = on ? $t('⇥ Dock') : $t('⧉ Pop out');
   popBtn.title = on ? $t('Put the chat back on the side') : $t('Pop the chat out into a window you can move and resize');
   if (!on) return;
-  win = fit(win);
-  for (const k of ['x', 'y', 'w', 'h']) root.style.setProperty(`--win-${k}`, `${win[k]}px`);
+  const box = snap ? snapRect(snap) : (win = fit(win));
+  for (const k of ['x', 'y', 'w', 'h']) root.style.setProperty(`--win-${k}`, `${box[k]}px`);
 }
 const saveWin = () => { if (win) localStorage.setItem(WIN_KEY, JSON.stringify(win)); else localStorage.removeItem(WIN_KEY); };
 function popOut(at) {
   const r = aside.getBoundingClientRect();
   const w = Math.min(r.width || 420, 520), h = Math.min(r.height || 600, Math.max(MIN_H, innerHeight - 160));
+  snap = null; saveSnap();
   win = at ? { x: at.x - w / 2, y: at.y - 10, w, h } : { x: (innerWidth - w) / 2, y: Math.max(16, (innerHeight - h) / 2), w, h };
   applyWin(); saveWin();
 }
-function dock() { win = null; applyWin(); saveWin(); }
+function dock() { win = null; snap = null; saveSnap(); applyWin(); saveWin(); place3d(); }
 popBtn.addEventListener('click', () => (win ? dock() : popOut()));
 // the bar's buttons are buttons, not a place to grab the window
 document.getElementById('asideCtl').addEventListener('pointerdown', e => e.stopPropagation());
@@ -84,12 +93,19 @@ bar.addEventListener('pointerdown', e => {
   e.preventDefault();
   bar.setPointerCapture(e.pointerId);
   const sx = e.clientX, sy = e.clientY;
-  let start = win && { ...win };
+  let start = win && !snap && { ...win };
   const move = ev => {
     if (!start) { // docked: pop out once the pointer has really moved
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-      popOut({ x: ev.clientX, y: ev.clientY });
-      start = { ...win, x: win.x - (ev.clientX - sx), y: win.y - (ev.clientY - sy) };
+      if (snap) { // snapped: it comes loose where it lies (in the 3D view, back into the scene)
+        win = snapRect(snap); snap = null; saveSnap(); applyWin();
+        place3d();
+        if (in3d) { up(); return; }
+        start = { ...win };
+      } else {
+        popOut({ x: ev.clientX, y: ev.clientY });
+        start = { ...win, x: win.x - (ev.clientX - sx), y: win.y - (ev.clientY - sy) };
+      }
     }
     bar.classList.add('drag');
     win = { ...start, x: start.x + ev.clientX - sx, y: start.y + ev.clientY - sy };
@@ -122,7 +138,9 @@ function applyView() {
 }
 const setView = v => { view = view === v ? '' : v; applyView(); };
 minBtn.addEventListener('click', () => setView('min'));
-maxBtn.addEventListener('click', () => setView('max'));
+maxBtn.addEventListener('click', () => { if (snap) { snap = null; saveSnap(); applyWin(); } setView('max'); });
+// hovering full screen offers the snap layouts; a zone puts the chat there, flat, at that size
+snapMenu(maxBtn, z => { snap = z; saveSnap(); view = ''; applyWin(); applyView(); }, () => !narrow() && !root.classList.contains('solo-chat'));
 closeBtn.addEventListener('click', () => setView('closed'));
 reopenBtn.addEventListener('click', () => { view = ''; applyView(); document.getElementById('input')?.focus(); });
 // a minimized chat opens again from a click on its title bar
@@ -131,6 +149,7 @@ applyView();
 // edges and corners resize the floating window
 for (const edge of aside.querySelectorAll('.win-edge')) {
   edge.addEventListener('pointerdown', e => {
+    if (snap && e.button === 0) { win = snapRect(snap); snap = null; saveSnap(); applyWin(); }
     if (!win || e.button !== 0) return;
     e.preventDefault();
     edge.setPointerCapture(e.pointerId);
@@ -150,7 +169,7 @@ for (const edge of aside.querySelectorAll('.win-edge')) {
     edge.addEventListener('pointercancel', up, { once: true });
   });
 }
-addEventListener('resize', () => { if (win) applyWin(); place3d(); });
+addEventListener('resize', () => { if (win || snap) applyWin(); place3d(); });
 applyWin();
 
 // ---------- In the 3D view ----------
@@ -167,7 +186,7 @@ function place3d() {
   let size = { w: 500, h: 680 };
   try { const s = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) size = s; } catch { /* the default size */ }
   const d3 = window.terminalosDesk3D;
-  const want = !!d3 && !root.classList.contains('solo-chat') && root.dataset.view === 'simple' && !narrow() && view !== 'max' && view !== 'closed';
+  const want = !!d3 && !root.classList.contains('solo-chat') && root.dataset.view === 'simple' && !narrow() && view !== 'max' && view !== 'closed' && !snap;
   if (want) {
     let pos = null;
     try { pos = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { pos = null; }
