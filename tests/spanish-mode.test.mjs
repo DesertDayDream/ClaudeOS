@@ -71,12 +71,30 @@ test('every $t() string in the page has a Spanish entry', () => {
   const missing = [];
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.js') && f !== 'i18n.js')) {
     const src = fs.readFileSync(new URL(f, dir), 'utf8');
-    for (const m of src.matchAll(/\$t(?:\.[ha])?\('((?:[^'\\]|\\.)*)'/g)) {
+    // $t(…) in the page, translate(…) in the 3D scene (desktop-scene.js)
+    for (const m of src.matchAll(/(?:\$t(?:\.[ha])?|\btranslate)\('((?:[^'\\]|\\.)*)'/g)) {
       const key = m[1].replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c));
       if (!(key in messages)) missing.push(`${f}: ${key}`);
     }
   }
   assert.deepEqual(missing, []);
+});
+
+// the static page: every text and label the server would swap (i18n.mjs localizeHtml) needs an entry, so a new
+// button can't ship in English only (names that stay the same are in the catalog as themselves)
+test('every text and label in the static page has a Spanish entry', () => {
+  const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', '#39': "'" };
+  const decode = s => s.replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => ENT[e] ?? (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : m));
+  const key = s => decode(s).replace(/\s+/g, ' ').trim();
+  const missing = new Set();
+  html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>)/i).forEach((part, i) => {
+    if (i % 2) return;
+    const texts = [...part.matchAll(/>([^<>]+)</g)].map(m => m[1])
+      .concat([...part.matchAll(/\b(?:title|placeholder|aria-label|data-tip|alt)="([^"<>]*)"/g)].map(m => m[1]));
+    for (const t of texts.map(key)) if (/[A-Za-z]/.test(t) && !(t in messages)) missing.add(t);
+  });
+  assert.deepEqual([...missing], []);
 });
 
 test('the server translates the static page once and hands over the catalog', async () => {

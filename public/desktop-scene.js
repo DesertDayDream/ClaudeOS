@@ -84,8 +84,8 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     const icon = document.createElement('span'); icon.className = 'wicon'; icon.setAttribute('aria-hidden', 'true');
     const name = document.createElement('b'); name.textContent = translate(title);
     const ctl = document.createElement('span'); ctl.className = 'dc-ctl';
-    for (const [w, text, tip] of [['min', '–', 'Minimize: fold the window down to its title bar'], ['max', '□', 'Full screen: the window fills the whole screen'], ['close', '✕', 'Close this window']]) {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'wc' + (w === 'close' ? ' close' : ''); b.dataset.w = w; b.textContent = text; b.title = translate(tip);
+    for (const [w, text, tip] of [['min', '–', translate('Minimize: fold the window down to its title bar')], ['max', '□', translate('Full screen: the window fills the whole screen')], ['close', '✕', translate('Close this window')]]) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'wc' + (w === 'close' ? ' close' : ''); b.dataset.w = w; b.textContent = text; b.title = tip;
       ctl.append(b);
     }
     bar.append(icon, name, ctl); element.append(bar);
