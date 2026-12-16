@@ -72,9 +72,31 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     object.position.copy(start).addScaledVector(right, dx * k).addScaledVector(up, -dy * k);
     return object.position.toArray().map(n => +n.toFixed(3));
   }
-  // drag a window by its bar (not its buttons); done(position) when let go
+  // drag a window by its bar (not its buttons); done(position) when let go. The wheel over the bar moves it
+  // nearer or farther from the camera, the spot under the pointer staying under it; done once it settles.
+  const toward = new THREE.Vector3(), normal = new THREE.Vector3(), hit = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), plane = new THREE.Plane(), ndc = new THREE.Vector2();
   function draggable(bar, object, done, active = () => true) {
     bar.style.cursor = 'grab'; bar.style.touchAction = 'none';
+    let settle = 0;
+    bar.addEventListener('wheel', e => {
+      if (!active()) return;
+      e.preventDefault(); e.stopPropagation();
+      camera.updateMatrixWorld();
+      const d = object.position.distanceTo(camera.position), next = Math.max(5, Math.min(70, d * Math.exp(Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) / 600)));
+      // where the pointer meets the window's plane (its centre if it misses); moving the window by
+      // (s - 1) × (that point - camera) keeps that point on the same line of sight, s times as far
+      const r = canvas.getBoundingClientRect();
+      ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      plane.setFromNormalAndCoplanarPoint(normal.set(0, 0, 1).applyQuaternion(object.quaternion), object.position);
+      if (!ray.ray.intersectPlane(plane, hit)) hit.copy(object.position);
+      toward.copy(hit).sub(camera.position);
+      object.position.addScaledVector(toward, next / d - 1);
+      // (the Team window's bob waits meanwhile; not the page-wide dragging flag, which re-lays out the chat windows)
+      clearTimeout(settle); object.userData.wheeling = true;
+      settle = setTimeout(() => { object.userData.wheeling = false; done(object.position.toArray().map(n => +n.toFixed(3))); }, 250);
+    }, { passive: false });
     bar.addEventListener('pointerdown', e => {
       if (e.button !== 0 || e.target.closest('button') || !active()) return;
       e.preventDefault(); bar.setPointerCapture(e.pointerId);
@@ -133,7 +155,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   try { const s = JSON.parse(localStorage.getItem(TEAM_SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) Object.assign(team.element.style, { width: s.w + 'px', height: s.h + 'px' }); } catch { /* the default size */ }
   resizable(team.element, team.object, (s, p) => { team.baseY = p[1]; localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s)); localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
   // the bar moves the window: the bob must not fight the drag
-  team.dragging = () => document.body.classList.contains('cwin-dragging');
+  team.dragging = () => document.body.classList.contains('cwin-dragging') || !!team.object.userData.wheeling;
   // ---- real chat windows in the scene ----
   // The chat panel (desk.js) and the chat windows (chatwin.js) float here, tilted like the Team window; full
   // screen they go back to the page. Slot 0 is the chat panel's, the chat windows take the next ones.
