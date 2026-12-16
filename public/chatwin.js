@@ -78,7 +78,7 @@ function open(id, saved = null) {
   el.className = 'cwin';
   // the same title bar as the chat panel's
   el.innerHTML = `<div class="cwin-bar"><span class="wicon" aria-hidden="true"></span><b>${$t.h('Manager - Conversation')}</b><span class="cwin-ctl">`
-    + `<button type="button" data-w="new" title="${$t.a('Open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time')}">${$t.h('⧉ New window')}</button>`
+    + `<button type="button" data-w="new" aria-label="${$t.a('New window')}" title="${$t.a('New window: open a new chat in a window of its own inside TerminalOS, to watch two chats answer at the same time')}">+</button>`
     + `<button type="button" data-w="dock"></button>`
     + `<button type="button" class="wc" data-w="min" title="${$t.a('Minimize: fold the chat down to its title bar')}">–</button>`
     + `<button type="button" class="wc" data-w="max" title="${$t.a('Full screen: the chat fills the whole window')}">□</button>`
