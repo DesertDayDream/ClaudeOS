@@ -10,7 +10,7 @@ const root = document.documentElement;
 const wins = new Map(); // id -> { el, frame, rect, state: ''|'min'|'max', docked, dockedAt }
 let top = 40;
 
-const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0, pos3d: w.pos3d || null, size3d: w.size3d || null, turn3d: Number.isFinite(w.turn3d) ? w.turn3d : null }))));
+const save = () => localStorage.setItem(KEY, JSON.stringify([...wins.entries()].map(([id, w]) => ({ id, ...w.rect, state: w.state, docked: !!w.docked, dockedAt: w.dockedAt || 0, pos3d: w.pos3d || null, size3d: w.size3d || null, turn3d: w.turn3d ?? null }))));
 function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
   return { x: Math.round(Math.max(80 - w, Math.min(r.x, innerWidth - 80))), y: Math.round(Math.max(0, Math.min(r.y, innerHeight - 30))), w: Math.round(w), h: Math.round(h) };
@@ -18,7 +18,7 @@ function fit(r) {
 // in the 3D view (desktop-scene.js) every window but a full-screen one floats in the scene, tilted like the
 // Team window, after the chat panel (which floats there too): no docking at the side there. Drag its bar to
 // move it, its corner to resize it, the wheel over its bar to push it back or bring it near, Shift + wheel
-// to turn it (all remembered). Small screens keep it flat on the page.
+// to turn it, Alt + wheel to tilt it (all remembered). Small screens keep it flat on the page.
 const SIZE_3D = { w: 480, h: 660 };
 const desk3d = () => window.terminalosDesk3D && !root.classList.contains('solo-chat') && innerWidth > 760 ? window.terminalosDesk3D : null;
 function place(w) {
@@ -86,7 +86,7 @@ function open(id, saved = null) {
     + `<iframe src="/?chat=${id}" title="${$t.a('Chat')}"></iframe><div class="cwin-grip" title="${$t.a('Drag to resize')}"></div>`;
   document.body.appendChild(el);
   const w = { el, frame: el.querySelector('iframe'), state: ['min', 'max'].includes(saved?.state) ? saved.state : '', docked: !!saved?.docked, dockedAt: Number(saved?.dockedAt) || 0, pos3d: Array.isArray(saved?.pos3d) ? saved.pos3d : null,
-    turn3d: Number.isFinite(saved?.turn3d) ? saved.turn3d : null,
+    turn3d: Number.isFinite(saved?.turn3d) || (Array.isArray(saved?.turn3d) && saved.turn3d.length === 2 && saved.turn3d.every(Number.isFinite)) ? saved.turn3d : null,
     size3d: Number.isFinite(saved?.size3d?.w) && Number.isFinite(saved?.size3d?.h) ? { w: saved.size3d.w, h: saved.size3d.h } : null,
     rect: saved && Number.isFinite(saved.x) ? { x: saved.x, y: saved.y, w: saved.w, h: saved.h } : { x: innerWidth - 980 + n * 28, y: 70 + n * 28, w: 520, h: Math.min(680, innerHeight - 120) } };
   wins.set(id, w);
