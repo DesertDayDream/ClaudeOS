@@ -155,18 +155,21 @@ applyWin();
 
 // ---------- In the 3D view ----------
 // In the simple view on a wide screen the chat panel is not docked at the side: it floats in the 3D scene
-// (desktop-scene.js) like the Team window and the chat windows; drag its bar to move it (remembered).
+// (desktop-scene.js) like the Team window and the chat windows; drag its bar to move it and its corner to
+// resize it (both remembered).
 // Full screen still fills the window; closed, 💬 Chat brings it back into the scene.
 var in3d = false; // (var: applyView, above, already calls place3d)
 function place3d() {
-  const POS_KEY = 'claudeos.chat3d', SIZE_3D = { w: 500, h: 680 };
+  const POS_KEY = 'claudeos.chat3d', SIZE_KEY = 'claudeos.chat3dSize';
+  let size = { w: 500, h: 680 };
+  try { const s = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) size = s; } catch { /* the default size */ }
   const d3 = window.terminalosDesk3D;
   const want = !!d3 && !root.classList.contains('solo-chat') && root.dataset.view === 'simple' && !narrow() && view !== 'max' && view !== 'closed';
   if (want) {
     let pos = null;
     try { pos = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { pos = null; }
-    d3.adopt(aside, 0, pos, p => localStorage.setItem(POS_KEY, JSON.stringify(p)), { bar, selectable: true });
-    Object.assign(aside.style, { top: 'auto', left: 'auto', right: 'auto', bottom: 'auto', maxWidth: 'none', width: SIZE_3D.w + 'px', height: view === 'min' ? 'auto' : SIZE_3D.h + 'px' });
+    d3.adopt(aside, 0, pos, p => localStorage.setItem(POS_KEY, JSON.stringify(p)), { bar, selectable: true, resized: s => localStorage.setItem(SIZE_KEY, JSON.stringify(s)) });
+    Object.assign(aside.style, { top: 'auto', left: 'auto', right: 'auto', bottom: 'auto', maxWidth: 'none', width: size.w + 'px', height: view === 'min' ? 'auto' : size.h + 'px' });
   } else if (in3d) {
     d3?.release(aside);
     for (const k of ['top', 'left', 'right', 'bottom', 'maxWidth', 'width', 'height']) aside.style[k] = '';

@@ -9,7 +9,11 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-space { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
     .solo-chat .desktop-space { display:none; }
     .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
-    .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock] { display:none; }
+    .desktop-space .cwin.in3d .cwin-grip, .desktop-space .cwin.in3d [data-w=dock], .desktop-space .cwin.min .d3-grip { display:none; }
+    /* the corner that resizes a window in the scene */
+    .desktop-space .d3-grip { position:absolute; right:0; bottom:0; width:18px; height:18px; z-index:7; cursor:nwse-resize; touch-action:none;
+      background:linear-gradient(135deg, transparent 50%, rgba(40,90,150,.45) 50%, rgba(40,90,150,.45) 58%, transparent 58%, transparent 70%, rgba(40,90,150,.45) 70%, rgba(40,90,150,.45) 78%, transparent 78%); }
+    .desktop-space .d3-grip:hover { background-color:rgba(42,167,232,.18); border-radius:0 0 8px 0; }
     .desktop-space > div > aside { box-shadow:0 22px 55px rgba(4,25,47,.35); }
     .desktop-card { width:350px; height:490px; display:flex; flex-direction:column; overflow:hidden; pointer-events:auto;
       border-radius:9px; color:var(--mf-ink, var(--text)); font:13px/1.4 "Segoe UI", Tahoma, system-ui, sans-serif; backface-visibility:hidden; }
@@ -84,6 +88,33 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       bar.addEventListener('pointercancel', up, { once: true });
     });
   }
+  // drag a window's corner to resize it (in its own pixels, so the corner follows the pointer: it grows to the
+  // right and down while the top-left stays put); done(size, position) when let go
+  const MIN = { w: 300, h: 240 }, axisX = new THREE.Vector3(), axisY = new THREE.Vector3();
+  function resizable(el, object, done, active = () => true) {
+    const grip = document.createElement('div'); grip.className = 'd3-grip'; grip.title = translate('Drag to resize'); el.append(grip);
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !active()) return;
+      e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
+      document.body.classList.add('cwin-dragging');
+      camera.updateMatrixWorld();
+      // element pixels per screen pixel at the window's distance
+      const f = 2 * camera.position.distanceTo(object.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.max(1, canvas.clientHeight) / object.scale.x;
+      axisX.set(1, 0, 0).applyQuaternion(object.quaternion); axisY.set(0, 1, 0).applyQuaternion(object.quaternion);
+      const sw = el.offsetWidth, sh = el.offsetHeight, sx = e.clientX, sy = e.clientY, start = object.position.clone();
+      let size = null;
+      const move = ev => {
+        size = { w: Math.round(Math.max(MIN.w, Math.min(1600, sw + (ev.clientX - sx) * f))), h: Math.round(Math.max(MIN.h, Math.min(1200, sh + (ev.clientY - sy) * f))) };
+        el.style.width = size.w + 'px'; el.style.height = size.h + 'px';
+        // the element is centred on its position: shift it by half the growth so the top-left corner stays
+        object.position.copy(start).addScaledVector(axisX, (size.w - sw) / 2 * object.scale.x).addScaledVector(axisY, -(size.h - sh) / 2 * object.scale.y);
+      };
+      const up = () => { document.body.classList.remove('cwin-dragging'); grip.removeEventListener('pointermove', move); if (size) done(size, object.position.toArray().map(n => +n.toFixed(3))); };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', up, { once: true });
+      grip.addEventListener('pointercancel', up, { once: true });
+    });
+  }
   const team = makePanel('desktop-team', 'Team - Contacts', [-3.1, 3.5, -0.7], 0.16);
   // the top: who you are and the brain, like the Team tab's card
   const intro = document.createElement('div'); intro.className = 'me-card';
@@ -98,6 +129,9 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   team.element.append(intro, list, footer);
   try { const p = JSON.parse(localStorage.getItem(TEAM_KEY) || 'null'); if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) { team.object.position.fromArray(p); team.baseY = p[1]; } } catch { /* the default place */ }
   draggable(team.element.querySelector('.dc-bar'), team.object, p => { team.baseY = p[1]; localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
+  const TEAM_SIZE_KEY = 'claudeos.team3dSize';
+  try { const s = JSON.parse(localStorage.getItem(TEAM_SIZE_KEY) || 'null'); if (s && Number.isFinite(s.w) && Number.isFinite(s.h)) Object.assign(team.element.style, { width: s.w + 'px', height: s.h + 'px' }); } catch { /* the default size */ }
+  resizable(team.element, team.object, (s, p) => { team.baseY = p[1]; localStorage.setItem(TEAM_SIZE_KEY, JSON.stringify(s)); localStorage.setItem(TEAM_KEY, JSON.stringify(p)); });
   // the bar moves the window: the bob must not fight the drag
   team.dragging = () => document.body.classList.contains('cwin-dragging');
   // ---- real chat windows in the scene ----
@@ -108,14 +142,17 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const objects = new WeakMap();
   // i: the window's turn among those in the scene (its default place); pos: where it was moved to, if it was;
   // moved(pos) is told where it is let go
-  // bar: what drags it (a chat window's title bar unless told); selectable: its text can be selected (the chat panel)
-  function adopt(el, i, pos, moved, { bar = el.querySelector('.cwin-bar'), selectable = false } = {}) {
+  // bar: what drags it (a chat window's title bar unless told); selectable: its text can be selected (the chat panel);
+  // resized(size): told its new size when its corner is let go (its place is told to moved as well)
+  function adopt(el, i, pos, moved, { bar = el.querySelector('.cwin-bar'), selectable = false, resized = null } = {}) {
     // one 3D object per window, made once (so its bar gets one drag handler, live only while in the scene)
     let object = objects.get(el);
     if (!object) {
       object = new CSS3DObject(el); object.scale.setScalar(0.012); objects.set(el, object);
       draggable(bar, object, p => object.userData.moved?.(p), () => held.get(el) === object);
+      resizable(el, object, (s, p) => { object.userData.resized?.(s); object.userData.moved?.(p); }, () => held.get(el) === object);
     }
+    object.userData.resized = resized;
     // back in the scene: the renderer only rewrites a transform that changed, so put back the one it last set
     if (!held.has(el)) { Object.assign(el.style, { position: 'absolute', pointerEvents: 'auto', userSelect: selectable ? '' : 'none', transform: object.userData.transform || '' }); panels.add(object); held.set(el, object); }
     else if (selectable) el.style.userSelect = '';
