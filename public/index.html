@@ -430,6 +430,7 @@
   #toolsMenu { position: absolute; z-index: 7; top: 40px; right: 10px; width: 270px; background: #141829; border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
   #toolsMenu[hidden] { display: none; }
   .brainpick.gear { margin-left: 6px; padding-left: 10px; padding-right: 10px; position: relative; }
+  :root:not([data-view="simple"]) #resetViewBtn, :root.solo-chat #resetViewBtn { display: none; }
   .brainpick.gear.ping::after { content: ""; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
   #settingsMenu { position: absolute; z-index: 8; top: calc(100% + 6px); left: 0; width: 320px; background: #141829; border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); }
   #settingsMenu[hidden] { display: none; }
@@ -1318,6 +1319,7 @@
     <div class="menu" id="brainMenu" hidden></div>
     <button class="brainpick gear" id="settingsBtn" title="Settings: own window, hotkey, notifications, updates and rollback, start at login">⚙</button>
     <div id="settingsMenu" hidden></div>
+    <button type="button" class="brainpick gear" id="resetViewBtn" title="Reset view: put the camera and every window in the 3D view back where they start">⟲ Reset view</button>
   </div>
   <div id="opsControls"><button class="btn" id="opsChatToggle" aria-expanded="false">Open chat</button></div>
   <div class="stats">

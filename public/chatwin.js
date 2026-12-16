@@ -163,6 +163,11 @@ addEventListener('message', e => {
 });
 document.addEventListener('terminalos:chat-window', e => open(e.detail.id));
 document.addEventListener('terminalos:desk3d', () => layout());
+// ⟲ Reset view: back to the default place, angle and size in the scene, unsnapped
+document.addEventListener('terminalos:desk3d-reset', () => {
+  for (const w of wins.values()) { w.pos3d = null; w.turn3d = null; w.size3d = null; w.snap = null; if (w.state === 'max') w.state = ''; }
+  layout(); save();
+});
 
 if (!root.classList.contains('solo-chat')) {
   // docked windows follow the chat panel: its width, popping out, docking, closing, and the window's size

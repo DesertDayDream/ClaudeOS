@@ -408,7 +408,16 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   }
   // carry on a drag begun on the page (pointer event ev) in the scene, for a window that just came into it
   const grab = (el, ev) => held.get(el)?.userData.grab?.(ev);
-  window.terminalosDesk3D = { adopt, release, fromScreen, grab };
+  // every window back to its default place, angle and size: the Team window here, the others where they live
+  function reset() {
+    team.object.position.fromArray(team.object.userData.home.pos); team.baseY = team.object.userData.home.pos[1];
+    team.object.rotation.set(0, team.object.userData.home.turn, 0);
+    team.element.style.width = ''; team.element.style.height = '';
+    for (const k of [TEAM_KEY, TEAM_TURN_KEY, TEAM_SIZE_KEY]) localStorage.removeItem(k);
+    teamSnap = null; if (teamView !== 'closed') teamView = ''; applyTeamView();
+    document.dispatchEvent(new Event('terminalos:desk3d-reset'));
+  }
+  window.terminalosDesk3D = { adopt, release, fromScreen, grab, reset };
   document.dispatchEvent(new Event('terminalos:desk3d'));
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const landscape = new THREE.Group(); scene.add(landscape);

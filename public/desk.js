@@ -207,6 +207,13 @@ function place3d() {
   if (in3d !== want) { in3d = want; root.classList.toggle('chat-3d', want); }
 }
 document.addEventListener('terminalos:desk3d', place3d);
+// ⟲ Reset view: the chat back to its default place, angle and size in the scene, unsnapped
+document.addEventListener('terminalos:desk3d-reset', () => {
+  for (const k of ['claudeos.chat3d', 'claudeos.chat3dTurn', 'claudeos.chat3dSize']) localStorage.removeItem(k);
+  if (snap) { snap = null; saveSnap(); applyWin(); }
+  if (view === 'max') view = '';
+  applyView();
+});
 new MutationObserver(place3d).observe(root, { attributes: true, attributeFilter: ['data-view'] });
 place3d();
 

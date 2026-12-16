@@ -522,6 +522,13 @@ function layoutEmployees() {
   layoutTimeline();
 }
 canvas.addEventListener('wheel', () => { userMoved = true; }, { passive: true });
+// ⟲ Reset view (by the title): the camera back to where it starts, and every window in the scene back to its
+// own place, angle and size (the Team window here, the chat panel and chat windows on terminalos:desk3d-reset)
+document.getElementById('resetViewBtn')?.addEventListener('click', () => {
+  userMoved = false;
+  resize(); controls.update();
+  window.terminalosDesk3D?.reset();
+});
 
 let agentInfo = [];
 const agentLabel = id => agentInfo.find(a => a.id === id)?.name || (id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : id);
