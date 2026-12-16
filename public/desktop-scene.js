@@ -5,9 +5,11 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const style = document.createElement('style');
   style.textContent = `
     /* the floating windows wear the chat panel's Messenger look: its colours (index.html shares the
-       --mf-* variables with .desktop-card), title bar, contact rows, "To:" line, message pane and status line */
+       --mf-* variables with .desktop-card), title bar, contact rows and status line */
     .desktop-space { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
     .solo-chat .desktop-space { display:none; }
+    .desktop-space .cwin.in3d { box-shadow:0 22px 55px rgba(4,25,47,.35); }
+    .desktop-space .cwin.in3d .cwin-grip { display:none; }
     .desktop-card { width:350px; height:490px; display:flex; flex-direction:column; overflow:hidden; pointer-events:auto;
       border-radius:9px; color:var(--mf-ink, var(--text)); font:13px/1.4 "Segoe UI", Tahoma, system-ui, sans-serif; backface-visibility:hidden; }
     .desktop-card .dc-bar { flex:none; display:flex; align-items:center; gap:7px; height:28px; padding:0 10px; font-size:12px;
@@ -32,21 +34,6 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
     .desktop-card .dc-status small { flex:1; min-width:0; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .desktop-card button.dc-status { width:100%; font-family:inherit; text-align:left; border:0; border-top:1px solid var(--mf-line); cursor:pointer; }
     .desktop-card button.dc-status:hover { background:var(--mf-hot); color:var(--mf-ink); }
-    .desktop-card.desktop-conversation { width:430px; height:350px; }
-    .desktop-card .dc-to { flex:none; display:flex; align-items:center; gap:10px; padding:4px 12px; font-size:12px; line-height:1.35;
-      background:var(--mf-strip); border-bottom:1px solid var(--mf-line); }
-    .desktop-card .dc-to .dp { width:30px; height:30px; font-size:15px; }
-    .desktop-card .dc-to span { color:var(--mf-soft); }
-    .desktop-card .dc-to em { display:block; font-size:11.5px; color:var(--mf-soft); }
-    .desktop-card .desktop-message { flex:1; min-height:0; margin:8px 10px 0; padding:10px 12px; overflow:auto; background:var(--mf-pane);
-      border:1px solid var(--mf-line); border-radius:4px; box-shadow:inset 0 1px 2px rgba(30,60,110,.08); color:var(--text);
-      white-space:pre-wrap; overflow-wrap:anywhere; }
-    .desktop-card .desktop-message .says { display:block; margin-bottom:2px; color:var(--mf-soft); font-size:12px; white-space:normal; }
-    .desktop-card .desktop-message .says b { color:var(--mf-name); font-weight:600; }
-    .desktop-card .dc-status button { padding:2px 12px; font:600 11px "Segoe UI", sans-serif; color:var(--mf-ink); border:1px solid var(--mf-frame); border-radius:4px;
-      background:linear-gradient(180deg, #ffffff 0%, #e4effb 48%, #cfe0f4 52%, #e6f0fb 100%); cursor:pointer; }
-    .desktop-card .dc-status button:hover { background:var(--mf-hot); border-color:var(--mf-hotline); }
-    :root[data-theme=dark] .desktop-card .dc-status button { color:var(--mf-ink); background:var(--mf-bar); }
   `;
   document.head.append(style);
   const domRenderer = new CSS3DRenderer();
@@ -82,20 +69,28 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   const footer = document.createElement('button'); footer.type = 'button'; footer.className = 'dc-status'; footer.textContent = '🧠 ' + translate('Brain timeline');
   footer.onclick = () => onSelect({ kind:'brain' });
   team.element.append(intro, list, footer);
-  const conversation = makePanel('desktop-conversation', 'Manager - Conversation', [2.1, 3.8, -1.5], -0.12);
-  // the "To:" line, the message pane and the status line, as in the chat panel
-  const to = document.createElement('div'); to.className = 'dc-to';
-  const mgrTile = document.createElement('i'); mgrTile.className = 'dp mgr'; mgrTile.textContent = '✦';
-  const toText = document.createElement('div');
-  const toLine = document.createElement('div');
-  const toNote = document.createElement('em'); toNote.textContent = translate('Briefs the team and splits the work');
-  toText.append(toLine, toNote); to.append(mgrTile, toText);
-  const message = document.createElement('div'); message.className = 'desktop-message';
-  const actions = document.createElement('div'); actions.className = 'dc-status';
-  const typing = document.createElement('small');
-  const continueButton = document.createElement('button'); continueButton.type = 'button'; continueButton.textContent = translate('Continue conversation');
-  continueButton.onclick = () => onSelect({ kind: 'conversation' });
-  actions.append(typing, continueButton); conversation.element.append(to, message, actions);
+  // ---- real chat windows in the scene ----
+  // A chat window (chatwin.js) that is popped out floats here, tilted like the Team window; docked or full
+  // screen it goes back to the page. They are the same windows as the chat panel: the whole chat page.
+  const SLOTS = [[2.6, 4.3, -1.0, -0.14], [8.6, 4.3, -2.6, -0.34], [-9.4, 4.3, -2.6, 0.36], [14.2, 4.3, -4.8, -0.5]];
+  const held = new Map(); // window element -> its CSS3DObject
+  function adopt(el, i) {
+    let object = held.get(el);
+    if (!object) { object = new CSS3DObject(el); object.scale.setScalar(0.012); panels.add(object); held.set(el, object); }
+    const [x, y, z, r] = SLOTS[Math.min(i, SLOTS.length - 1)];
+    const extra = Math.max(0, i - SLOTS.length + 1);
+    object.position.set(x + extra * 5.8, y, z - extra * 1.8); object.rotation.y = r;
+  }
+  function release(el) {
+    const object = held.get(el);
+    if (!object) return;
+    held.delete(el);
+    panels.remove(object); // (this takes the element out of the scene)
+    Object.assign(el.style, { position: '', transform: '', pointerEvents: '', userSelect: '' });
+    document.body.appendChild(el);
+  }
+  window.terminalosDesk3D = { adopt, release };
+  document.dispatchEvent(new Event('terminalos:desk3d'));
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const landscape = new THREE.Group(); scene.add(landscape);
   landscape.add(new THREE.HemisphereLight(0xf2f8ff, 0x638755, 1.5));
@@ -106,8 +101,7 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
   }
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color:0x78bb5f, roughness:1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -4.2; landscape.add(ground);
-  let lastTheme, lastKey = '', lastChat = '', lastUpdate = 0, chatDirty = true;
-  new MutationObserver(() => { chatDirty = true; }).observe(document.getElementById('log'), { childList:true, subtree:true, characterData:true });
+  let lastTheme, lastKey = '', lastUpdate = 0;
   // a display picture's colour, the same for a name every time
   const hue = name => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   function update(data, time) {
@@ -117,15 +111,12 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       hills.forEach((hill, index) => hill.material.color.setHex(light ? (index % 2 ? 0x65b34c : 0x86cb5c) : (index % 2 ? 0x163b43 : 0x254e55)));
       ground.material.color.setHex(light ? 0x78bb5f : 0x17323c);
     }
-    for (const panel of [team, conversation]) panel.object.position.y = panel.baseY + (reducedMotion.matches ? 0 : Math.sin(time * 0.7 + panel.baseY) * 0.035);
+    for (const panel of [team]) panel.object.position.y = panel.baseY + (reducedMotion.matches ? 0 : Math.sin(time * 0.7 + panel.baseY) * 0.035);
     if (time - lastUpdate < 0.2) return;
     lastUpdate = time;
     const key = JSON.stringify([data.name, data.people, data.agents, data.selected, data.managerBusy]);
     if (key !== lastKey) {
       lastKey = key; brainName.textContent = data.name || 'TerminalOS';
-      const who = document.createElement('b'); who.textContent = translate('Manager');
-      const state = document.createElement('span'); state.textContent = ' (' + translate(data.managerBusy ? 'Busy' : 'Online') + ')';
-      toLine.replaceChildren(translate('To:') + ' ', who, state);
       const rows = [];
       const heading = (text, n) => { const title = document.createElement('h3'); title.textContent = `▾ ${translate(text)} (${n})`; rows.push(title); };
       const row = (name, note, status, selection, nested = false, feedback = {}, tile = null) => {
@@ -158,21 +149,6 @@ export function createDesktopScene({ scene, canvas, camera, onSelect }) {
       const scrollTop = list.scrollTop; list.replaceChildren(...rows); list.scrollTop = scrollTop;
       if (focused) [...list.querySelectorAll('button')].find(button => button.dataset.contact === focused)?.focus({ preventScroll:true });
     }
-    if (chatDirty) {
-      chatDirty = false;
-      const lastReply = [...document.querySelectorAll('#log .msg.assistant .body')].at(-1)?.textContent?.trim();
-      const excerpt = !lastReply ? '' : lastReply.length > 1200 ? lastReply.slice(0, 1200) + '…' : lastReply;
-      if (excerpt !== lastChat || !message.firstChild) {
-        lastChat = excerpt;
-        if (excerpt) {
-          const says = document.createElement('span'); says.className = 'says';
-          const name = document.createElement('b'); name.textContent = translate('Manager');
-          says.append(name, ' ' + translate('says:'));
-          message.replaceChildren(says, excerpt);
-        } else message.textContent = translate('Start a conversation with your team.');
-      }
-    }
-    typing.textContent = data.managerBusy ? translate('Manager is typing…') : translate('Ready when you are');
   }
   return { update, resize: (width, height) => domRenderer.setSize(width, height), render: () => domRenderer.render(panels, camera) };
 }

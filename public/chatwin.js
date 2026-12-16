@@ -15,10 +15,25 @@ function fit(r) {
   const w = Math.max(MIN_W, Math.min(r.w, innerWidth - 16)), h = Math.max(MIN_H, Math.min(r.h, innerHeight - 16));
   return { x: Math.round(Math.max(80 - w, Math.min(r.x, innerWidth - 80))), y: Math.round(Math.max(0, Math.min(r.y, innerHeight - 30))), w: Math.round(w), h: Math.round(h) };
 }
+// popped out (not docked, not full screen) a window floats in the 3D view (desktop-scene.js), tilted like
+// the Team window; there it is a fixed size and stays put. Small screens keep it flat on the page.
+const SIZE_3D = { w: 480, h: 660 };
+const desk3d = () => window.terminalosDesk3D && !root.classList.contains('solo-chat') && innerWidth > 760 ? window.terminalosDesk3D : null;
 function place(w) {
   w.rect = fit(w.rect);
+  const d3 = desk3d();
+  if (d3 && !w.docked && w.state !== 'max') {
+    const floating = [...wins.values()].filter(x => !x.docked && x.state !== 'max');
+    d3.adopt(w.el, Math.max(0, floating.indexOf(w)));
+    w.in3d = true;
+    Object.assign(w.el.style, { left: '', top: '', width: SIZE_3D.w + 'px', height: w.state === 'min' ? '' : SIZE_3D.h + 'px' });
+  } else if (w.in3d) {
+    w.in3d = false;
+    window.terminalosDesk3D?.release(w.el);
+  }
+  w.el.classList.toggle('in3d', !!w.in3d);
   const d = w.docked && w.dock;
-  Object.assign(w.el.style, d
+  if (!w.in3d) Object.assign(w.el.style, d
     ? { left: d.x + 'px', top: '16px', width: d.w + 'px', height: w.state === 'min' ? '' : `${innerHeight - 32}px` }
     : { left: w.rect.x + 'px', top: w.rect.y + 'px', width: w.rect.w + 'px', height: w.state === 'min' ? '' : w.rect.h + 'px' });
   w.el.classList.toggle('min', w.state === 'min');
@@ -77,7 +92,7 @@ function open(id, saved = null) {
   el.querySelector('.cwin-ctl').addEventListener('click', e => {
     const b = e.target.closest('[data-w]');
     if (!b) return;
-    if (b.dataset.w === 'close') { el.remove(); wins.delete(w.id); layout(); return save(); }
+    if (b.dataset.w === 'close') { if (w.in3d) window.terminalosDesk3D?.release(el); el.remove(); wins.delete(w.id); layout(); return save(); }
     if (b.dataset.w === 'new') return document.getElementById('newWindow')?.click();
     if (b.dataset.w === 'dock') return setDocked(w, !w.docked);
     w.state = w.state === b.dataset.w ? '' : b.dataset.w;
@@ -86,7 +101,7 @@ function open(id, saved = null) {
   // drag the bar to move (a docked window tears off into a floating one, like the chat panel), the corner
   // to resize; the frame ignores the pointer meanwhile, or it would swallow it
   const drag = (handle, apply) => handle.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || w.state === 'max') return;
+    if (e.button !== 0 || w.state === 'max' || (w.in3d && !w.docked)) return;
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     document.body.classList.add('cwin-dragging');
@@ -119,6 +134,7 @@ addEventListener('message', e => {
   if (e.data.id && e.data.id !== w.id && /^[0-9a-f]{12}$/.test(e.data.id)) { wins.delete(w.id); w.id = e.data.id; wins.set(w.id, w); save(); }
 });
 document.addEventListener('terminalos:chat-window', e => open(e.detail.id));
+document.addEventListener('terminalos:desk3d', () => layout());
 
 if (!root.classList.contains('solo-chat')) {
   // docked windows follow the chat panel: its width, popping out, docking, closing, and the window's size
@@ -131,4 +147,16 @@ if (!root.classList.contains('solo-chat')) {
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { saved = []; }
   for (const s of Array.isArray(saved) ? saved.slice(0, 8) : []) open(String(s.id), s);
+  // the first time, the 3D view gets a real chat window: the latest chat other than the panel's, or a new one
+  if (!wins.size && !localStorage.getItem('claudeos.desk3dSeeded')) {
+    localStorage.setItem('claudeos.desk3dSeeded', '1');
+    seed();
+  }
+}
+async function seed() {
+  const get = async (p, body) => (await fetch(p, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', 'x-claudeos-token': window.CLAUDEOS_TOKEN }, body: body && JSON.stringify(body) })).json().catch(() => ({}));
+  const [cur, list] = await Promise.all([get('/api/chat'), get('/api/chats')]);
+  let id = (list.chats || []).map(c => c.id).find(x => x && x !== cur.id);
+  if (!id) id = (await get('/api/chat/create', {})).id;
+  if (id && !wins.size) open(String(id));
 }
