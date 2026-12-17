@@ -125,6 +125,27 @@ test('desktop installation waits for backend shutdown before launching the insta
     assert.equal(h.autoUpdater.installed, true);
   } finally { await h.stop(); }
 });
+test('a newer release goes to the page with its notes (no native dialog) and downloads when asked', async () => {
+  const h = await boot(true);
+  let downloads = 0;
+  h.autoUpdater.downloadUpdate = () => { downloads++; return Promise.resolve(); };
+  try {
+    h.window.hide();
+    h.autoUpdater.emit('update-available', { version: '0.9.0', releaseNotes: '<ul><li>Pop-up for new versions</li></ul><p>Fixes &amp; more</p>' });
+    const state = h.messages.filter(m => m.type === 'desktop-update-state').at(-1).value;
+    assert.equal(state.phase, 'available');
+    assert.equal(state.available, '0.9.0');
+    assert.match(state.notes, /• Pop-up for new versions/);
+    assert.match(state.notes, /Fixes & more/);
+    assert.doesNotMatch(state.notes, /</);
+    assert.equal(h.notifications.length, 1, 'the tray says so while the window is hidden');
+    h.autoUpdater.emit('update-available', { version: '0.9.0' });
+    assert.equal(h.notifications.length, 1, 'once per version');
+    h.backend.emit('message', { type: 'desktop-update-download' });
+    assert.equal(downloads, 1);
+    assert.equal(h.messages.filter(m => m.type === 'desktop-update-state').at(-1).value.phase, 'downloading');
+  } finally { await h.stop(); }
+});
 
 test('start-at-login checks the same background command that it registers', async () => {
   const h = await boot(true);

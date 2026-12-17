@@ -1257,5 +1257,15 @@
  "Fable": "Fable",
  "Opus": "Opus",
  "Sonnet": "Sonnet",
- "Haiku": "Haiku"
+ "Haiku": "Haiku",
+ "TerminalOS {} is available": "TerminalOS {} está disponible",
+ "You have {}.": "Tienes {}.",
+ "Updating closes TerminalOS once every chat is done, installs the new version and opens it again.": "Al actualizar, TerminalOS se cierra cuando terminan todos los chats, instala la nueva versión y vuelve a abrirse.",
+ "What's new": "Novedades",
+ "Skip this version": "Omitir esta versión",
+ "Later": "Más tarde",
+ "Update now": "Actualizar ahora",
+ "Downloading TerminalOS {}. It installs and opens again once every chat is done.": "Descargando TerminalOS {}. Se instala y vuelve a abrirse cuando terminan todos los chats.",
+ "Version {} is available.": "La versión {} está disponible.",
+ "Update to {}": "Actualizar a {}"
 }

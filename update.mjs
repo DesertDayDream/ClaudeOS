@@ -62,9 +62,13 @@ function createDesktopUpdater({ busy, dataDir, version = null }) {
     return v && v !== version && isFile(path.join(keptDir, k.previous)) ? { version: v, installer: k.previous } : null;
   }
   let state = { desktop: true, canUpdate: true, build: buildId(), version, phase: 'idle', ready: null, pending: false, last };
-  let timer;
+  let timer, afterDownload = null;
   process.on('message', message => {
-    if (message?.type === 'desktop-update-state') state = { ...state, ...message.value };
+    if (message?.type !== 'desktop-update-state') return;
+    state = { ...state, ...message.value };
+    // Update now on a release that wasn't downloaded yet: install it once it is
+    if (afterDownload && state.ready) { const ask = afterDownload; afterDownload = null; updater.request(ask); }
+    else if (afterDownload && state.phase === 'error') afterDownload = null;
   });
   // once no chat is working: say what is being installed (for the next start), then hand over to the shell
   function installWhenIdle(file, info) {
@@ -75,9 +79,9 @@ function createDesktopUpdater({ busy, dataDir, version = null }) {
     };
     timer = setTimeout(install, 300);
   }
-  return {
-    status: () => ({ ...state, previous: previous() }),
-    cancel() { clearTimeout(timer); state.pending = false; return { ok: true }; },
+  const updater = {
+    status: () => ({ ...state, previous: previous(), downloadThenInstall: !!afterDownload }),
+    cancel() { clearTimeout(timer); afterDownload = null; state.pending = false; return { ok: true }; },
     request({ kind, installer, chat = '', brain = '' } = {}) {
       if (state.pending) return state.pending === (kind === 'rollback' ? 'rollback' : 'update') ? { ok: true, waiting: true } : { error: 'Already installing. Cancel that first.' };
       if (kind === 'rollback') {
@@ -100,7 +104,13 @@ function createDesktopUpdater({ busy, dataDir, version = null }) {
         installWhenIdle(copy, { kind: 'install', version: name[1], installer: base, chat, brain });
         return { ok: true, waiting: busy(), version: name[1] };
       }
-      if (!state.ready) { desktopEvent('desktop-update-check'); return { ok: true }; }
+      // a newer release was found: download it, then install it like one already downloaded
+      if (!state.ready && ['available', 'downloading'].includes(state.phase)) {
+        afterDownload = { kind, chat, brain };
+        if (state.phase === 'available') desktopEvent('desktop-update-download');
+        return { ok: true, downloading: true, version: state.available };
+      }
+      if (!state.ready) { desktopEvent('desktop-update-check', { manual: true }); return { ok: true }; }
       state.pending = 'update';
       const install = () => {
         if (busy()) { timer = setTimeout(install, 1000); return; }
@@ -110,6 +120,7 @@ function createDesktopUpdater({ busy, dataDir, version = null }) {
       return { ok: true, waiting: busy() };
     },
   };
+  return updater;
 }
 
 const SCRIPT = `

@@ -162,7 +162,7 @@ function macUpdater() {
     // a release without a Mac build (or not newer) leaves this Mac where it is
     if (!dmg || !sum || !newer(version, app.getVersion())) { u.emit('update-not-available'); return; }
     found = { version, name, url: dmg.browser_download_url, size: dmg.size, sumUrl: sum.browser_download_url };
-    u.emit('update-available', { version });
+    u.emit('update-available', { version, releaseNotes: rel.body || '' });
   };
   u.downloadUpdate = async () => {
     if (!found) throw new Error('No update to download.');
@@ -197,17 +197,40 @@ function configureUpdates() {
   updater.on('checking-for-update', () => pushUpdate({ phase: 'checking', error: null }));
   updater.on('update-not-available', () => pushUpdate({ phase: 'current', error: null }));
   updater.on('error', error => pushUpdate({ phase: 'error', error: error.message, pending: false }));
-  updater.on('update-available', async info => {
-    pushUpdate({ phase: 'available', version: info.version });
-    const { response } = await dialog.showMessageBox({ type: 'info', message: `TerminalOS ${info.version} is available.`, buttons: ['Download', 'Later'], defaultId: 0, cancelId: 1 });
-    if (response === 0) { pushUpdate({ phase: 'downloading' }); updater.downloadUpdate().catch(error => pushUpdate({ phase: 'error', error: error.message })); }
+  // the page shows the new version in its own card (public/settings.js), with the release notes;
+  // while the window is in the tray, a notification says so too (once per version)
+  updater.on('update-available', info => {
+    pushUpdate({ phase: 'available', available: info.version, notes: releaseNotes(info.releaseNotes), error: null });
+    if (announced !== info.version) { announced = info.version; notify({ title: `TerminalOS ${info.version} is available`, body: 'Open TerminalOS to see what is new and update.' }); }
   });
   updater.on('download-progress', progress => pushUpdate({ phase: 'downloading', percent: Math.round(progress.percent) }));
   updater.on('update-downloaded', info => pushUpdate({ phase: 'downloaded', ready: { build: info.version, built: Date.now(), ...(info.file ? { file: info.file } : {}) }, error: null }));
 }
-function checkUpdates() {
-  if (!updater || ['checking', 'downloading'].includes(updateState.phase)) return;
+// manual: asked for (tray, ⚙), so the page shows even a version it was told to skip or show later
+function checkUpdates(manual = false) {
+  if (!updater || ['checking', 'downloading'].includes(updateState.phase) || updateState.ready) return;
+  pushUpdate({ manual, checkedAt: Date.now() });
   updater.checkForUpdates().catch(error => pushUpdate({ phase: 'error', error: error.message }));
+}
+function downloadUpdate() {
+  if (!updater || updateState.phase !== 'available') return;
+  pushUpdate({ phase: 'downloading', percent: 0 });
+  updater.downloadUpdate().catch(error => pushUpdate({ phase: 'error', error: error.message, pending: false }));
+}
+// on its own: half a minute after start, then every few hours
+const FIRST_CHECK = 30e3, CHECK_EVERY = 4 * 3600e3;
+let announced = null;
+function scheduleUpdateChecks() {
+  if (!updater) return;
+  const next = delay => setTimeout(() => { checkUpdates(); next(CHECK_EVERY); }, delay).unref?.();
+  next(FIRST_CHECK);
+}
+// release notes as plain text: electron-updater hands GitHub's as HTML (or a list of them), the Mac one as markdown
+function releaseNotes(notes) {
+  const text = Array.isArray(notes) ? notes.map(n => n?.note || '').join('\n\n') : String(notes || '');
+  return text.replace(/<br\s*\/?>|<\/(p|li|h\d|div)>/gi, '\n').replace(/<li[^>]*>/gi, '• ').replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
 }
 // Installing a local build (update_app with an installer): once the backend has stopped and this
 // process has quit, a hidden PowerShell ends anything still running from the install folder (a memory
@@ -292,7 +315,7 @@ function createTray() {
   tray.setToolTip('TerminalOS');
   const menu = Menu.buildFromTemplate([
     { label: 'Open TerminalOS', click: showWindow },
-    { label: 'Check for updates…', click: () => { showWindow(); checkUpdates(); } },
+    { label: 'Check for updates…', click: () => { showWindow(); checkUpdates(true); } },
     { type: 'separator' }, { label: 'Quit TerminalOS', click: () => app.quit() },
   ]);
   if (MAC) {
@@ -335,7 +358,7 @@ async function onMessage(message) {
         clearTimeout(readyTimer);
         // Accept only the loopback URL we instructed this child to bind.
         if (value.url !== `http://localhost:${Number(process.env.PORT || 4747)}`) return fatal('The backend returned an unexpected address.');
-        appUrl = value.url; configure(value.settings); createTray(); createWindow(); configureUpdates(); break;
+        appUrl = value.url; configure(value.settings); createTray(); createWindow(); configureUpdates(); scheduleUpdateChecks(); break;
       case 'desktop-error': fatal(value.message || 'Backend startup failed.'); break;
       case 'desktop-show': showWindow(); break;
       case 'desktop-configure': configure(value); break;
@@ -347,7 +370,8 @@ async function onMessage(message) {
         else app.setLoginItemSettings({ openAtLogin: !!value.enabled, name: 'ClaudeOS', path: process.execPath, args: ['--background'] });
         reply({ ok: true }); break;
       case 'desktop-voice-typing': reply(await voiceTyping()); break;
-      case 'desktop-update-check': checkUpdates(); break;
+      case 'desktop-update-check': checkUpdates(value.manual !== false); break;
+      case 'desktop-update-download': downloadUpdate(); break;
       case 'desktop-update-install':
         if (value.installer) {
           // The backend has checked the file and waited for all agent turns.

@@ -42,6 +42,41 @@ test('backend defers installation while agents work, and cancellation prevents r
   }
 });
 
+test('Update now on a release not downloaded yet downloads it, then installs once chats are done', { skip }, async () => {
+  const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
+  const before = new Set(process.listeners('message'));
+  const sent = [];
+  process.env.CLAUDEOS_DESKTOP = '1'; process.connected = true;
+  process.send = (message, callback) => { sent.push(message); callback?.(); };
+  let updater;
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claudeos-updater-'));
+  try {
+    const { createUpdater } = await import(pathToFileURL(path.join(__dirname, '..', 'update.mjs')).href);
+    updater = createUpdater({ busy: () => false, dataDir });
+    process.emit('message', { type: 'desktop-update-state', value: { phase: 'available', available: '0.9.0', notes: 'New' } });
+    const r = updater.request();
+    assert.equal(r.downloading, true);
+    assert.equal(r.version, '0.9.0');
+    assert.equal(updater.status().downloadThenInstall, true);
+    assert.equal(sent.filter(m => m.type === 'desktop-update-download').length, 1);
+    assert.equal(sent.some(m => m.type === 'desktop-update-install'), false);
+    process.emit('message', { type: 'desktop-update-state', value: { phase: 'downloading', percent: 50 } });
+    updater.request(); // asking again while it downloads doesn't start a second download
+    assert.equal(sent.filter(m => m.type === 'desktop-update-download').length, 1);
+    process.emit('message', { type: 'desktop-update-state', value: { phase: 'downloaded', ready: { build: '0.9.0' } } });
+    assert.equal(updater.status().downloadThenInstall, false);
+    await new Promise(resolve => setTimeout(resolve, 340));
+    assert.equal(sent.filter(m => m.type === 'desktop-update-install').length, 1);
+  } finally {
+    updater?.cancel();
+    for (const listener of process.listeners('message')) if (!before.has(listener)) process.removeListener('message', listener);
+    if (saved.env === undefined) delete process.env.CLAUDEOS_DESKTOP; else process.env.CLAUDEOS_DESKTOP = saved.env;
+    if (saved.send === undefined) delete process.send; else process.send = saved.send;
+    if (saved.connected === undefined) delete process.connected; else process.connected = saved.connected;
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test('a local installer installs once chats are done, and the next start reopens the chat that asked', { skip }, async () => {
   const saved = { env: process.env.CLAUDEOS_DESKTOP, send: process.send, connected: process.connected };
   const before = new Set(process.listeners('message'));

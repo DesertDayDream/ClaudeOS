@@ -58,6 +58,7 @@ function updateRow() {
       : u.phase === 'checking' ? 'Checking for a new release…'
       : u.phase === 'downloading' ? `Downloading… ${Number(u.percent) || 0}%`
       : u.ready ? `Version ${esc(u.ready.build)} is ready.`
+      : u.phase === 'available' && u.available ? $t('Version {} is available.', esc(u.available))
       : u.error ? `Could not check for updates: ${esc(u.error)}`
       : u.phase === 'development' ? 'Development build. Install a packaged release to receive updates.'
       : u.phase === 'current' ? 'You have the latest published release.'
@@ -65,7 +66,7 @@ function updateRow() {
     const busy = ['checking', 'downloading', 'development'].includes(u.phase);
     const pending = u.pending === 'rollback' ? ' Going back as soon as every chat is done…' : u.pending ? ' Installing as soon as every chat is done…' : '';
     const back = u.previous && !u.pending ? `<div class="row"><b>${$t.h('Roll back')}</b><span>${$t.h('Go back to {}. {}', esc(u.previous.version), u.version ? $t('{} is kept, so updating again brings it back.', esc(u.version)) : '')} <button type="button" class="btn mini" data-act="rollback">${$t.h('Roll back')}</button></span></div>` : '';
-    return `<div class="row"><b>${$t.h('Desktop updates')}</b><span>${u.version ? ($t('Running {}.', esc(u.version)) + ' ') : ''}${note}${pending} <button type="button" class="btn mini" data-act="update" ${busy || u.pending ? 'disabled' : ''}>${u.ready ? $t('Restart to update') : $t('Check for updates')}</button>${u.pending ? (' <button type="button" class="btn mini" data-act="update-cancel">' + $t.h('Cancel') + '</button>') : ''}</span></div>${back}`;
+    return `<div class="row"><b>${$t.h('Desktop updates')}</b><span>${u.version ? ($t('Running {}.', esc(u.version)) + ' ') : ''}${note}${pending} <button type="button" class="btn mini" data-act="update" ${busy || u.pending ? 'disabled' : ''}>${u.ready ? $t('Restart to update') : u.phase === 'available' && u.available ? $t('Update to {}', esc(u.available)) : $t('Check for updates')}</button>${u.pending ? (' <button type="button" class="btn mini" data-act="update-cancel">' + $t.h('Cancel') + '</button>') : ''}</span></div>${back}`;
   }
   const when = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
   const name = f => f.build ? `build ${esc(f.build)}` : `the build from ${when(f.built)}`;
@@ -173,13 +174,65 @@ events.addEventListener('hello', e => {
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 8000);
 });
-// a build Claude just made shows as a dot on ⚙
+// a build Claude just made shows as a dot on ⚙; a newer release opens the card below
+function seen(u) {
+  if (!u || u.error) return;
+  update = u;
+  btn.classList.toggle('ping', !!u.ready || u.phase === 'available');
+  if (!menu.hidden) draw();
+  offerUpdate(u);
+}
 setInterval(async () => {
   if (document.hidden) return;
-  const u = await api('/api/update').catch(() => null);
-  if (u && !u.error) { update = u; btn.classList.toggle('ping', !!u.ready); if (!menu.hidden) draw(); }
+  seen(await api('/api/update').catch(() => null));
 }, 20000);
-api('/api/update').then(u => { if (u && !u.error) { update = u; btn.classList.toggle('ping', !!u.ready); } });
+api('/api/update').then(seen, () => {});
+
+// ---------- a newer release ----------
+// The desktop app checks GitHub on its own (desktop/main.cjs); a newer release opens this card with
+// its notes. Later: not again until TerminalOS starts again. Skip this version: not for this version
+// at all. Check for updates (⚙ or the tray) shows it again either way.
+const SKIP = 'claudeos.update.skip', LATER = 'claudeos.update.later', ASKED = 'claudeos.update.asked';
+const kept = (store, key) => { try { return store.getItem(key); } catch { return null; } };
+const keep = (store, key, value) => { try { store.setItem(key, value); } catch { /* shown again next time */ } };
+let card = null;
+function offerUpdate(u) {
+  if (!u.desktop || u.phase !== 'available' || !u.available || u.pending || u.downloadThenInstall) { if (card && u.phase !== 'available') closeCard(); return; }
+  if (card) return;
+  const asked = u.manual && u.checkedAt && String(u.checkedAt) !== kept(sessionStorage, ASKED);
+  if (!asked && (kept(localStorage, SKIP) === u.available || kept(sessionStorage, LATER) === u.available)) return;
+  if (asked) keep(sessionStorage, ASKED, String(u.checkedAt));
+  card = document.createElement('div');
+  card.className = 'modal update-offer';
+  card.innerHTML = `<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="updTitle">
+    <h2 id="updTitle">${$t.h('TerminalOS {} is available', esc(u.available))}</h2>
+    <p class="sub">${u.version ? $t.h('You have {}.', esc(u.version)) + ' ' : ''}${$t.h('Updating closes TerminalOS once every chat is done, installs the new version and opens it again.')}</p>
+    ${u.notes ? `<div class="upd-notes"><b>${$t.h('What\'s new')}</b><div class="upd-text"></div></div>` : ''}
+    <div class="actions"><button type="button" class="btn" data-upd="skip">${$t.h('Skip this version')}</button><button type="button" class="btn" data-upd="later">${$t.h('Later')}</button><button type="button" class="btn primary" data-upd="now">${$t.h('Update now')}</button></div>
+  </div>`;
+  if (u.notes) card.querySelector('.upd-text').textContent = u.notes;
+  card.addEventListener('click', e => {
+    const act = e.target.closest('[data-upd]')?.dataset.upd || (e.target === card ? 'later' : '');
+    if (act) answer(act, u.available);
+  });
+  card.addEventListener('keydown', e => { if (e.key === 'Escape') answer('later', u.available); });
+  document.body.appendChild(card);
+  card.querySelector('[data-upd="now"]').focus();
+}
+function closeCard() { card?.remove(); card = null; }
+async function answer(act, version) {
+  closeCard();
+  if (act === 'skip') return keep(localStorage, SKIP, version);
+  if (act === 'later') return keep(sessionStorage, LATER, version);
+  const r = await api('/api/update', {}).catch(error => ({ error: error.message }));
+  if (r.error) { alert(r.error); return; }
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = $t('Downloading TerminalOS {}. It installs and opens again once every chat is done.', version);
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 8000);
+  seen(await api('/api/update').catch(() => null));
+}
 
 // ---------- theme ----------
 // kept in this window's storage; the page sets it before it draws (index.html), so it never flashes
