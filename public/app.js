@@ -68,7 +68,15 @@ controls.minPolarAngle = Math.PI * 0.3;
 controls.maxPolarAngle = Math.PI * 0.53;
 controls.minAzimuthAngle = -0.55;
 controls.maxAzimuthAngle = 0.55;
-controls.enablePan = false;
+// right-drag moves the camera up, down and sideways (OrbitControls pans with the right button, across the
+// screen); the point it looks at stays within reach of the scene, and ⟲ Reset view brings it back
+controls.enablePan = true;
+controls.screenSpacePanning = true;
+const PAN_MIN = new THREE.Vector3(-30, -3, -20), PAN_MAX = new THREE.Vector3(30, 18, 20), panShift = new THREE.Vector3();
+controls.addEventListener('change', () => {
+  panShift.copy(controls.target).clamp(PAN_MIN, PAN_MAX).sub(controls.target);
+  if (panShift.lengthSq()) { controls.target.add(panShift); camera.position.add(panShift); }
+});
 controls.target.set(0, 2.7, 0);
 let userMoved = false, previousAvailable = 0;
 const desktopScene = createDesktopScene({ scene, canvas, camera, onSelect: selectDesktopContact });
@@ -1959,11 +1967,13 @@ canvas.addEventListener('pointermove', ev => {
   tip.style.left = Math.min(ev.clientX + 14, innerWidth - 300) + 'px';
   tip.style.top = ev.clientY + 14 + 'px';
 });
-canvas.addEventListener('pointerdown', ev => { downAt = [ev.clientX, ev.clientY]; });
+canvas.addEventListener('pointerdown', ev => { downAt = [ev.clientX, ev.clientY, ev.button]; });
 canvas.addEventListener('pointerup', ev => {
   if (!downAt) return;
   if (Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 5) { userMoved = true; downAt = null; return; }
+  const left = downAt[2] === 0;
   downAt = null;
+  if (!left) return; // a right-click only moves the camera (right-drag), it doesn't open anything
   const u = pick(ev);
   if (u?.kind === 'brain') { tip.style.display = 'none'; return openBrainTimeline(); }
   if (u) selectDesktopContact(u);
